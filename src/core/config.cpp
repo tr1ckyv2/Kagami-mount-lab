@@ -77,8 +77,13 @@ bool write_file_atomic(const std::string& path, std::string_view data, std::stri
         }
         offset += static_cast<size_t>(written);
     }
-    if (ok)
-        ok = fsync(fd) == 0;
+    if (ok) {
+        int result = 0;
+        do {
+            result = fsync(fd);
+        } while (result != 0 && errno == EINTR);
+        ok = result == 0;
+    }
     int saved_errno = errno;
     if (close(fd) != 0 && ok) {
         ok = false;
@@ -121,7 +126,11 @@ public:
             error = "open " + std::string(lock_path) + ": " + std::strerror(errno);
             return false;
         }
-        if (::flock(fd_, LOCK_EX) != 0) {
+        int result = 0;
+        do {
+            result = ::flock(fd_, LOCK_EX);
+        } while (result != 0 && errno == EINTR);
+        if (result != 0) {
             error = "lock " + std::string(lock_path) + ": " + std::strerror(errno);
             return false;
         }
@@ -648,6 +657,160 @@ bool merge_config_json(const std::string& path, const std::string& updates, std:
         logging::set_debug_enabled(merged.find("debug").bool_or(false) ||
                                    merged.find("verbose").bool_or(false));
     return saved;
+}
+
+namespace {
+bool checkpoint_exists(const std::string& path, bool& exists, std::string& error) {
+    struct stat info{};
+    exists = false;
+    if (lstat(path.c_str(), &info) != 0) {
+        if (errno == ENOENT)
+            return true;
+        error = "inspect config checkpoint: " + std::string(std::strerror(errno));
+        return false;
+    }
+    if (!S_ISREG(info.st_mode) || info.st_nlink != 1 || info.st_uid != geteuid() ||
+        (info.st_mode & 0077) != 0) {
+        error = "config checkpoint must be a private regular file";
+        return false;
+    }
+    exists = true;
+    return true;
+}
+
+bool checkpoint_document(const std::string& path, PreparedInput& raw, PreparedInput& decoded,
+                         json::Document& document, std::string& error) {
+    if (!read_config_json(path, raw, error))
+        return false;
+    int code = 0;
+    if (!decoded.prepare_text(raw.view(), code)) {
+        error = std::strerror(code);
+        return false;
+    }
+    if (!prepare_document(decoded, document, error))
+        return false;
+    bounded::Array<kasumi_transaction_kstat_rule> rules;
+    return prepare_kstat_config(document.root().find("kasumi_kstat_rules"), rules, error);
+}
+
+// A non-security change token: detects stale reviews of either file.
+std::string checkpoint_revision(std::string_view current, std::string_view backup) {
+    const auto fingerprint = [](std::string_view bytes) {
+        std::uint64_t hash = 14695981039346656037ULL;
+        for (const unsigned char byte : bytes) {
+            hash ^= byte;
+            hash *= 1099511628211ULL;
+        }
+        return std::to_string(hash);
+    };
+    return fingerprint(current) + ":" + fingerprint(backup);
+}
+
+bool equal_config_values(json::Value left, json::Value right) {
+    if (!left || !right)
+        return static_cast<bool>(left) == static_cast<bool>(right);
+    if (left.is_null() || right.is_null())
+        return left.is_null() && right.is_null();
+    if (left.is_bool() || right.is_bool())
+        return left.is_bool() && right.is_bool() && left.bool_or(false) == right.bool_or(false);
+    if (left.is_number() || right.is_number())
+        return left.is_number() && right.is_number() && left.number_or(0) == right.number_or(0);
+    if (left.is_string() || right.is_string())
+        return left.is_string() && right.is_string() && left.string_or() == right.string_or();
+    if (left.is_object() != right.is_object() || left.is_array() != right.is_array() ||
+        left.size() != right.size())
+        return false;
+    for (std::size_t i = 0; i < left.size(); ++i) {
+        const auto a = left.child(i);
+        const auto b = right.child(i);
+        if (a.key() != b.key() || !equal_config_values(a, b))
+            return false;
+    }
+    return true;
+}
+}  // namespace
+
+bool create_config_checkpoint(const std::string& path, std::string& error) {
+    ConfigFileLock lock;
+    if (!lock.acquire(path, error))
+        return false;
+    const auto backup = path + ".checkpoint";
+    bool exists = false;
+    if (!checkpoint_exists(backup, exists, error))
+        return false;
+    PreparedInput raw;
+    PreparedInput decoded;
+    json::Document document;
+    if (!checkpoint_document(path, raw, decoded, document, error))
+        return false;
+    return write_file_atomic(backup, raw.view(), error);
+}
+
+bool inspect_config_checkpoint(const std::string& path, ConfigCheckpoint& status,
+                               std::string& error) {
+    status = {};
+    ConfigFileLock lock;
+    if (!lock.acquire(path, error))
+        return false;
+    const auto backup = path + ".checkpoint";
+    if (!checkpoint_exists(backup, status.available, error))
+        return false;
+    if (!status.available)
+        return true;
+    PreparedInput current_raw;
+    PreparedInput current_decoded;
+    json::Document current;
+    PreparedInput backup_raw;
+    PreparedInput backup_decoded;
+    json::Document saved;
+    if (!checkpoint_document(path, current_raw, current_decoded, current, error) ||
+        !checkpoint_document(backup, backup_raw, backup_decoded, saved, error))
+        return false;
+    status.revision = checkpoint_revision(current_raw.view(), backup_raw.view());
+    const auto before = saved.root();
+    const auto after = current.root();
+    for (std::size_t i = 0; i < before.size(); ++i) {
+        const auto value = before.child(i);
+        if (!equal_config_values(value, after.find(value.key())))
+            status.changed_keys.emplace_back(value.key());
+    }
+    for (std::size_t i = 0; i < after.size(); ++i) {
+        const auto key = after.child(i).key();
+        if (!before.find(key))
+            status.changed_keys.emplace_back(key);
+    }
+    std::sort(status.changed_keys.begin(), status.changed_keys.end());
+    return true;
+}
+
+bool restore_config_checkpoint(const std::string& path, std::string_view revision,
+                               std::string& error) {
+    ConfigFileLock lock;
+    if (!lock.acquire(path, error))
+        return false;
+    const auto backup = path + ".checkpoint";
+    bool exists = false;
+    if (!checkpoint_exists(backup, exists, error))
+        return false;
+    if (!exists) {
+        error = "no configuration checkpoint";
+        return false;
+    }
+    PreparedInput current_raw;
+    PreparedInput current_decoded;
+    json::Document current;
+    PreparedInput backup_raw;
+    PreparedInput backup_decoded;
+    json::Document saved;
+    // An unrelated damaged configuration is not silently overwritten.
+    if (!checkpoint_document(path, current_raw, current_decoded, current, error) ||
+        !checkpoint_document(backup, backup_raw, backup_decoded, saved, error))
+        return false;
+    if (revision != checkpoint_revision(current_raw.view(), backup_raw.view())) {
+        error = "configuration changed; review the checkpoint again";
+        return false;
+    }
+    return write_file_atomic(path, backup_raw.view(), error);
 }
 
 bool update_lkm_autoload_config(const std::string& path, bool enabled, std::string& error) {

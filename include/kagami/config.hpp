@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <vector>
 #include "core/arguments.hpp"
 #include "core/prepared_input.hpp"
 #include "kagami/fixed_array.hpp"
@@ -111,6 +112,17 @@ bool read_config_json(const std::string& path, PreparedInput& input, std::string
                       bool allow_missing = false);
 bool read_config_file(const std::string& path, PreparedConfig& config, std::string& error);
 bool merge_config_json(const std::string& path, const std::string& updates, std::string& error);
+// Explicit, single configuration checkpoint. No live runtime application.
+struct ConfigCheckpoint {
+    bool available = false;
+    std::vector<std::string> changed_keys;
+    std::string revision;
+};
+bool create_config_checkpoint(const std::string& path, std::string& error);
+bool inspect_config_checkpoint(const std::string& path, ConfigCheckpoint& status,
+                               std::string& error);
+bool restore_config_checkpoint(const std::string& path, std::string_view revision,
+                               std::string& error);
 bool update_lkm_autoload_config(const std::string& path, bool enabled, std::string& error);
 bool update_policy_config(const std::string& path, const PolicyConfig& policy, std::string& error);
 

@@ -109,6 +109,8 @@ void print_usage(output::Context& destination) {
     output::out(
         destination, "Kagami ", KAGAMI_VERSION, "\n", "usage:\n", "  kagamid version\n",
         "  kagamid config show\n", "  kagamid config gen [-o PATH]\n",
+        "  kagamid config checkpoint|checkpoint-diff\n",
+        "  kagamid config restore-checkpoint REVISION\n",
         "  kagamid config merge-json JSON\n", "  kagamid config apply [PATH]\n",
         "  kagamid config policy set <owner> <allow-csv|-> <deny-csv|-> <isolated:on|off>\n",
         "  kagamid daemon status|serve|call|ping|stop\n",
@@ -957,11 +959,41 @@ int handle_config(output::Context& destination, Arguments args) {
         // while writing the final output; do not shift or duplicate the input.
         const auto config = input.view();
         const auto brace = config.rfind('}');
-        output::out(destination, config.substr(0, brace), ",\"tmpfs_xattr_supported\":",
+        const auto first_key = config.find_first_not_of(" \t\r\n", config.find('{') + 1);
+        output::out(destination, config.substr(0, brace), first_key == brace ? "" : ",",
+                    "\"tmpfs_xattr_supported\":",
                     mount::fsutil::tmpfs_xattr_supported() ? "true" : "false",
                     ",\"kasumi_available\":", kasumi::is_available() ? "true" : "false",
                     config.substr(brace));
         return 0;
+    }
+    if (sub == "checkpoint" || sub == "checkpoint-diff" || sub == "restore-checkpoint") {
+        if (args.size() != (sub == "restore-checkpoint" ? 3U : 2U)) {
+            output::err(destination, "unexpected checkpoint arguments\n");
+            return 1;
+        }
+        std::string error;
+        const auto path = config_file().string();
+        if (sub == "checkpoint-diff") {
+            ConfigCheckpoint status;
+            if (inspect_config_checkpoint(path, status, error)) {
+                output::out(destination, "{\"available\":", status.available ? "true" : "false",
+                            ",\"revision\":", bounded::quoted(status.revision),
+                            ",\"changed_keys\":[");
+                bool first = true;
+                for (const auto& key : status.changed_keys) {
+                    output::out(destination, first ? "" : ",", bounded::quoted(key));
+                    first = false;
+                }
+                output::out(destination, "]}\n");
+                return 0;
+            }
+        } else if (sub == "checkpoint" ? create_config_checkpoint(path, error)
+                                       : restore_config_checkpoint(path, args[2], error)) {
+            return 0;
+        }
+        output::err(destination, error, '\n');
+        return 1;
     }
     if (sub == "gen") {
         std::string output = config_file().string();
@@ -2203,7 +2235,7 @@ bool is_query(Arguments args) {
         return true;
     const auto sub = arg_or_default(args, 1, "");
     return args[0] == "api" || args[0] == "version" || args[0] == "help" ||
-           (args[0] == "config" && sub == "show") ||
+           (args[0] == "config" && (sub == "show" || sub == "checkpoint-diff")) ||
            (args[0] == "module" && (sub == "list" || sub == "check-conflicts")) ||
            (args[0] == "hide" && sub == "list") ||
            (args[0] == "kasumi" && (sub == "version" || sub == "list" || sub == "features" ||
