@@ -322,6 +322,28 @@ async function handleAction(target) {
   if (action === 'retry-resource') { await store.refresh([target.dataset.resource]); return; }
   if (action === 'retry-mutation') { await state.mutations[target.dataset.key]?.retry(); return; }
   if (action === 'preference') { editPreference(target.dataset.key); return; }
+  if (action === 'checkpoint-create') {
+    if (!configReady(state)) throw new Error(t('ui.saveBlocked'));
+    confirmAction(t('ui.checkpointCreate'), t('ui.checkpointCreateDesc'), 'config:checkpoint',
+      () => api.createCheckpoint(), { reload: ['config'] });
+    return;
+  }
+  if (action === 'checkpoint-restore') {
+    if (!configReady(state)) throw new Error(t('ui.saveBlocked'));
+    await store.settled();
+    const status = await api.inspectCheckpoint();
+    if (!status.available) throw new Error(t('ui.checkpointMissing'));
+    if (!status.changed_keys.length) throw new Error(t('ui.checkpointNoChanges'));
+    showDialog({ title: t('ui.checkpointRestore'), confirm: t('common.confirm'),
+      body: `<p>${e(t('ui.checkpointDiff'))}</p><ul>${status.changed_keys.map(key => `<li><code>${e(key)}</code></li>`).join('')}</ul><p>${e(t('ui.checkpointRestoreDesc'))}</p>`,
+      submit: () => runMutation('config:restore-checkpoint', async () => {
+        const fresh = await api.inspectCheckpoint();
+        if (!fresh.available || fresh.revision !== status.revision)
+          throw new Error(t('ui.unconfirmed'));
+        await api.restoreCheckpoint(status.revision);
+      }, { reload: ['config'], success: 'ui.nextBoot' }) });
+    return;
+  }
   if (action === 'config-edit') { editConfig(target.dataset.field); return; }
   if (action === 'module-mode') { editModuleMode(target.dataset.id); return; }
   if (action === 'rule-add' || action === 'rule-edit') { editRule(target.dataset.id, target.dataset.path); return; }

@@ -340,7 +340,30 @@ const mockState = {
   },
 };
 
+let mockCheckpoint = null;
+let mockCheckpointVersion = 0;
+function checkpointStatus(value) {
+  objectResponse(value);
+  if (typeof value.available !== "boolean" || !Array.isArray(value.changed_keys)
+      || value.changed_keys.some(key => typeof key !== "string")
+      || typeof value.revision !== "string"
+      || (value.available ? !/^\d+:\d+$/.test(value.revision) : value.revision !== "" || value.changed_keys.length)) {
+    throw new Error("Invalid configuration checkpoint response");
+  }
+  return { available: value.available, changed_keys: value.changed_keys, revision: value.revision };
+}
 const mockApi = {
+  async createCheckpoint() { mockCheckpoint = clone(mockState.config); mockCheckpointVersion++; },
+  async inspectCheckpoint() {
+    if (!mockCheckpoint) return { available: false, changed_keys: [], revision: "" };
+    const keys = new Set([...Object.keys(mockCheckpoint), ...Object.keys(mockState.config)]);
+    return { available: true, revision: `${mockCheckpointVersion}:${JSON.stringify(mockState.config)}`, changed_keys: [...keys].filter(key =>
+      JSON.stringify(mockCheckpoint[key]) !== JSON.stringify(mockState.config[key])).sort() };
+  },
+  async restoreCheckpoint(revision) {
+    if (!mockCheckpoint || (await mockApi.inspectCheckpoint()).revision !== revision) throw new Error("No configuration checkpoint");
+    mockState.config = clone(mockCheckpoint);
+  },
   async getKasumiConflicts() { return { events: [] }; },
   async ackKasumiConflicts(sequence) { conflictSequence(sequence); },
   async getMeta() {
@@ -513,6 +536,14 @@ const mockApi = {
 };
 
 const realApi = {
+  async createCheckpoint() { await checkedExec(`${PATHS.BINARY} config checkpoint`); },
+  async inspectCheckpoint() {
+    return checkpointStatus(await execJson(`${PATHS.BINARY} config checkpoint-diff`));
+  },
+  async restoreCheckpoint(revision) {
+    if (typeof revision !== "string" || !/^\d+:\d+$/.test(revision)) throw new Error("Invalid checkpoint revision");
+    await checkedExec(`${PATHS.BINARY} config restore-checkpoint ${revision}`);
+  },
   async getKasumiConflicts() {
     const snapshot = objectResponse(await execJson(`${PATHS.BINARY} kasumi conflicts`));
     const events = arrayResponse(snapshot.events);

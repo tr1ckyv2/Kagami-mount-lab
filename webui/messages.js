@@ -1,6 +1,15 @@
 // SPDX-License-Identifier: MIT
 // Existing translations and language selection remain in i18n.js.
 const strings = [
+  ['ui.checkpoint', 'Configuration checkpoint', '配置备份'],
+  ['ui.checkpointCreate', 'Save checkpoint', '保存备份'],
+  ['ui.checkpointCreateDesc', 'Save the current configuration, replacing any previous checkpoint.', '保存当前配置并替换旧备份。'],
+  ['ui.checkpointRestore', 'Review and restore', '查看并恢复'],
+  ['ui.checkpointMissing', 'No checkpoint is available.', '没有可用的配置备份。'],
+  ['ui.checkpointNoChanges', 'No changed configuration keys.', '配置项没有变化。'],
+  ['ui.checkpointDiff', 'Changed configuration keys:', '已变更的配置项：'],
+  ['ui.checkpointRestoreDesc', 'Restore saved configuration only. Reboot to use it; no live kernel or mount changes are made.', '仅恢复保存的配置，重启后生效；不实时更改内核或挂载。'],
+  ['ui.checkpointScope', 'One manual backup of config.json. Module rules and other state are not included.', '仅手动备份 config.json，不包含模块规则或其他状态。'],
   ['bypass.title', 'Global rules (bypass policy)', '全局生效（绕过策略）'],
   ['bypass.options', 'Rule options', '规则选项'],
   ['bypass.global', 'Global', '全局生效'],
