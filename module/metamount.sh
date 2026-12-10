@@ -7,7 +7,7 @@
 # can track, unload and hide them.
 
 MODDIR="${0%/*}"
-BASE_DIR="/data/adb/kagami"
+BASE_DIR="/data/adb/kagami_mount_lab"
 LOG_FILE="$BASE_DIR/daemon.log"
 
 mkdir -p "$BASE_DIR" "$BASE_DIR/run"

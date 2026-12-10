@@ -42,10 +42,22 @@ Project Goals
 
 Kagami Mount Lab remains an experimental project under active development.
 
+## Switching from Kagami
+
+Kagami Mount Lab uses the module ID `kagami_mount_lab`. If your root manager lists an
+installation with ID `kagami` (including earlier Mount Lab builds), uninstall it and
+reboot before installing this ZIP. A disabled module or pending installation also
+blocks setup. Back up any old settings you want to keep before switching.
+
+Install Mount Lab and reboot again. First installation generates a fresh configuration
+in `/data/adb/kagami_mount_lab`. Setup removes known standalone settings, logs,
+and stale controller links after the old module is gone. Unrecognized files in
+`/data/adb/kagami` are retained. Subsequent Mount Lab updates preserve its configuration.
+
 ## Controller diagnostics and isolation
 
 The standalone controller keeps its own configuration and state in
-`/data/adb/kagami`, independently of YukiSU's embedded controller. It no longer
+`/data/adb/kagami_mount_lab`, independently of YukiSU's embedded controller. It no longer
 installs a controller alias into YukiSU's private `ksu/bin` directory.
 
 `daemon.log` uses DEBUG, INFO, WARN and ERROR records. Debug/verbose mode enables

@@ -848,7 +848,7 @@ int print_system_json(output::Context& destination) {
 }
 
 int print_meta_json(output::Context& destination) {
-    output::out(destination, "{", "\"module_id\":\"kagami\",", "\"metamodule\":true,",
+    output::out(destination, "{", "\"module_id\":\"kagami_mount_lab\",", "\"metamodule\":true,",
                 "\"version\":", bounded::quoted(KAGAMI_VERSION), ",",
                 "\"data_dir\":", bounded::quoted(runtime_data_dir().string()), ",",
                 "\"modules_dir\":", bounded::quoted(runtime_modules_dir().string()), ",",

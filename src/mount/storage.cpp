@@ -181,7 +181,7 @@ bool mounted_mode(const std::string& path, Mode& mode) {
 // The per-boot mirror path is recorded here so status/teardown in later kagamid
 // invocations agree with the mount-all that created it.
 std::string mirror_run_file(const Config& config) {
-    const std::string base(config.data_dir.empty() ? std::string_view("/data/adb/kagami")
+    const std::string base(config.data_dir.empty() ? std::string_view("/data/adb/kagami_mount_lab")
                                                    : std::string_view(config.data_dir));
     return base + "/run/mirror_mounts.list";
 }

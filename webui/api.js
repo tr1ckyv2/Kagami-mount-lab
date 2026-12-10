@@ -1,11 +1,11 @@
 import { exec, hasKernelSU } from "./assets/kernelsu.js";
 
 export const PATHS = {
-  BINARY: "/data/adb/modules/kagami/kagamid",
-  CONFIG: "/data/adb/kagami/config.json",
-  MODE_CONFIG: "/data/adb/kagami/module_mode.json",
-  RULES_CONFIG: "/data/adb/kagami/module_rules.json",
-  DEFAULT_LOG: "/data/adb/kagami/daemon.log",
+  BINARY: "/data/adb/modules/kagami_mount_lab/kagamid",
+  CONFIG: "/data/adb/kagami_mount_lab/config.json",
+  MODE_CONFIG: "/data/adb/kagami_mount_lab/module_mode.json",
+  RULES_CONFIG: "/data/adb/kagami_mount_lab/module_rules.json",
+  DEFAULT_LOG: "/data/adb/kagami_mount_lab/daemon.log",
 };
 
 export const KASUMI_FEATURE_CONFIG_VERSION = 3;
@@ -19,9 +19,9 @@ export const DEFAULT_CONFIG = {
   verbose: false,
   lkm_autoload: false,
   fs_type: "auto",
-  work_dir: "/dev/kagami",
+  work_dir: "/dev/kagami_mount_lab",
   mirror_dir: "",
-  mirror_img: "/data/adb/kagami/mirror.img",
+  mirror_img: "/data/adb/kagami_mount_lab/mirror.img",
   mirror_img_size_mb: 2048,
   overlay_writable: false,
   disable_umount: false,
@@ -227,7 +227,7 @@ function queueModuleWrite(task) {
 const mockState = {
   config: {
     ...clone(DEFAULT_CONFIG),
-    tempdir: "/data/adb/kagami/img_mnt",
+    tempdir: "/data/adb/kagami_mount_lab/img_mnt",
     kasumi_available: true,
     tmpfs_xattr_supported: true,
     partitions: ["system", "vendor", "product"],
@@ -325,7 +325,7 @@ const mockState = {
     autoload: true,
     kmi_override: "",
     detected_kmi: "android14-6.1",
-    asset: "/data/adb/modules/kagami/kasumi/android14-6.1_arm64_kasumi_lkm.ko",
+    asset: "/data/adb/modules/kagami_mount_lab/kasumi/android14-6.1_arm64_kasumi_lkm.ko",
     last_error: "",
     unload: { attempted: false, quiesce_supported: true },
   },
@@ -367,7 +367,7 @@ const mockApi = {
   async getKasumiConflicts() { return { events: [] }; },
   async ackKasumiConflicts(sequence) { conflictSequence(sequence); },
   async getMeta() {
-    return { ...MODULE_META, version: "Preview", module_id: "kagami", config_file: PATHS.CONFIG, log_file: PATHS.DEFAULT_LOG };
+    return { ...MODULE_META, version: "Preview", module_id: "kagami_mount_lab", config_file: PATHS.CONFIG, log_file: PATHS.DEFAULT_LOG };
   },
 
   async loadConfig() {

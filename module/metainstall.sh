@@ -2,7 +2,7 @@
 # Kagami metamodule — regular-module install hook (sourced by KSU; no `exit`).
 
 export KSU_HAS_METAMODULE="true"
-export KSU_METAMODULE="kagami"
+export KSU_METAMODULE="kagami_mount_lab"
 
 # Kagami (kagamid @ post-fs-data) is the only mount backend.
 handle_partition() {

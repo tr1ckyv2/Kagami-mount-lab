@@ -27,7 +27,7 @@ fs::path runtime_data_dir() {
     return embedded_data_dir;
 #else
     const char* path = std::getenv("KAGAMI_DATA_DIR");
-    return path && *path ? fs::path(path) : fs::path("/data/adb/kagami");
+    return path && *path ? fs::path(path) : fs::path("/data/adb/kagami_mount_lab");
 #endif
 }
 
@@ -68,14 +68,14 @@ fs::path runtime_daemon_lock_file() {
 #if defined(KAGAMI_EMBEDDED)
     return runtime_data_dir() / "kagamid.lock";
 #else
-    return "/data/adb/kagami/kagamid.lock";
+    return "/data/adb/kagami_mount_lab/kagamid.lock";
 #endif
 }
 fs::path runtime_lkm_owner_file() {
 #if defined(KAGAMI_EMBEDDED)
     return runtime_data_dir() / "run" / "kasumi_lkm.owner";
 #else
-    return "/data/adb/kagami/run/kasumi_lkm.owner";
+    return "/data/adb/kagami_mount_lab/run/kasumi_lkm.owner";
 #endif
 }
 
@@ -145,7 +145,7 @@ bool prepare_private_directory(const fs::path& path, std::string& error) {
         return false;
     }
     if (!created && normalized == runtime_data_dir().lexically_normal() &&
-        normalized != "/data/adb/kagami" && normalized != "/data/adb/ksu/kagami") {
+        normalized != "/data/adb/kagami_mount_lab" && normalized != "/data/adb/ksu/kagami") {
         struct stat st{};
         if (lstat(path.c_str(), &st) != 0 || st.st_uid != geteuid() ||
             (st.st_mode & 0777) != 0700) {
@@ -218,8 +218,8 @@ bool prepare_package_metadata(const fs::path& path, std::string& error) {
     }
 #if defined(__ANDROID__)
     const auto modules = runtime_modules_dir().lexically_normal();
-    if (normalized != modules / "kagami" &&
-        normalized != modules.parent_path() / "modules_update" / "kagami") {
+    if (normalized != modules / "kagami_mount_lab" &&
+        normalized != modules.parent_path() / "modules_update" / "kagami_mount_lab") {
         error = "Kagami metadata preparation is restricted to its package directory";
         return false;
     }
@@ -228,7 +228,7 @@ bool prepare_package_metadata(const fs::path& path, std::string& error) {
     std::string line;
     bool kagami = false;
     while (std::getline(prop, line)) {
-        if (line == "id=kagami" || line == "id=kagami\r")
+        if (line == "id=kagami_mount_lab" || line == "id=kagami_mount_lab\r")
             kagami = true;
     }
     if (!kagami) {

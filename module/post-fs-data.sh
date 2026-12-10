@@ -1,7 +1,7 @@
 #!/system/bin/sh
 
 MODDIR="${0%/*}"
-BASE_DIR="/data/adb/kagami"
+BASE_DIR="/data/adb/kagami_mount_lab"
 
 mkdir -p "$BASE_DIR"
 mkdir -p "$BASE_DIR/run"

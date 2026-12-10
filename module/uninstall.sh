@@ -9,7 +9,7 @@ if [ -x "$MODDIR/kagamid" ]; then
     "$MODDIR/kagamid" daemon stop >/dev/null 2>&1 || true
 fi
 
-for LINK in /data/adb/ksu/bin/kagamid /data/adb/ap/bin/kagamid; do
+for LINK in /data/adb/ap/bin/kagami_mount_lab; do
     if [ "$(readlink "$LINK" 2>/dev/null)" = "$MODDIR/kagamid" ]; then
         rm -f "$LINK"
     fi

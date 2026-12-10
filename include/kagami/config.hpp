@@ -25,14 +25,14 @@ struct PolicyConfig {
 
 struct Config {
     Argument module_dir = "/data/adb/modules";
-    Argument data_dir = "/data/adb/kagami";
-    Argument log_file = "/data/adb/kagami/daemon.log";
+    Argument data_dir = "/data/adb/kagami_mount_lab";
+    Argument log_file = "/data/adb/kagami_mount_lab/daemon.log";
     Argument mount_source = "KSU";
     Argument fs_type = "auto";
     // Work tmpfs for magic mount. Module files are copied here (NOT bind-mounted
     // from /data onto system). /dev is a writable tmpfs everywhere; /debug_ramdisk
     // is read-only on some devices. Configurable; avoid /mnt.
-    Argument work_dir = "/dev/kagami";
+    Argument work_dir = "/dev/kagami_mount_lab";
     // OverlayFS module mirror. It MUST NOT live under /data: an overlay lowerdir
     // exposes the source's SELinux context and data_file is wrong for the target
     // partition, so content is relabeled into this mirror. Kasumi does NOT use it
@@ -43,7 +43,7 @@ struct Config {
     // storage mode ("auto" tries tmpfs then ext4; "tmpfs"/"ext4"/"erofs" force
     // one). The ext4/erofs backing image persists on /data.
     Argument mirror_dir = "";
-    Argument mirror_img = "/data/adb/kagami/mirror.img";
+    Argument mirror_img = "/data/adb/kagami_mount_lab/mirror.img";
     int mirror_img_size_mb = 2048;
     // Read-only overlay by default (lowerdirs only), matching meta-overlayfs. A
     // writable upper/work layer is opt-in: it breaks early-boot vendor/system init

@@ -72,7 +72,7 @@ function fixture() {
       case "config merge-json": Object.assign(data.config, JSON.parse(args[3])); return { stdout: "" };
       case "config apply": return { stdout: "{}" };
       case "kasumi disable": return { stdout: "" };
-      case "api meta": value = { module_id: "kagami", version: "v9.9-test", log_file: "/actual.log" }; break;
+      case "api meta": value = { module_id: "kagami_mount_lab", version: "v9.9-test", log_file: "/actual.log" }; break;
       case "api system": value = data.system; break;
       case "api lkm": value = data.lkm; break;
       case "recovery status": value = data.recovery; break;

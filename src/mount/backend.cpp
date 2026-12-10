@@ -379,7 +379,7 @@ BackendPlan prepare_backend_plan(const Config& config, std::string_view mode,
 // the live mount status (like hymo). Keeps the file's inode/context (truncate).
 namespace {
 void update_self_status(bool ok, std::size_t overlay, std::size_t magic, std::size_t kasumi) {
-    const fs::path prop = runtime_modules_dir() / "kagami" / "module.prop";
+    const fs::path prop = runtime_modules_dir() / "kagami_mount_lab" / "module.prop";
     std::ifstream in(prop);
     if (!in) {
         return;

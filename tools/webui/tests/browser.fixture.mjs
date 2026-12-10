@@ -11,9 +11,9 @@ export function installHostFixture(options = {}) {
     enable_maps_spoof: false, enable_statfs_spoof: false,
     enable_selinux_fix: false, kasumi_feature_config_version: 3,
     overlayfs_enabled: true, magic_mount_enabled: true, mount_backend: "auto",
-    work_dir: "/dev/kagami", mirror_dir: "", mirror_img: "/data/adb/kagami/mirror.img",
+    work_dir: "/dev/kagami_mount_lab", mirror_dir: "", mirror_img: "/data/adb/kagami_mount_lab/mirror.img",
     mirror_img_size_mb: 2048, overlay_writable: false, partitions: ["vendor_dlkm"],
-    logfile: "/data/adb/kagami/daemon.log", tmpfs_xattr_supported: true,
+    logfile: "/data/adb/kagami_mount_lab/daemon.log", tmpfs_xattr_supported: true,
     kasumi_available: true, policy: { owner: "manual", allow_uids: [10234], deny_uids: [] },
     future_setting: { keep: true },
   };
@@ -33,7 +33,7 @@ export function installHostFixture(options = {}) {
     recovery: { boot_attempts: 0, max_attempts: 3, mounting_disabled: Boolean(options.mountingDisabled) },
     lkm: { loaded: true, builtin: false, autoload: false, kmi_override: "", detected_kmi: "android14-6.1", asset: "kasumi-android14-6.1.ko", last_error: "", unload: { allowed: true, can_unload: true, reason: "" } },
     system: {
-      kernel: "6.1.99-android14-fixture", selinux: "Enforcing", mount_base: "/dev/kagami/mirror",
+      kernel: "6.1.99-android14-fixture", selinux: "Enforcing", mount_base: "/dev/kagami_mount_lab/mirror",
       kasumi_available: true, kasumi_status: 0, hooks: "vfs_getattr: ready\niterate_dir: ready",
       features: { names: ["STEALTH", "MOUNT_HIDE", "MAPS_SPOOF", ...(options.noBypass ? [] : ["rule_bypass"])], mask: 7 },
       mountStats: { total_mounts: 12, successful_mounts: 12, failed_mounts: 0, files_mounted: 0, dirs_mounted: 0, symlinks_created: 0, overlayfs_mounts: 8, success_rate: 100 },
@@ -79,7 +79,7 @@ export function installHostFixture(options = {}) {
     if (verb === "config sync-partitions") return args.includes("--json")
       ? json({ partitions: ["vendor_dlkm", "odm_dlkm"], invalid: options.invalidPartitions || [] })
       : ok("Added partition: vendor_dlkm\nAdded partition: odm_dlkm\n");
-    if (verb === "api meta") return json({ module_id: "kagami", metamodule: true, version: "v9.8.7-fixture", data_dir: "/data/adb/kagami", modules_dir: config.moduledir, config_file: "/data/adb/kagami/config.json", log_file: config.logfile });
+    if (verb === "api meta") return json({ module_id: "kagami_mount_lab", metamodule: true, version: "v9.8.7-fixture", data_dir: "/data/adb/kagami_mount_lab", modules_dir: config.moduledir, config_file: "/data/adb/kagami_mount_lab/config.json", log_file: config.logfile });
     if (verb === "api system") return json(fixture.system);
     if (verb === "api storage") return json({ size: "2.0G", used: "256M", avail: "1.7G", percent: 13, mode: "ext4" });
     if (verb === "api lkm") return json(fixture.lkm);

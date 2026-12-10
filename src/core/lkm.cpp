@@ -230,7 +230,7 @@ std::vector<fs::path> asset_directories() {
         dirs.emplace_back(fs::path(executable).parent_path() / "kasumi");
     }
 #endif
-    dirs.emplace_back(runtime_modules_dir() / "kagami" / "kasumi");
+    dirs.emplace_back(runtime_modules_dir() / "kagami_mount_lab" / "kasumi");
     dirs.emplace_back(runtime_data_dir() / "kasumi");
     return dirs;
 }
