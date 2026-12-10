@@ -561,7 +561,8 @@ MountReport mount_all_enabled_impl(const Config& config) {
         } else if (mode == "kasumi") {
             kasumi_set.push_back(m);
         }
-        // "none" → skip
+        // "native" is handled by the root provider (Zygisk/service scripts),
+        // not by a partition mount backend. "none" is explicitly disabled.
     }
     (void)module_runtime::assign_modules(assignments);
 

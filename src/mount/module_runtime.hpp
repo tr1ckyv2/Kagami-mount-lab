@@ -11,7 +11,7 @@ namespace kagami::mount::module_runtime {
 
 struct Assignment {
     std::string id;
-    std::string backend;  // overlay, magic, kasumi, none
+    std::string backend;  // overlay, magic, kasumi, native, none
 };
 
 // Serializes cooperating writers across processes. Nested calls, including in

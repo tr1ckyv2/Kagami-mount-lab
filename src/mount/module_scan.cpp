@@ -89,6 +89,9 @@ void ModuleScanner::probe_unlisted(int fd, ModuleFacts& facts) noexcept {
     facts.disabled = fstatat(fd, "disable", &st, 0) == 0;
     facts.removed = fstatat(fd, "remove", &st, 0) == 0;
     facts.skip_mount = fstatat(fd, "skip_mount", &st, 0) == 0;
+    facts.native_payload = (fstatat(fd, "zygisk", &st, 0) == 0 && S_ISDIR(st.st_mode)) ||
+                           fstatat(fd, "service.sh", &st, 0) == 0 ||
+                           fstatat(fd, "post-fs-data.sh", &st, 0) == 0;
     for (const auto& part : builtin) {
         if (fstatat(fd, part.c_str(), &st, 0) != 0 || !S_ISDIR(st.st_mode))
             continue;
@@ -125,6 +128,10 @@ bool ModuleScanner::observe(const char* path, ModuleFacts& facts, ModuleProperti
             facts.removed = posix::exists(module.get(), entry);
         if (entry.name == "skip_mount")
             facts.skip_mount = posix::exists(module.get(), entry);
+        if (entry.name == "zygisk" && posix::is_directory(module.get(), entry))
+            facts.native_payload = true;
+        if (entry.name == "service.sh" || entry.name == "post-fs-data.sh")
+            facts.native_payload = facts.native_payload || posix::exists(module.get(), entry);
         if (partition(entry.name, false) && posix::is_directory(module.get(), entry)) {
             facts.visible_content = facts.visible_content || partition(entry.name, true);
             facts.backend_content = true;

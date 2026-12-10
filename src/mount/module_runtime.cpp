@@ -218,7 +218,7 @@ bool safe_text(const std::string& value) {
            value.find('\0') == std::string::npos;
 }
 bool backend_valid(const std::string& value) {
-    return value == "overlay" || value == "magic" || value == "kasumi" || value == "none";
+    return value == "overlay" || value == "magic" || value == "kasumi" || value == "native" || value == "none";
 }
 bool rule_valid(const RuleEvidence& value) {
     return (value.kind == "ADD" || value.kind == "MERGE" || value.kind == "HIDE") &&
@@ -580,6 +580,8 @@ Summary unknown(const std::string& backend, const std::string& reason,
 Summary summarize(const Record& record, const std::vector<MountIdentity>& live, bool mounts_ok,
                   const std::string& mount_error, const KasumiObservation& kasumi,
                   const MountIndex& mount_index, RuleIndex& rule_index) {
+    if (record.backend == "native")
+        return {"native", "native", "managed_by_root_provider", {}, {}};
     std::size_t expected = 0;
     std::size_t present = 0;
     if (record.backend == "kasumi" && !record.rules.empty()) {
@@ -798,7 +800,7 @@ bool assign_modules(const std::vector<Assignment>& assignments, const std::strin
         }
         for (const auto& assignment : assignments)
             database.modules[assignment.id] = {
-                assignment.backend, assignment.backend == "none", {}, {}};
+                assignment.backend, (assignment.backend == "none" || assignment.backend == "native"), {}, {}};
     };
     if (!scope.empty())
         return update(assign);
