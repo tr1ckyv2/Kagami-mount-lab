@@ -1291,7 +1291,7 @@ int handle_module(output::Context& destination, Arguments args) {
                  fstatat(hot_markers.get(), candidate.id.c_str(), &marker, 0) == 0);
             const auto& facts = has_update ? staged : live;
             const bool mountable =
-                facts.has_prop && facts.visible_content &&
+                facts.has_prop && (facts.visible_content || facts.native_payload) &&
                 !(has_update && (live.removed || staged.removed || staged.skip_mount));
             if ((!include_inactive && inactive) || (!mountable && !retain_runtime))
                 continue;
