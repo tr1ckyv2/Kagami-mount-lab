@@ -508,6 +508,26 @@ try {
       await assertNoOverflow(page);
     }, { fixture: { modules: runtimeModules } });
 
+    await runCase(project, "native-module-options-and-runtime", async (page) => {
+      const status = page.locator('[data-key="runtime-status"]');
+      assert.equal(await status.innerText(), "Native payload · mount status unverified");
+      assert.equal(await status.getAttribute("data-runtime-state"), "unknown");
+      assert.equal(await page.locator(selector("rule-add")).locator("button").isDisabled(), true);
+      await page.locator(selector("module-mode")).click();
+      assert.deepEqual(await page.locator('#editor input[name="value"]').evaluateAll(inputs => inputs.map(input => input.value)), ["auto", "none"]);
+      await page.locator('#editor input[value="none"]').check();
+      await page.locator(selector("dialog-save")).click();
+      await page.locator("#editor").waitFor({ state: "hidden" });
+      await page.locator('[data-key="save-module:native_payload:mode"]').getByText("Kagami preference saved.", { exact: true }).waitFor();
+      assert.equal(await status.getAttribute("data-runtime-state"), "unknown");
+    }, {
+      query: "?tab=modules&view=module&id=native_payload",
+      fixture: { modules: [{
+        id: "native_payload", name: "Native fixture", native_only: true, mode: "overlay", rules: [],
+        runtime: { state: "unknown", backend: "native", reason: "managed_by_root_provider" },
+      }] },
+    });
+
     await runCase(project, "module-mounted-filter-and-search-focus", async (page) => {
       await page.locator(selector("module-filter")).click();
       await page.locator('#editor input[name="value"][value="active"]').check();

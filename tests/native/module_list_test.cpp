@@ -113,6 +113,41 @@ void test_inventory() {
             "payload inventory remains usable with a missing runtime record");
 }
 
+void test_native_payload() {
+    const Fixture fixture;
+    const auto root = fixture.path / "custom-modules";
+    fixture.module("native");
+    fixture.module("mixed", "system");
+    fixture.module("disabled", "", "disable");
+    file(root / "native/zygisk/arm64-v8a.so", "fixture");
+    file(root / "mixed/service.sh", "fixture");
+    file(root / "disabled/service.sh", "fixture");
+    command({"module", "set-mode", "native", "overlay"});
+    const auto missing = module_rows(true);
+    const auto& native = missing.at("native").object_value;
+    require(native.at("native_only").bool_value && native.at("mode").string_value == "overlay" &&
+                native.at("strategy").string_value == "none" &&
+                native.at("runtime").object_value.at("state").string_value == "unknown",
+            "expose native content and retain legacy preferences without mount evidence");
+    require(!missing.at("mixed").object_value.at("native_only").bool_value,
+            "partition content keeps mixed modules eligible for partition backends");
+    require(missing.at("disabled").object_value.at("native_only").bool_value &&
+                listed(false).count("disabled") == 0,
+            "classify disabled native content only in the extended inventory");
+
+    {
+        runtime::Operation operation;
+        require(runtime::assign_modules({{"native", "native"}}), "assign native module");
+        operation.finish();
+    }
+    const auto recorded = module_rows(true);
+    const auto& runtime = recorded.at("native").object_value.at("runtime").object_value;
+    require(runtime.at("state").string_value == "unknown" &&
+                runtime.at("backend").string_value == "native" &&
+                runtime.at("reason").string_value == "managed_by_root_provider",
+            "native assignment cannot confirm a live mount");
+}
+
 void test_staged_modules() {
     Fixture fixture;
     const auto live = fixture.path / "custom-modules";
@@ -365,6 +400,7 @@ void test_bootloop_disabled_strategy() {
 int main() {
     try {
         test_inventory();
+        test_native_payload();
         test_staged_modules();
         test_invalid_settings();
         test_partition_scan();

@@ -229,6 +229,28 @@ test("legacy module metadata and failed runtime reads cannot imply a mounted mod
   }
 });
 
+test("native payload classification cannot manufacture mount evidence", async () => {
+  const data = fixture();
+  const { api } = await loadApi(data.run);
+  const native = { state: "mounted", backend: "native", reason: "managed_by_root_provider" };
+  data.modules = [
+    { id: "native", native_only: true, mode: "overlay", runtime: native },
+    { id: "disabled", native_only: true, mode: "none" },
+    { id: "legacy", strategy: "native" },
+    { id: "mixed", native_only: false, runtime: native },
+    { id: "empty", runtime: { state: "partial", backend: "none" } },
+    { id: "no_backend", runtime: { state: "mounted" } },
+    { id: "transition", native_only: true, runtime: { state: "mounted", backend: "overlay" } },
+  ];
+  const modules = await api.scanModules();
+  assert.deepEqual(modules.map(item => item.nativeOnly), [true, true, true, false, false, false, true]);
+  assert.deepEqual(modules.map(item => item.runtime.state), [...Array(6).fill("unknown"), "mounted"]);
+  assert.equal(modules[0].mode, "overlay");
+  assert.equal(modules[0].runtime.reason, "managed_by_root_provider");
+  data.modules = [{ id: "bad_type", native_only: "true" }];
+  await assert.rejects(api.scanModules(), /invalid module payload classification/i);
+});
+
 test("module edits serialize across modules and a failure does not poison later edits", async () => {
   const data = fixture();
   data.includeDisabled = true;

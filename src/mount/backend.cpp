@@ -358,7 +358,7 @@ BackendPlan prepare_backend_plan(const Config& config, std::string_view mode,
     if (!config.mount_backend.empty() && config.mount_backend != "auto")
         mode = config.mount_backend;
     if (mode == "none")
-        return {"none", "none", false};
+        return {"none", "none", false, false};
     if (mode == "kasumi" && allow_kasumi && config.kasumi_enabled) {
         if (!observed.kasumi.has_value())
             observed.kasumi = kasumi_usable();

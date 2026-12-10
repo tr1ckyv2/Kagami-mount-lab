@@ -20,6 +20,7 @@ struct ModuleFacts {
     bool native_payload = false;  // Root-provider Zygisk/script payload, not a partition mount.
     bool needs_magic = false;
 
+    bool native_only() const noexcept { return native_payload && !backend_content; }
     bool inactive() const noexcept { return disabled || removed || skip_mount; }
 };
 

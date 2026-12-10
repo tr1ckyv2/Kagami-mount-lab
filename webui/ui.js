@@ -57,7 +57,7 @@ export function resourceState(resource, key) {
   return '';
 }
 export function modeLabel(mode) {
-  return ({ auto: t('modules.modeAuto'), overlay: 'OverlayFS', overlayfs: 'OverlayFS', magic: 'Magic Mount', kasumi: 'Kasumi', none: t('modules.modeNone'), hide: t('ui.hide') })[mode] || mode || t('ui.unknown');
+  return ({ auto: t('modules.modeAuto'), overlay: 'OverlayFS', overlayfs: 'OverlayFS', magic: 'Magic Mount', kasumi: 'Kasumi', none: t('modules.modeNone'), native: t('ui.nativePayload'), hide: t('ui.hide') })[mode] || mode || t('ui.unknown');
 }
 export function search(field, value, placeholder) {
   return `<label class="search-field" data-key="search-${e(field)}">${icon('search')}<input type="search" data-field="${e(field)}" value="${e(value)}" placeholder="${e(placeholder)}" aria-label="${e(placeholder)}" autocomplete="off" spellcheck="false"></label>`;
