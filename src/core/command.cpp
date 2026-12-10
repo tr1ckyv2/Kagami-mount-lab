@@ -110,8 +110,8 @@ void print_usage(output::Context& destination) {
         destination, "Kagami ", KAGAMI_VERSION, "\n", "usage:\n", "  kagamid version\n",
         "  kagamid config show\n", "  kagamid config gen [-o PATH]\n",
         "  kagamid config checkpoint|checkpoint-diff\n",
-        "  kagamid config restore-checkpoint REVISION\n",
-        "  kagamid config merge-json JSON\n", "  kagamid config apply [PATH]\n",
+        "  kagamid config restore-checkpoint REVISION\n", "  kagamid config merge-json JSON\n",
+        "  kagamid config apply [PATH]\n",
         "  kagamid config policy set <owner> <allow-csv|-> <deny-csv|-> <isolated:on|off>\n",
         "  kagamid daemon status|serve|call|ping|stop\n",
         "  kagamid api system|storage|lkm|kasumi|features|hooks|policy|backends|meta\n",
@@ -960,11 +960,11 @@ int handle_config(output::Context& destination, Arguments args) {
         const auto config = input.view();
         const auto brace = config.rfind('}');
         const auto first_key = config.find_first_not_of(" \t\r\n", config.find('{') + 1);
-        output::out(destination, config.substr(0, brace), first_key == brace ? "" : ",",
-                    "\"tmpfs_xattr_supported\":",
-                    mount::fsutil::tmpfs_xattr_supported() ? "true" : "false",
-                    ",\"kasumi_available\":", kasumi::is_available() ? "true" : "false",
-                    config.substr(brace));
+        output::out(
+            destination, config.substr(0, brace), first_key == brace ? "" : ",",
+            "\"tmpfs_xattr_supported\":", mount::fsutil::tmpfs_xattr_supported() ? "true" : "false",
+            ",\"kasumi_available\":", kasumi::is_available() ? "true" : "false",
+            config.substr(brace));
         return 0;
     }
     if (sub == "checkpoint" || sub == "checkpoint-diff" || sub == "restore-checkpoint") {

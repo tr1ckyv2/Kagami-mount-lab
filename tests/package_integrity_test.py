@@ -38,6 +38,9 @@ class PackageIntegrityTest(unittest.TestCase):
             check.validate(path)
             write({("kagamid" if name == "kagamid-arm64-v8a" else name): value for name, value in files.items()})
             check.validate(path)
+            write({**files, "kagamid": elf, "kagamid-arm64-v8a": b"bad"})
+            with self.assertRaises(ValueError):
+                check.validate(path)
             for name, content in (("../bad", b"x"), ("/bad", b"x"), ("kagamid-arm64-v8a", b"bad")):
                 with self.subTest(name=name):
                     write({**files, name: content})

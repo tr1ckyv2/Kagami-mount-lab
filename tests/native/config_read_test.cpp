@@ -261,28 +261,34 @@ void test_checkpoint() {
     require(kagami::inspect_config_checkpoint(path.string(), state, error) && !state.available,
             "missing checkpoint is reported");
     require(!kagami::create_config_checkpoint(path.string(), error), "missing config is rejected");
-    const std::string original = "{\"debug\":false,\"future\":{\"text\":\"a\\nb\",\"items\":[1,2]}}\n";
+    const std::string original =
+        "{\"debug\":false,\"future\":{\"text\":\"a\\nb\",\"items\":[1,2]}}\n";
     write_text(path, original);
     require(kagami::create_config_checkpoint(path.string(), error), "create checkpoint");
     require(read_text(backup) == original, "checkpoint preserves exact bytes");
     require(kagami::inspect_config_checkpoint(path.string(), state, error) && state.available &&
-                state.changed_keys.empty() && !state.revision.empty(), "equal configs");
+                state.changed_keys.empty() && !state.revision.empty(),
+            "equal configs");
     write_text(path, "{\"future\":{\"items\":[1,2],\"text\":\"a\\nb\"},\"debug\":true,\"new\":1}");
     require(kagami::inspect_config_checkpoint(path.string(), state, error) &&
-                state.changed_keys == std::vector<std::string>{"debug", "new"}, "semantic diff");
+                state.changed_keys == std::vector<std::string>{"debug", "new"},
+            "semantic diff");
     const auto old_revision = state.revision;
     write_text(path, "{\"debug\":true,\"new\":2}");
     const auto changed = read_text(path);
     require(!kagami::restore_config_checkpoint(path.string(), old_revision, error) &&
-                read_text(path) == changed, "stale restore refused");
+                read_text(path) == changed,
+            "stale restore refused");
     require(kagami::inspect_config_checkpoint(path.string(), state, error) &&
                 kagami::restore_config_checkpoint(path.string(), state.revision, error),
             "restore reviewed checkpoint");
-    require(read_text(path) == original && read_text(backup) == original, "restore preserves bytes");
+    require(read_text(path) == original && read_text(backup) == original,
+            "restore preserves bytes");
     write_text(backup, "{");
     require(!kagami::inspect_config_checkpoint(path.string(), state, error) &&
                 !kagami::restore_config_checkpoint(path.string(), old_revision, error) &&
-                read_text(path) == original, "malformed backup cannot replace config");
+                read_text(path) == original,
+            "malformed backup cannot replace config");
     fs::remove(backup);
     fs::create_symlink(path, backup);
     require(!kagami::create_config_checkpoint(path.string(), error) &&

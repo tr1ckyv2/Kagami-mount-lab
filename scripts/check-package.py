@@ -49,8 +49,10 @@ def validate(archive):
             raise ValueError("incomplete module metadata")
         if not keys["versionCode"].isascii() or not keys["versionCode"].isdigit():
             raise ValueError("invalid module versionCode")
-        controller = "kagamid" if "kagamid" in files else "kagamid-arm64-v8a"
-        for name in ("lkmloader", controller):
+        controllers = sorted(files & {"kagamid", "kagamid-arm64-v8a"})
+        if not controllers:
+            raise ValueError("missing controller executable")
+        for name in ("lkmloader", *controllers):
             if name not in files:
                 raise ValueError(f"missing executable: {name}")
             with package.open(names[name]) as executable:
