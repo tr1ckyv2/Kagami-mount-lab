@@ -1,5 +1,9 @@
 # Kagami
 
+<p align="center">
+  <img src="./banner.jpg" alt="Kagami Mount Lab" width="100%">
+</p>
+
 What makes this fork different?
 
 Kagami Mount Lab is an experimental and enhanced fork of Kagami focused on improving module compatibility, mount management, runtime diagnostics, and controller reliability.
