@@ -1,7 +1,7 @@
 id=kagami
 metamodule=true
-name=Kagami
+name=Kagami Mount Lab
 version=v0.1.0
 versionCode=7
-author=Anatdx
-description=OverlayFS-first metamodule with Magic Mount fallback and opt-in Kasumi
+author=Anatdx & tr1ckyv2
+description=Enhanced Kagami fork with native payload awareness, external mount diagnostics, improved YukiSU integration and hybrid mount backends.
