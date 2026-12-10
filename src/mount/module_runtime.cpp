@@ -582,7 +582,7 @@ Summary summarize(const Record& record, const std::vector<MountIdentity>& live, 
                   const std::string& mount_error, const KasumiObservation& kasumi,
                   const MountIndex& mount_index, RuleIndex& rule_index) {
     if (record.backend == "native")
-        return {"native", "native", "managed_by_root_provider", {}, {}};
+        return {"unknown", "native", "managed_by_root_provider", {}, {}};
     std::size_t expected = 0;
     std::size_t present = 0;
     if (record.backend == "kasumi" && !record.rules.empty()) {
