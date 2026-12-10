@@ -408,6 +408,13 @@ int test_mounts() {
     require(mount((source / "payload").c_str(), (target / "file").c_str(), nullptr, MS_BIND,
                   nullptr) == 0,
             "direct module bind");
+    const auto observed = runtime::observe_external_mounts(fixture.path.string());
+    require(
+        !observed.namespace_id.empty() &&
+            observed.targets.at("source") == std::vector<std::string>{(target / "file").string()},
+        "attribute the observed bind to its exact source directory");
+    require(runtime::observe_external_mounts((fixture.path / "absent").string()).targets.empty(),
+            "missing module directory supplies no evidence");
     std::vector<runtime::MountContribution> batch = {
         {(alias / "target").string(), {"one", "two"}, true, false, {}},
         {(alias / "target/file").string(), {"one"}, true, false, {}},

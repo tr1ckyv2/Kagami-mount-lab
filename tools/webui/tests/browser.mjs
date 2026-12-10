@@ -508,7 +508,23 @@ try {
       await assertNoOverflow(page);
     }, { fixture: { modules: runtimeModules } });
 
+    await runCase(project, "native-external-mount-observed", async (page) => {
+      assert.equal(await page.locator('[data-key="Kagami backend"] dd').innerText(), "None");
+      assert.equal(await page.locator('[data-key="External mounts"] dd').innerText(), "/system/bin/example");
+      assert.equal(await page.locator('[data-key="Mount namespace"] dd').innerText(), "4:123");
+      assert.equal(await page.locator('[data-key="runtime-status"]').innerText(), "Native payload · external mount observed");
+    }, {
+      query: "?tab=modules&view=module&id=sample",
+      fixture: { modules: [{
+        id: "sample", name: "Native fixture", native_only: true, rules: [],
+        runtime: { state: "unknown", backend: "native", reason: "managed_by_root_provider",
+          external_mounts: { namespace_id: "4:123", targets: ["/system/bin/example"] } },
+      }] },
+    });
+
     await runCase(project, "native-module-options-and-runtime", async (page) => {
+      assert.equal(await page.locator('[data-key="Kagami backend"] dd').innerText(), "None");
+      assert.equal(await page.locator('[data-key="External mounts"] dd').innerText(), "Unverified");
       const status = page.locator('[data-key="runtime-status"]');
       assert.equal(await status.innerText(), "Native payload · mount status unverified");
       assert.equal(await status.getAttribute("data-runtime-state"), "unknown");
