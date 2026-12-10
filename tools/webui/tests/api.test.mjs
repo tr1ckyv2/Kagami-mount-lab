@@ -514,3 +514,28 @@ test("recovery status validates fields and reset clears bootloop state", async (
   data.failures.set("recovery status", { stdout: "{}" });
   await assert.rejects(api.getRecoveryStatus(), /Invalid/);
 });
+
+test("checkpoint review and restore never apply configuration live", async () => {
+  const data = fixture();
+  const { api } = await loadApi(command => {
+    data.commands.push(command);
+    if (command.endsWith("config checkpoint-diff")) return { stdout: JSON.stringify({
+      available: true, changed_keys: ["debug"], revision: "12:34",
+    }) };
+    if (command.endsWith("config checkpoint") || command.endsWith("config restore-checkpoint 12:34"))
+      return { stdout: "" };
+    throw new Error("unexpected command");
+  });
+  await api.createCheckpoint();
+  const status = await api.inspectCheckpoint();
+  assert.deepEqual(status.changed_keys, ["debug"]);
+  await api.restoreCheckpoint(status.revision);
+  await assert.rejects(api.restoreCheckpoint("12:34;unexpected"), /Invalid checkpoint revision/);
+  assert.equal(data.commands.length, 3);
+  assert.ok(!data.commands.some(command => command.includes("config apply")));
+});
+
+test("malformed checkpoint response is rejected", async () => {
+  const { api } = await loadApi(() => ({ stdout: '{"available":true,"changed_keys":[1],"revision":"1:2"}' }));
+  await assert.rejects(api.inspectCheckpoint(), /Invalid configuration checkpoint response/);
+});

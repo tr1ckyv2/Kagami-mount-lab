@@ -23,7 +23,11 @@ void require(bool condition, const std::string& message) {
 struct Fixture {
     fs::path path;
     Fixture() {
+#if defined(__ANDROID__)
         char pattern[] = "/data/local/tmp/kagami-config-test-XXXXXX";
+#else
+        char pattern[] = "/tmp/kagami-config-test-XXXXXX";
+#endif
         const auto* created = mkdtemp(pattern);
         require(created != nullptr, "create config fixture");
         path = created;
@@ -248,11 +252,49 @@ void test_preservation_and_migration() {
         !field(saved, "lkm_autoload").bool_value && field(saved, "enable_maps_spoof").bool_value,
         "policy update retains autoload and migrated feature fields");
 }
+void test_checkpoint() {
+    Fixture fixture;
+    const auto path = fixture.path / "config.json";
+    const auto backup = fixture.path / "config.json.checkpoint";
+    std::string error;
+    kagami::ConfigCheckpoint state;
+    require(kagami::inspect_config_checkpoint(path.string(), state, error) && !state.available,
+            "missing checkpoint is reported");
+    require(!kagami::create_config_checkpoint(path.string(), error), "missing config is rejected");
+    const std::string original = "{\"debug\":false,\"future\":{\"text\":\"a\\nb\",\"items\":[1,2]}}\n";
+    write_text(path, original);
+    require(kagami::create_config_checkpoint(path.string(), error), "create checkpoint");
+    require(read_text(backup) == original, "checkpoint preserves exact bytes");
+    require(kagami::inspect_config_checkpoint(path.string(), state, error) && state.available &&
+                state.changed_keys.empty() && !state.revision.empty(), "equal configs");
+    write_text(path, "{\"future\":{\"items\":[1,2],\"text\":\"a\\nb\"},\"debug\":true,\"new\":1}");
+    require(kagami::inspect_config_checkpoint(path.string(), state, error) &&
+                state.changed_keys == std::vector<std::string>{"debug", "new"}, "semantic diff");
+    const auto old_revision = state.revision;
+    write_text(path, "{\"debug\":true,\"new\":2}");
+    const auto changed = read_text(path);
+    require(!kagami::restore_config_checkpoint(path.string(), old_revision, error) &&
+                read_text(path) == changed, "stale restore refused");
+    require(kagami::inspect_config_checkpoint(path.string(), state, error) &&
+                kagami::restore_config_checkpoint(path.string(), state.revision, error),
+            "restore reviewed checkpoint");
+    require(read_text(path) == original && read_text(backup) == original, "restore preserves bytes");
+    write_text(backup, "{");
+    require(!kagami::inspect_config_checkpoint(path.string(), state, error) &&
+                !kagami::restore_config_checkpoint(path.string(), old_revision, error) &&
+                read_text(path) == original, "malformed backup cannot replace config");
+    fs::remove(backup);
+    fs::create_symlink(path, backup);
+    require(!kagami::create_config_checkpoint(path.string(), error) &&
+                !kagami::restore_config_checkpoint(path.string(), old_revision, error),
+            "symlink checkpoint rejected");
+}
 }  // namespace
 
 int main() {
     try {
         test_missing();
+        test_checkpoint();
         test_invalid_documents();
         test_permission_denied();
         test_removed_mount_hide_mode();
