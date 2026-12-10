@@ -1204,6 +1204,7 @@ int handle_module(output::Context& destination, Arguments args) {
         const fs::path update_root =
             include_inactive ? module_update_root(module_root) : fs::path{};
         const auto snapshot = module_runtime_snapshot();
+        std::optional<mount::module_runtime::ExternalMounts> external;
         mount::ModuleInventory candidates;
         int inventory_error = 0;
         if (!candidates.read_inventory(
@@ -1325,7 +1326,25 @@ int handle_module(output::Context& destination, Arguments args) {
                         has_update ? ",\"pending\":true" : "",
                         ",\"strategy\":", bounded::quoted(strategy), ",\"runtime\":");
             const auto& summary = has_runtime ? recorded->second : snapshot.missing;
-            output::out(destination, "{\"backend\":");
+            output::out(destination, "{");
+            if (summary.backend == "native" && summary.reason == "managed_by_root_provider") {
+                if (!external)
+                    external = mount::module_runtime::observe_external_mounts(module_root.string());
+                const auto found = external->targets.find(id);
+                if (found != external->targets.end()) {
+                    output::out(destination, "\"external_mounts\":{\"namespace_id\":",
+                                bounded::json_quoted(external->namespace_id), ",\"targets\":[");
+                    bool first_target = true;
+                    for (const auto& target : found->second) {
+                        if (!first_target)
+                            output::out(destination, ',');
+                        first_target = false;
+                        output::out(destination, bounded::json_quoted(target));
+                    }
+                    output::out(destination, "]},");
+                }
+            }
+            output::out(destination, "\"backend\":");
             if (summary.backend.empty())
                 output::out(destination, "null");
             else

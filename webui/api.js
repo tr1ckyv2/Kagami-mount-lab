@@ -199,7 +199,11 @@ function moduleRuntime(value) {
   }
   const claimsMount = state === "mounted" || state === "partial";
   const hasMountBackend = ["overlay", "magic", "kasumi"].includes(backend);
-  return { state: error || backend === "native" || (claimsMount && !hasMountBackend) ? "unknown" : state, backend, reason, error };
+  const external = value.external_mounts;
+  const observed = backend === "native" && !error && external && typeof external.namespace_id === "string"
+    && /^\d+:\d+$/.test(external.namespace_id) && Array.isArray(external.targets)
+    && external.targets.length > 0 && external.targets.every(path => typeof path === "string" && path.startsWith("/"));
+  return { state: error || backend === "native" || (claimsMount && !hasMountBackend) ? "unknown" : state, backend, reason, error, ...(observed ? { externalMounts: external } : {}) };
 }
 
 function configPatch(updates) {

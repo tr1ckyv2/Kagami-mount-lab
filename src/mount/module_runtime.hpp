@@ -128,6 +128,14 @@ struct Summary {
     bool has_contributions = false;
 };
 
+struct ExternalMounts {
+    std::string namespace_id;
+    std::map<std::string, std::vector<std::string>, std::less<>> targets;
+};
+
+// Positive observations of attachments backed by files below a module directory.
+ExternalMounts observe_external_mounts(const std::string& module_root);
+
 struct Snapshot {
     std::map<std::string, Summary, std::less<>> modules;
     // Also applies to installed modules absent from modules.

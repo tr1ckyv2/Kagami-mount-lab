@@ -661,6 +661,51 @@ Summary summarize(const Record& record, const std::vector<MountIdentity>& live, 
 }
 }  // namespace
 
+ExternalMounts observe_external_mounts(const std::string& module_root) {
+    ExternalMounts result;
+    const bool self = runtime_mount_here();
+    const std::string proc = self ? "/proc/self" : "/proc/1";
+    const std::string view = proc + "/root";
+    const fs::path modules = fs::path(module_root).lexically_normal();
+    MountIdentity directory;
+    if (!modules.is_absolute() || !stat_identity(view + modules.string(), directory))
+        return result;
+    std::vector<MountIdentity> mounts;
+    std::string error;
+    if (!read_mounts(mounts, error, self))
+        return result;
+    const auto base = std::find_if(mounts.begin(), mounts.end(), [&](const auto& mount) {
+        return mount.mount_id == directory.mount_id && mount.device == directory.device;
+    });
+    if (base == mounts.end())
+        return result;
+    const auto relative = modules.lexically_relative(base->path);
+    if (relative.empty() || *relative.begin() == "..")
+        return result;
+    const auto root = (fs::path(base->root) / relative).lexically_normal();
+    for (const auto& mount : mounts) {
+        if (mount.device != directory.device || mount.mount_id == directory.mount_id)
+            continue;
+        const auto payload = fs::path(mount.root).lexically_relative(root);
+        if (payload.empty() || *payload.begin() == ".." || *payload.begin() == ".")
+            continue;
+        const auto source = (modules / payload).lexically_normal();
+        if (source == mount.path)
+            continue;
+        MountIdentity from, target;
+        if (!stat_identity(view + source.string(), from) ||
+            !stat_identity(view + mount.path, target) || from.mount_id != directory.mount_id ||
+            target.mount_id != mount.mount_id || from.device != mount.device ||
+            from.device != target.device || from.inode != target.inode)
+            continue;
+        result.targets[payload.begin()->string()].push_back(mount.path);
+    }
+    if (ns_identity(proc + "/ns/mnt") != base->namespace_id)
+        return {};
+    result.namespace_id = base->namespace_id;
+    return result;
+}
+
 bool detail::read_namespace_mountinfo(const std::string& proc, std::string& text,
                                       std::string& error) {
     const auto target = ns_identity(proc + "/ns/mnt");
