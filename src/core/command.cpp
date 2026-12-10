@@ -1321,6 +1321,7 @@ int handle_module(output::Context& destination, Arguments args) {
                         ",\"description\":", bounded::quoted(props.description),
                         ",\"mode\":", bounded::quoted(mode),
                         ",\"bypass\":", (bypasses.find(id) == "on") ? "true" : "false",
+                        ",\"native_only\":", facts.native_only() ? "true" : "false",
                         has_update ? ",\"pending\":true" : "",
                         ",\"strategy\":", bounded::quoted(strategy), ",\"runtime\":");
             const auto& summary = has_runtime ? recorded->second : snapshot.missing;

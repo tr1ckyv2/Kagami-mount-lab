@@ -197,7 +197,9 @@ function moduleRuntime(value) {
         || typeof error.code !== "string" || typeof error.message !== "string"))) {
     throw new Error("Invalid module runtime response");
   }
-  return { state: error ? "unknown" : state, backend, reason, error };
+  const claimsMount = state === "mounted" || state === "partial";
+  const hasMountBackend = ["overlay", "magic", "kasumi"].includes(backend);
+  return { state: error || backend === "native" || (claimsMount && !hasMountBackend) ? "unknown" : state, backend, reason, error };
 }
 
 function configPatch(updates) {
@@ -572,6 +574,10 @@ const realApi = {
         if (typeof rule.path !== "string" || typeof rule.mode !== "string") throw new Error("Invalid module rule response");
         return { path: rule.path, mode: rule.mode, bypass: rule.bypass === true };
       });
+      const runtime = moduleRuntime(item.runtime);
+      if (item.native_only !== undefined && typeof item.native_only !== "boolean") {
+        throw new Error("Invalid module payload classification");
+      }
       return {
         id: item.id,
         name: item.name || item.id,
@@ -582,7 +588,8 @@ const realApi = {
         pending: item.pending === true,
         bypass: item.bypass === true,
         strategy: item.strategy || "unknown",
-        runtime: moduleRuntime(item.runtime),
+        runtime,
+        nativeOnly: item.native_only ?? (runtime.backend === "native" || item.strategy === "native"),
         path: item.path || "",
         rules,
       };

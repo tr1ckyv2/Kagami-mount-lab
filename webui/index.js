@@ -217,10 +217,13 @@ function getModule(id) {
 }
 function editModuleMode(id) {
   const module = getModule(id);
-  showDialog({ title: t('ui.configMode'), body: radioOptions(modes(), module.mode) + `<p>${e(t('ui.nextBoot'))}</p>`, submit(form) {
+  const optionsFor = current => current.nativeOnly ? modes().filter(option => ['auto', 'none'].includes(option.value)) : modes();
+  const note = module.nativeOnly ? 'ui.nativeMountScope' : 'ui.nextBoot';
+  showDialog({ title: t('ui.configMode'), body: radioOptions(optionsFor(module), module.mode) + `<p>${e(t(note))}</p>`, submit(form) {
     const mode = form.get('value');
-    if (!modes().some(option => option.value === mode)) throw new Error(t('ui.required'));
-    return runMutation(`module:${id}:mode`, () => api.setModuleMode(id, mode), { reload: ['modules'], success: 'ui.nextBoot' });
+    const current = getModule(id);
+    if (!optionsFor(current).some(option => option.value === mode)) throw new Error(t('ui.required'));
+    return runMutation(`module:${id}:mode`, () => api.setModuleMode(id, mode), { reload: ['modules'], success: current.nativeOnly ? 'ui.nativeModeSaved' : 'ui.nextBoot' });
   } });
 }
 function bypassSupported() {
@@ -238,9 +241,11 @@ async function saveModuleRules(id, save) {
 }
 function editRule(id, originalPath = '') {
   const module = getModule(id);
+  if (module.nativeOnly) return;
   const existing = module.rules.find(rule => rule.path === originalPath);
   if (originalPath && !existing) throw new Error(t('ui.readFailed'));
   showDialog({ title: t('ui.ruleEditor'), body: textField(t('modules.path'), originalPath, { name: 'path', placeholder: '/system/…' }) + radioOptions(modes({ includeAuto: false, includeHide: true }), existing?.mode || 'kasumi', 'mode') + bypassField(existing?.bypass, module.bypass), submit(form) {
+    if (getModule(id).nativeOnly) throw new Error(t('ui.nativeMountScope'));
     const path = requirePath(form.get('path'));
     const mode = String(form.get('mode') || '');
     const bypass = module.bypass ? existing?.bypass === true : form.has('bypass');
@@ -322,7 +327,10 @@ async function handleAction(target) {
   if (action === 'rule-add' || action === 'rule-edit') { editRule(target.dataset.id, target.dataset.path); return; }
   if (action === 'rule-remove') {
     const { id, path } = target.dataset;
-    confirmAction(t('ui.removeRule'), path, `module:${id}:rule:${path}`, () => saveModuleRules(id, () => api.removeModuleRule(id, path)), { reload: ['modules'], success: moduleApplyMessage }); return;
+    const nativeOnly = getModule(id).nativeOnly;
+    const remove = () => api.removeModuleRule(id, path);
+    confirmAction(t('ui.removeRule'), path, `module:${id}:rule:${path}`, () => nativeOnly ? remove() : saveModuleRules(id, remove), { reload: ['modules'], success: nativeOnly ? 'ui.nativeModeSaved' : moduleApplyMessage });
+    return;
   }
   if (action === 'module-filter') {
     const options = [{ value: 'all', label: t('ui.all') }, ...modes(), { value: 'active', label: t('ui.mounted') }];

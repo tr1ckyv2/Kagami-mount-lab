@@ -48,9 +48,10 @@ struct BackendPlan {
     std::string_view selected;
     std::string_view fallback;
     bool inspect_root_files = false;
+    bool native_allowed = true;
     std::string_view select(const ModuleFacts& facts) const noexcept {
         if (!facts.backend_content)
-            return facts.native_payload && selected != "none" ? "native" : "none";
+            return facts.native_only() && native_allowed ? "native" : "none";
         return inspect_root_files && facts.needs_magic ? fallback : selected;
     }
 };
