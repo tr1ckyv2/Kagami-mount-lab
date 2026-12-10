@@ -692,7 +692,8 @@ ExternalMounts observe_external_mounts(const std::string& module_root) {
         const auto source = (modules / payload).lexically_normal();
         if (source == mount.path)
             continue;
-        MountIdentity from, target;
+        MountIdentity from;
+        MountIdentity target;
         if (!stat_identity(view + source.string(), from) ||
             !stat_identity(view + mount.path, target) || from.mount_id != directory.mount_id ||
             target.mount_id != mount.mount_id || from.device != mount.device ||
