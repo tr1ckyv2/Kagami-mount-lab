@@ -223,3 +223,24 @@ Magic Mount module to Kasumi.
 - **[Anatdx](https://git.anatdx.com/Anatdx/kagami)** — original Kagami development.
 - **[KOWX712](https://github.com/KOWX712)** and **YukiZygisk** — original WebUI lineage.
 - Thanks to the Kagami, Kasumi, YukiSU, KernelSU and other upstream contributors. Original licenses and attribution are retained.
+
+## Configuration checkpoints and release integrity
+
+In WebUI Settings, **Configuration checkpoint** saves a manual copy of
+`config.json`. Review changed top-level keys before restoring. A change token
+checks both files under the existing configuration lock, so a stale review
+cannot overwrite a newer saved configuration. The checkpoint retains unknown
+fields and original JSON bytes. It does not include module rules or runtime
+state. Restore does not apply settings live; reboot to use the saved settings.
+Missing, invalid or non-private checkpoint files are rejected. The current
+configuration must also be valid. Saving a new checkpoint replaces the previous
+one; restoration leaves the checkpoint intact.
+
+CLI: `kagamid config checkpoint`, `kagamid config checkpoint-diff`, and
+`kagamid config restore-checkpoint REVISION` (use the revision from the review).
+
+CI now validates the release ZIP's entry names, metadata, required files,
+ARM64 userspace executable headers, and CRC integrity before artifact upload.
+This is a structural integrity check, **not** proof of kernel ABI compatibility,
+signature validity, or safe behavior on any particular device. No additional
+kernel hooks, LKM loaders, or automatic kernel operations are introduced.
