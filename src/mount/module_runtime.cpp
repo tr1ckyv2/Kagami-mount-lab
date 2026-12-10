@@ -218,7 +218,8 @@ bool safe_text(const std::string& value) {
            value.find('\0') == std::string::npos;
 }
 bool backend_valid(const std::string& value) {
-    return value == "overlay" || value == "magic" || value == "kasumi" || value == "native" || value == "none";
+    return value == "overlay" || value == "magic" || value == "kasumi" || value == "native" ||
+           value == "none";
 }
 bool rule_valid(const RuleEvidence& value) {
     return (value.kind == "ADD" || value.kind == "MERGE" || value.kind == "HIDE") &&
@@ -798,9 +799,10 @@ bool assign_modules(const std::vector<Assignment>& assignments, const std::strin
                 record.complete = true;
             }
         }
-        for (const auto& assignment : assignments)
-            database.modules[assignment.id] = {
-                assignment.backend, (assignment.backend == "none" || assignment.backend == "native"), {}, {}};
+        for (const auto& assignment : assignments) {
+            const bool complete = assignment.backend == "none" || assignment.backend == "native";
+            database.modules[assignment.id] = {assignment.backend, complete, {}, {}};
+        }
     };
     if (!scope.empty())
         return update(assign);
