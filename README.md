@@ -1,5 +1,43 @@
 # Kagami
 
+What makes this fork different?
+
+Kagami Mount Lab is an experimental and enhanced fork of Kagami focused on improving module compatibility, mount management, runtime diagnostics, and controller reliability.
+
+Improvements over the original project
+
+- Native Payload Awareness — Recognition of non-partition-based modules.
+- Vector Module Awareness — Improved classification and runtime reporting for Vector.
+- External Mount Observation — Observation and verification of externally managed mounts.
+- Mount Namespace Diagnostics — Improved mount namespace reporting.
+- Improved Backend Classification — Separation of native, partition-based and hybrid module payloads.
+- Runtime Mount Verification — Evidence-based mount status reporting.
+- Standalone Controller — Independent controller, configuration and runtime state management.
+- YukiSU Integration — Improved compatibility and controller isolation.
+- Enhanced Logging System — Structured DEBUG, INFO, WARN and ERROR logging.
+- Automatic Log Rotation — Boot-aware log rotation and persistence.
+- SELinux Context Improvements — Correct controller file labeling and runtime permissions.
+- Improved WebUI — Enhanced module classification, backend information and mount status reporting.
+- Improved Native API — Extended module metadata and runtime information.
+- Build Improvements — C++ compilation, Clang-Tidy and formatting fixes.
+- Extended Regression Testing — Additional native, runtime, API and WebUI tests.
+
+Supported Mount Backends
+
+- OverlayFS
+- Magic Mount
+- Kasumi
+
+Project Goals
+
+- Enhanced module compatibility.
+- Reliable and transparent mount status reporting.
+- Improved controller stability.
+- Accurate runtime diagnostics.
+- Compatibility with modern Android root environments.
+
+Kagami Mount Lab remains an experimental project under active development.
+
 ## Controller diagnostics and isolation
 
 The standalone controller keeps its own configuration and state in
@@ -17,12 +55,6 @@ their own labels. This avoids treating Kagami's control files as system payloads
 when Android init performs restorecon, without widening SELinux permissions.
 
 Kagami is a new Android metamodule skeleton. The project keeps the old web UI lineage, but the native side is being rewritten in C++ with an opt-in Kasumi mount pipeline.
-
-Backend priority:
-
-1. OverlayFS
-2. Magic Mount fallback
-3. Kasumi (explicit per-module or global selection)
 
 ## Shared module mirror
 
