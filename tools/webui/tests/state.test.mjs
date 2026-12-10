@@ -208,3 +208,13 @@ test('status page renders bootloop recovery notice and reset button only when di
   assert.doesNotMatch(enabledHtml, /Bootloop protection active/);
   assert.doesNotMatch(enabledHtml, /data-action="recovery-reset"/);
 });
+
+test('about page shows fork branding, banner and upstream credits', () => {
+  const store = createStore({});
+  const html = renderPage({ ...store.state, route: { view: 'about' } });
+  assert.match(html, /src="\.\/banner\.jpg"/);
+  assert.match(html, /Kagami Mount Lab/);
+  assert.match(html, /tr1ckyv2/);
+  assert.match(html, /Anatdx/);
+  assert.match(html, /KOWX712/);
+});

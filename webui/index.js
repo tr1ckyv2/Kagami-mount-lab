@@ -46,14 +46,14 @@ function navButtons() {
 }
 function mountApp() {
   document.getElementById('app').className = '';
-  document.getElementById('app').innerHTML = `<nav class="side-nav" aria-label="Kagami"><div class="side-brand"><span class="brand-mark" aria-hidden="true"></span>Kagami</div><div id="side-links"></div></nav><div class="workspace"><div class="page"><header class="page-heading" id="page-heading"></header><main id="page-content" tabindex="-1"></main></div></div><nav class="bottom-nav" id="bottom-links" aria-label="Kagami"></nav>`;
+  document.getElementById('app').innerHTML = `<nav class="side-nav" aria-label="Kagami Mount Lab"><div class="side-brand"><span class="brand-mark" aria-hidden="true"></span><span class="side-brand-name">Kagami Mount Lab</span></div><div id="side-links"></div></nav><div class="workspace"><div class="page"><header class="page-heading" id="page-heading"></header><main id="page-content" tabindex="-1"></main></div></div><nav class="bottom-nav" id="bottom-links" aria-label="Kagami Mount Lab"></nav>`;
   mounted = true;
   render();
 }
 function render() {
   if (!mounted) return;
   const title = pageTitle(state);
-  document.title = `${title} · Kagami`;
+  document.title = `${title} · Kagami Mount Lab`;
   for (const id of ['side-links', 'bottom-links']) patchHtml(document.getElementById(id), navButtons());
   const loading = pageResources(state.route).some(name => state.resources[name].loading);
   patchHtml(document.getElementById('page-heading'), `${state.route.view ? iconButton('back', 'arrow-left', t('ui.back')) : ''}<h1>${e(title)}</h1>${state.preview ? `<span class="preview-badge">${e(t('ui.preview'))}</span>` : ''}${iconButton('refresh', 'refresh-cw', t('ui.refresh'), { disabled: loading, 'aria-busy': loading })}`);

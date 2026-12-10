@@ -173,3 +173,6 @@ progress::-webkit-progress-value { background: var(--md-sys-color-primary); bord
 .hide-options summary { padding: 8px 12px; }
 .hide-summary { display: grid; gap: 8px; overflow-wrap: anywhere; }
 .hide-options .setting-row { padding: 12px; }
+
+.project-banner { display: block; width: 100%; max-width: 640px; height: auto; border-radius: 20px; }
+.side-brand-name { min-width: 0; overflow-wrap: anywhere; font-size: 18px; }

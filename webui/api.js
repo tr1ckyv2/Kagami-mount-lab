@@ -61,9 +61,9 @@ export const BUILTIN_PARTITIONS = [
 ];
 
 export const MODULE_META = {
-  name: "Kagami",
+  name: "Kagami Mount Lab",
   version: "",
-  author: "Anatdx",
+  author: "Anatdx & tr1ckyv2",
 };
 
 const urlParams = new URLSearchParams(globalThis.location?.search || "");

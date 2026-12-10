@@ -1,0 +1,7 @@
+Kagami Mount Lab
+
+Fork maintainer: tr1ckyv2 (https://github.com/tr1ckyv2/Kagami-mount-lab)
+Original Kagami: Anatdx and upstream contributors
+WebUI lineage: KOWX712 and YukiZygisk
+Thanks to Kasumi, YukiSU, KernelSU and the upstream open-source projects.
+Original copyright and license notices are retained.

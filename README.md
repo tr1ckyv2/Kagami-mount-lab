@@ -1,14 +1,14 @@
-# Kagami
+# Kagami Mount Lab
 
 <p align="center">
   <img src="./banner.jpg" alt="Kagami Mount Lab" width="100%">
 </p>
 
-What makes this fork different?
+## What makes this fork different?
 
 Kagami Mount Lab is an experimental and enhanced fork of Kagami focused on improving module compatibility, mount management, runtime diagnostics, and controller reliability.
 
-Improvements over the original project
+### Improvements over the original project
 
 - Native Payload Awareness — Recognition of non-partition-based modules.
 - Vector Module Awareness — Improved classification and runtime reporting for Vector.
@@ -216,3 +216,10 @@ edits to refresh eligible Kasumi mappings. It returns `{"applied":true}` for a
 successful refresh, `{"applied":false}` when the module must wait for boot,
 and a nonzero exit status on failure. It never migrates a live OverlayFS or
 Magic Mount module to Kasumi.
+
+## Credits
+
+- **[tr1ckyv2](https://github.com/tr1ckyv2)** — Kagami Mount Lab fork maintainer.
+- **[Anatdx](https://git.anatdx.com/Anatdx/kagami)** — original Kagami development.
+- **[KOWX712](https://github.com/KOWX712)** and **YukiZygisk** — original WebUI lineage.
+- Thanks to the Kagami, Kasumi, YukiSU, KernelSU and other upstream contributors. Original licenses and attribution are retained.

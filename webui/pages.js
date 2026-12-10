@@ -142,7 +142,7 @@ function settingsPage(s) {
   return `${section(t('ui.preferences'), list(row({ title: t('ui.theme'), subtitle: t(`ui.theme.${s.theme}`), symbol: 'moon', action: 'preference', data: { 'data-key': 'theme' } }) + row({ title: t('ui.language'), subtitle: LANGUAGE_OPTIONS.find(option => option.value === s.language)?.label, symbol: 'languages', action: 'preference', data: { 'data-key': 'language' } })), { key: 'preferences' })}
     ${error(s, 'config')}${section(t('ui.mounting'), `${settings(s, ['mount_backend', 'overlayfs_enabled', 'magic_mount_enabled'])}${list(viewRow('storage', '', t('config.fsType'), 'hard-drive') + viewRow('partitions', '', `${data(s, 'config').partitions?.length ?? '—'}`, 'folder'))}<p class="supporting">${e(t('ui.nextBoot'))}</p>`, { key: 'mount-settings' })}
     ${section(t('ui.diagnostics'), settings(s, ['debug', 'verbose', 'enable_kernel_debug']), { key: 'logging-settings' })}
-    ${section(t('info.title'), list(viewRow('about', 'Kagami', data(s, 'meta').version || '—', 'info')), { key: 'about-link' })}`;
+    ${section(t('info.title'), list(viewRow('about', 'Kagami Mount Lab', data(s, 'meta').version || '—', 'info')), { key: 'about-link' })}`;
 }
 function lkmPage(s) {
   const lkm = data(s, 'lkm');
@@ -199,10 +199,10 @@ function conflictsPage(s) {
 }
 function aboutPage(s) {
   const meta = data(s, 'meta');
-  const links = [['Kagami', 'https://github.com/Rouyashiki/Kagami'], ['Kasumi', 'https://github.com/Rouyashiki/Kasumi'], ['YukiSU', 'https://github.com/Rouyashiki/YukiSU'], ['GitLab', 'https://gitlab.com/Anatdx/kagami'], ['Anatdx', 'https://git.anatdx.com/Anatdx/kagami']];
-  return `<div class="module-intro" data-key="brand"><span class="brand-mark" aria-hidden="true"></span><h2>Kagami</h2><p>${e(t('ui.aboutDescription'))}</p></div>${error(s, 'meta')}${info([[t('ui.version'), meta.version], [t('ui.author'), meta.author || 'Anatdx']])}
+  const links = [['Kagami Mount Lab', 'https://github.com/tr1ckyv2/Kagami-mount-lab'], ['Original Kagami', 'https://github.com/Rouyashiki/Kagami'], ['Kasumi', 'https://github.com/Rouyashiki/Kasumi'], ['YukiSU', 'https://github.com/Rouyashiki/YukiSU'], ['GitLab', 'https://gitlab.com/Anatdx/kagami'], ['Anatdx', 'https://git.anatdx.com/Anatdx/kagami']];
+  return `<div class="module-intro" data-key="brand"><img class="project-banner" src="./banner.jpg" alt="Kagami Mount Lab" width="1280" height="640"><h2>Kagami Mount Lab</h2><p>${e(t('ui.aboutDescription'))}</p></div>${error(s, 'meta')}${info([[t('ui.version'), meta.version], [t('ui.author'), meta.author || 'Anatdx & tr1ckyv2']])}
     ${section(t('info.links'), list(links.map(([label, url]) => `<a class="list-row" href="${url}" target="_blank" rel="noopener noreferrer"><span class="row-symbol">${icon('link')}</span><span class="row-copy"><strong>${e(label)}</strong></span>${icon('external-link')}</a>`).join('')), { key: 'project-links' })}
-    ${section(t('info.acknowledgments'), `<p class="supporting">KernelSU · WebUI X · Kasumi · YukiSU · Magisk · KernelPatch · susfs4ksu · meta-hybrid_mount · meta-magic_mount</p><p class="supporting">Material Web · Lucide · KOWX712 · Anatdx</p>`, { key: 'credits' })}`;
+    ${section(t('info.acknowledgments'), `<p class="supporting"><strong>Fork maintainer:</strong> tr1ckyv2</p><p class="supporting"><strong>Original Kagami:</strong> Anatdx and upstream contributors</p><p class="supporting"><strong>WebUI lineage:</strong> KOWX712 · YukiZygisk</p><p class="supporting">KernelSU · WebUI X · Kasumi · YukiSU · Magisk · KernelPatch · susfs4ksu · meta-hybrid_mount · meta-magic_mount</p><p class="supporting">Material Web · Lucide · KOWX712 · Anatdx</p>`, { key: 'credits' })}`;
 }
 export function renderPage(s) {
   const pages = { status, modules, kasumi, settings: settingsPage, module: moduleDetail, lkm: lkmPage, hide: hidePage, rules: rulesPage, diagnostics, storage: storagePage, partitions: partitionsPage, logs: logsPage, conflicts: conflictsPage, about: aboutPage };

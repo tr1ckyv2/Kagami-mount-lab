@@ -25,6 +25,8 @@ await mkdir(output, { recursive: true });
 
 const iconData = await readFile(path.join(source, 'icon.svg'));
 const iconUrl = `data:image/svg+xml;base64,${iconData.toString('base64')}`;
+const bannerData = await readFile(path.join(source, 'banner.jpg'));
+const bannerUrl = `data:image/jpeg;base64,${bannerData.toString('base64')}`;
 const parser = new XMLParser({ ignoreAttributes: false, preserveOrder: true });
 const builder = new XMLBuilder({ ignoreAttributes: false, preserveOrder: true });
 const spriteSource = await readFile(path.join(source, 'assets/icons.svg'), 'utf8');
@@ -67,7 +69,8 @@ const result = await build({
         const contents = await readFile(filename, 'utf8');
         return {
           contents: contents.replaceAll('./assets/icons.svg#', '#kg-icon-')
-            .replaceAll('./icon.svg', iconUrl),
+            .replaceAll('./icon.svg', iconUrl)
+            .replaceAll('./banner.jpg', bannerUrl),
           loader: 'js',
         };
       });
