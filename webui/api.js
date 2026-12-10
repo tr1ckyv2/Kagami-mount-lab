@@ -191,7 +191,7 @@ function moduleRuntime(value) {
   objectResponse(value);
   const { state, backend = null, reason = null, error = null } = value;
   if (!["mounted", "unmounted", "partial", "unknown"].includes(state)
-      || !["overlay", "magic", "kasumi", "none", null].includes(backend)
+      || !["overlay", "magic", "kasumi", "native", "none", null].includes(backend)
       || (reason !== null && typeof reason !== "string")
       || (error !== null && (typeof error !== "object" || Array.isArray(error)
         || typeof error.code !== "string" || typeof error.message !== "string"))) {
