@@ -18,7 +18,6 @@ struct PolicyConfig {
     bool use_allow_uids = false;
     bool use_deny_uids = false;
     bool include_isolated_uids = true;
-    bool enable_mount_hide = true;
     bounded::Span<std::uint32_t> allow_uids;
     bounded::Span<std::uint32_t> deny_uids;
 };
