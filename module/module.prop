@@ -1,7 +1,7 @@
 id=kagami_mount_lab
 metamodule=true
 name=Kagami Mount Lab
-version=v0.1.0
-versionCode=7
+version=v0.1.5
+versionCode=10106
 author=Anatdx & tr1ckyv2
 description=Enhanced Kagami fork with native payload awareness, external mount diagnostics, improved YukiSU integration and hybrid mount backends.

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(Kagami VERSION 0.1.0 LANGUAGES CXX)
+project(Kagami VERSION 0.1.5 LANGUAGES CXX)
 
 option(KAGAMI_STRIP_ANDROID_BINARY "Strip Android binaries during release builds" ON)
 option(KAGAMI_PACKAGE_WEBUI "Include the bundled WebUI in module packages" ON)

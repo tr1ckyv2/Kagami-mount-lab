@@ -163,19 +163,18 @@ build_arch() {
     print_success "Built lkmloader ($(du -h "$LOADER" | cut -f1))"
 }
 
-# Compute the unified version: v<tag>-<commitcount+10000>.
-#   tag  = latest git tag (leading v stripped), or 0.1.0 when there is none
-#   code = commit count + 10000  (e.g. the 18th commit -> 10018)
-# Exports VERSION_NAME / VERSION_CODE for the module and writes them to
-# $GITHUB_ENV so CI's artifact and Telegram steps use the same string.
+# Use the declared release version even before its Git tag is published.
 compute_version() {
-    local tag count
-    tag=$(git -C "${PROJECT_ROOT}" describe --tags --abbrev=0 2>/dev/null || echo "0.1.0")
-    tag="${tag#v}"
-    [ -n "$tag" ] || tag="0.1.0"
+    local count declared_code
+    VERSION_NAME=$(sed -n 's/^version=//p' "${PROJECT_ROOT}/module/module.prop")
+    declared_code=$(sed -n 's/^versionCode=//p' "${PROJECT_ROOT}/module/module.prop")
+    [[ "$VERSION_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$declared_code" =~ ^[0-9]+$ ]] ||
+        { print_error "Invalid release metadata in module.prop"; exit 1; }
     count=$(git -C "${PROJECT_ROOT}" rev-list --count HEAD 2>/dev/null || echo "0")
     VERSION_CODE=$((count + 10000))
-    VERSION_NAME="v${tag}-${VERSION_CODE}"
+    if (( declared_code > VERSION_CODE )); then
+        VERSION_CODE=$declared_code
+    fi
     export VERSION_NAME VERSION_CODE
     if [ -n "${GITHUB_ENV:-}" ]; then
         echo "VERSION_NAME=${VERSION_NAME}" >> "$GITHUB_ENV"
