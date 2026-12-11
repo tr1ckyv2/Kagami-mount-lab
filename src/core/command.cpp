@@ -848,8 +848,27 @@ int print_system_json(output::Context& destination) {
 }
 
 int print_meta_json(output::Context& destination) {
+    std::error_code ec;
+    const auto link = runtime_modules_dir().parent_path() / "metamodule";
+    auto selected = fs::read_symlink(link, ec);
+    std::string module;
+    if (!ec) {
+        selected = (link.parent_path() / selected).lexically_normal();
+        if (selected.parent_path() == runtime_modules_dir() && fs::is_directory(selected, ec) &&
+            !ec && !fs::exists(selected / "disable", ec) && !ec &&
+            fs::is_regular_file(selected / "metamount.sh", ec) && !ec)
+            module = selected.filename().string();
+    }
+    std::ifstream stage(runtime_data_dir() / "run" / "mount-stage");
+    std::string boot;
+    std::string result;
+    if (!(stage >> boot >> result) || boot != runtime_boot_id())
+        result.clear();
+
     output::out(destination, "{", "\"module_id\":\"kagami_mount_lab\",", "\"metamodule\":true,",
                 "\"version\":", bounded::quoted(KAGAMI_VERSION), ",",
+                "\"selected_metamodule\":", bounded::quoted(module), ",",
+                "\"mount_stage_result\":", bounded::quoted(result), ",",
                 "\"data_dir\":", bounded::quoted(runtime_data_dir().string()), ",",
                 "\"modules_dir\":", bounded::quoted(runtime_modules_dir().string()), ",",
                 "\"config_file\":", bounded::quoted(runtime_config_file().string()), ",",

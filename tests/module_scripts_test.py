@@ -100,6 +100,8 @@ def main():
             changes = {} if value is None else {"KSU_LATE_LOAD": value}
             status, recorded = run("metamount.sh", **changes)
             assert status == 0
+            marker = (state / "run" / "mount-stage").read_text().split()
+            assert marker == [Path("/proc/sys/kernel/random/boot_id").read_text().strip(), "0"]
             arguments = ["module", "mount-all"]
             if value == "1":
                 arguments.append("--late-load")
