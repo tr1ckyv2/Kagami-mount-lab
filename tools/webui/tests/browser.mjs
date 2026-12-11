@@ -544,6 +544,17 @@ try {
       }] },
     });
 
+    await runCase(project, "modules-exclude-own-id", async page => {
+      await page.evaluate(() => {
+        const { modules } = window.__kagamiFixture;
+        for (const id of ["kagami_mount_lab", "kagami_mount_lab_tools"])
+          modules.push({ ...modules[0], id, name: "Kagami Mount Lab" });
+      });
+      await navigate(page, "modules");
+      await page.locator('[data-action="module-detail"][data-id="kagami_mount_lab_tools"]').waitFor();
+      assert.equal(await page.locator('[data-action="module-detail"][data-id="kagami_mount_lab"]').count(), 0);
+    });
+
     await runCase(project, "module-mounted-filter-and-search-focus", async (page) => {
       await page.locator(selector("module-filter")).click();
       await page.locator('#editor input[name="value"][value="active"]').check();

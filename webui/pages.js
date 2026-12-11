@@ -102,7 +102,9 @@ function status(s) {
 export function moduleResults(s) {
   if (s.moduleFilter === 'active' && s.resources.modules.error) return '';
   const needle = s.moduleSearch.toLocaleLowerCase();
-  const modules = data(s, 'modules', []).filter(module => `${module.name} ${module.id} ${module.description}`.toLocaleLowerCase().includes(needle))
+  const modules = data(s, 'modules', [])
+    .filter(module => module.id !== 'kagami_mount_lab')
+    .filter(module => `${module.name} ${module.id} ${module.description}`.toLocaleLowerCase().includes(needle))
     .filter(module => s.moduleFilter === 'all' || (s.moduleFilter === 'active' ? isMounted(module) : module.mode === s.moduleFilter));
   if (!s.resources.modules.ready) return '';
   if (!modules.length) return empty(t(s.moduleSearch || s.moduleFilter !== 'all' ? 'ui.noResults' : 'modules.noModules'));
