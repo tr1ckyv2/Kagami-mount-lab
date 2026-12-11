@@ -718,6 +718,19 @@ try {
       assert.equal(await page.evaluate(() => window.__kagamiFixture.config.moduledir), "/data/adb/modules");
     }, { fixture: { language: "zh-CN" } });
 
+    for (const [label, fixture, state, count] of [
+      ["normal", {}, "Monitoring", "0 / 3"],
+      ["paused", { mountingDisabled: true }, "Mounting paused", "0 / 3"],
+      ["unavailable", { failures: { "recovery status": true } }, "Unknown", "—"],
+    ]) {
+      await runCase(project, `boot-protection-${label}`, async page => {
+        const panel = page.locator('[data-key="boot-protection"]');
+        await panel.getByText(state, { exact: true }).waitFor();
+        await panel.getByText(count, { exact: true }).waitFor();
+        assert.equal(await panel.locator(selector("recovery-reset")).count(), Number(label === "paused"));
+      }, { fixture });
+    }
+
     await runCase(project, "boot-result-and-checkpoint-values", async (page) => {
       const mounts = page.locator('[data-key="mounts"]');
       await mounts.getByText("kagami_mount_lab", { exact: true }).waitFor();
