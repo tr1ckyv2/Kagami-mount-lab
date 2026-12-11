@@ -67,6 +67,7 @@ export function installHostFixture(options = {}) {
     }
     const args = shellWords(cli);
     const verb = args.slice(0, 2).join(" ");
+    if (verb === "config checkpoint-diff" && options.checkpoint) return json(options.checkpoint);
     if (verb === "config show") return json(config);
     if (verb === "kasumi conflicts") return json({ events: fixture.kasumiConflicts });
     if (verb === "kasumi ack-conflicts") {
@@ -79,7 +80,7 @@ export function installHostFixture(options = {}) {
     if (verb === "config sync-partitions") return args.includes("--json")
       ? json({ partitions: ["vendor_dlkm", "odm_dlkm"], invalid: options.invalidPartitions || [] })
       : ok("Added partition: vendor_dlkm\nAdded partition: odm_dlkm\n");
-    if (verb === "api meta") return json({ module_id: "kagami_mount_lab", metamodule: true, version: "v9.8.7-fixture", data_dir: "/data/adb/kagami_mount_lab", modules_dir: config.moduledir, config_file: "/data/adb/kagami_mount_lab/config.json", log_file: config.logfile });
+    if (verb === "api meta") return json({ selected_metamodule: "kagami_mount_lab", mount_stage_result: options.stageResult ?? "0", module_id: "kagami_mount_lab", metamodule: true, version: "v9.8.7-fixture", data_dir: "/data/adb/kagami_mount_lab", modules_dir: config.moduledir, config_file: "/data/adb/kagami_mount_lab/config.json", log_file: config.logfile });
     if (verb === "api system") return json(fixture.system);
     if (verb === "api storage") return json({ size: "2.0G", used: "256M", avail: "1.7G", percent: 13, mode: "ext4" });
     if (verb === "api lkm") return json(fixture.lkm);

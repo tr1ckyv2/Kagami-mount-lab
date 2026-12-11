@@ -718,6 +718,21 @@ try {
       assert.equal(await page.evaluate(() => window.__kagamiFixture.config.moduledir), "/data/adb/modules");
     }, { fixture: { language: "zh-CN" } });
 
+    await runCase(project, "boot-result-and-checkpoint-values", async (page) => {
+      const mounts = page.locator('[data-key="mounts"]');
+      await mounts.getByText("kagami_mount_lab", { exact: true }).waitFor();
+      await mounts.getByText("Exit 7", { exact: true }).waitFor();
+      await navigate(page, "settings");
+      await page.locator(selector("checkpoint-restore")).click();
+      const review = page.locator("#editor");
+      await review.getByText("false → null", { exact: true }).waitFor();
+      await review.getByText('Absent → "<b>saved</b>"', { exact: true }).waitFor();
+      assert.equal(await review.locator(".checkpoint-change b").count(), 0);
+      await assertNoOverflow(page);
+    }, { fixture: { stageResult: "7", checkpoint: { available: true, revision: "1:2",
+      changed_keys: ["debug", "label"], changes: [{key: "debug", current: "false", saved: "null"},
+        {key: "label", saved: '"<b>saved</b>"'}] } } });
+
     await runCase(project, "runtime-read-failure", async (page) => {
       await waitForCommand(page, "api system");
       await page.getByText(/Fixture failure: api system/).first().waitFor();
