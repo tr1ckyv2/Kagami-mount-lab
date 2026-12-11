@@ -20,7 +20,7 @@ class PackageIntegrityTest(unittest.TestCase):
         elf[16:20] = b"\x03\x00\xb7\x00"
         elf[52:54] = b"\x40\x00"
         files = {name: b"fixture" for name in check.REQUIRED}
-        files["module.prop"] = b"id=test\nname=Test\nversion=1\nversionCode=1\nauthor=Test\n"
+        files["module.prop"] = b"id=kagami_mount_lab\nname=Test\nversion=1\nversionCode=1\nauthor=Test\n"
         files.update({"lkmloader": elf, "kagamid-arm64-v8a": elf})
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "test.zip"
@@ -34,6 +34,21 @@ class PackageIntegrityTest(unittest.TestCase):
 
             write(files)
             check.validate(path)
+            with self.assertRaises(ValueError):
+                check.validate(path, release=True)
+            release = {**files, "kasumi/KASUMI-NOTICE": b"notice", "kasumi/KASUMI-LICENSE-GPL-2.0": b"license"}
+            for kmi in check.KMIS:
+                release[f"kasumi/{kmi}_arm64_kasumi_lkm.ko"] = b"fixture"
+                release[f"kasumi/{kmi}.revision"] = b"a" * 40
+            write(release)
+            check.validate(path, release=True)
+            for missing in ("kasumi/KASUMI-NOTICE", "kasumi/android14-6.1_arm64_kasumi_lkm.ko"):
+                write({name: data for name, data in release.items() if name != missing})
+                with self.assertRaises(ValueError):
+                    check.validate(path, release=True)
+            write({**files, "module.prop": files["module.prop"].replace(b"kagami_mount_lab", b"kagami")})
+            with self.assertRaises(ValueError):
+                check.validate(path)
             write({"./" + name: value for name, value in files.items()})
             check.validate(path)
             write({("kagamid" if name == "kagamid-arm64-v8a" else name): value for name, value in files.items()})

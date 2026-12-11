@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Read-only release archive integrity checks. Does not extract or execute files."""
 import argparse
+import re
 import stat
 import zipfile
 from pathlib import PurePosixPath
@@ -11,7 +12,11 @@ MAX_UNCOMPRESSED = 512 * 1024 * 1024
 MAX_ENTRIES = 4096
 
 
-def validate(archive):
+KMIS = ("android12-5.10", "android13-5.10", "android13-5.15", "android14-5.15",
+        "android14-6.1", "android15-6.6", "android16-6.12", "android17-6.18")
+
+
+def validate(archive, release=False):
     with zipfile.ZipFile(archive) as package:
         entries = package.infolist()
         if len(entries) > MAX_ENTRIES or sum(item.file_size for item in entries) > MAX_UNCOMPRESSED:
@@ -47,6 +52,19 @@ def validate(archive):
             keys[key] = value
         if not all(keys.get(key, "").strip() for key in ("id", "name", "version", "versionCode", "author")):
             raise ValueError("incomplete module metadata")
+        if keys["id"] != "kagami_mount_lab":
+            raise ValueError("unexpected module ID")
+        if release:
+            required = {"kasumi/KASUMI-NOTICE", "kasumi/KASUMI-LICENSE-GPL-2.0"}
+            for kmi in KMIS:
+                required.add(f"kasumi/{kmi}_arm64_kasumi_lkm.ko")
+                revision = f"kasumi/{kmi}.revision"
+                if (revision not in files or names[revision].file_size > 41
+                        or not re.fullmatch(rb"[0-9a-f]{40}\n?", package.read(names[revision]))):
+                    raise ValueError(f"invalid Kasumi revision: {kmi}")
+            for name in sorted(required):
+                if name not in files or not names[name].file_size:
+                    raise ValueError(f"missing or empty release asset: {name}")
         if not keys["versionCode"].isascii() or not keys["versionCode"].isdigit():
             raise ValueError("invalid module versionCode")
         controllers = sorted(files & {"kagamid", "kagamid-arm64-v8a"})
@@ -70,10 +88,11 @@ def validate(archive):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--release", action="store_true")
     parser.add_argument("archive")
     args = parser.parse_args()
     try:
-        validate(args.archive)
+        validate(args.archive, args.release)
     except (ValueError, OSError, RuntimeError, zipfile.BadZipFile) as error:
         parser.exit(1, f"Package validation failed: {error}\n")
     print("Package integrity validation passed")

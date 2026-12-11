@@ -124,8 +124,7 @@ To package without a WebUI, configure `-DKAGAMI_PACKAGE_WEBUI=OFF` or pass
 
 Kagami manages Kasumi as an optional LKM. Put independently built `.ko` assets
 under `module/kasumi/` before packaging, or build one directly with
-`KDIR=/path/to/ddk ./build.sh lkm --kmi android15-6.6`. The local build and CI
-both track [`Rouyashiki/Kasumi`](https://github.com/Rouyashiki/Kasumi) on `main`. The
+`KDIR=/path/to/ddk ./build.sh lkm --kmi android15-6.6`. The local build defaults to the main branch of [`Rouyashiki/Kasumi`](https://github.com/Rouyashiki/Kasumi). CI pins the source commit and packages its revision for each KMI. The
 accepted filename formats, full KMI matrix, and licensing details are in
 `module/kasumi/README.md`. If no
 compatible asset is installed, boot continues with the OverlayFS/Magic Mount
@@ -239,7 +238,7 @@ Magic Mount module to Kasumi.
 ## Configuration checkpoints and release integrity
 
 In WebUI Settings, **Configuration checkpoint** saves a manual copy of
-`config.json`. Review changed top-level keys before restoring. A change token
+`config.json`. Review the current and saved values of changed top-level keys before restoring. A change token
 checks both files under the existing configuration lock, so a stale review
 cannot overwrite a newer saved configuration. The checkpoint retains unknown
 fields and original JSON bytes. It does not include module rules or runtime
