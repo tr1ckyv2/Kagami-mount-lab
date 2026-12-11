@@ -273,6 +273,10 @@ void test_checkpoint() {
     require(kagami::inspect_config_checkpoint(path.string(), state, error) &&
                 state.changed_keys == std::vector<std::string>{"debug", "new"},
             "semantic diff");
+    require(state.changes.size() == 2 && state.changes[0].current_json == "true" &&
+                state.changes[0].saved_json == "false" && state.changes[1].current_json == "1" &&
+                state.changes[1].saved_json.empty(),
+            "restore direction and missing value");
     const auto old_revision = state.revision;
     write_text(path, "{\"debug\":true,\"new\":2}");
     const auto changed = read_text(path);

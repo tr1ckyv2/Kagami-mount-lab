@@ -350,15 +350,25 @@ function checkpointStatus(value) {
       || (value.available ? !/^\d+:\d+$/.test(value.revision) : value.revision !== "" || value.changed_keys.length)) {
     throw new Error("Invalid configuration checkpoint response");
   }
-  return { available: value.available, changed_keys: value.changed_keys, revision: value.revision };
+  if (value.changes !== undefined && (!Array.isArray(value.changes)
+      || value.changes.length !== value.changed_keys.length
+      || value.changes.some((item, i) => !item || item.key !== value.changed_keys[i]
+        || (item.current === undefined && item.saved === undefined)
+        || [item.current, item.saved].some(v => v !== undefined && typeof v !== "string")))) {
+    throw new Error("Invalid checkpoint value comparison");
+  }
+  return { ...(value.changes && { changes: value.changes }), available: value.available, changed_keys: value.changed_keys, revision: value.revision };
 }
 const mockApi = {
   async createCheckpoint() { mockCheckpoint = clone(mockState.config); mockCheckpointVersion++; },
   async inspectCheckpoint() {
     if (!mockCheckpoint) return { available: false, changed_keys: [], revision: "" };
     const keys = new Set([...Object.keys(mockCheckpoint), ...Object.keys(mockState.config)]);
-    return { available: true, revision: `${mockCheckpointVersion}:${JSON.stringify(mockState.config)}`, changed_keys: [...keys].filter(key =>
-      JSON.stringify(mockCheckpoint[key]) !== JSON.stringify(mockState.config[key])).sort() };
+    const changed_keys = [...keys].filter(key =>
+      JSON.stringify(mockCheckpoint[key]) !== JSON.stringify(mockState.config[key])).sort();
+    return { available: true, revision: `${mockCheckpointVersion}:${JSON.stringify(mockState.config)}`,
+      changed_keys, changes: changed_keys.map(key => ({ key, current: JSON.stringify(mockState.config[key]),
+        saved: JSON.stringify(mockCheckpoint[key]) })) };
   },
   async restoreCheckpoint(revision) {
     if (!mockCheckpoint || (await mockApi.inspectCheckpoint()).revision !== revision) throw new Error("No configuration checkpoint");

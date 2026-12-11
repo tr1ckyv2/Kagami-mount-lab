@@ -335,7 +335,9 @@ async function handleAction(target) {
     if (!status.available) throw new Error(t('ui.checkpointMissing'));
     if (!status.changed_keys.length) throw new Error(t('ui.checkpointNoChanges'));
     showDialog({ title: t('ui.checkpointRestore'), confirm: t('common.confirm'),
-      body: `<p>${e(t('ui.checkpointDiff'))}</p><ul>${status.changed_keys.map(key => `<li><code>${e(key)}</code></li>`).join('')}</ul><p>${e(t('ui.checkpointRestoreDesc'))}</p>`,
+      body: `<p>${e(t('ui.checkpointDiff'))}</p><ul>${status.changes ? status.changes.map(change =>
+        `<li class="checkpoint-change"><strong>${e(change.key)}</strong><code>${e(change.current ?? t('ui.absent'))} → ${e(change.saved ?? t('ui.absent'))}</code></li>`).join('') :
+        status.changed_keys.map(key => `<li><code>${e(key)}</code></li>`).join('')}</ul><p>${e(t('ui.checkpointRestoreDesc'))}</p>`,
       submit: () => runMutation('config:restore-checkpoint', async () => {
         const fresh = await api.inspectCheckpoint();
         if (!fresh.available || fresh.revision !== status.revision)

@@ -780,6 +780,31 @@ bool inspect_config_checkpoint(const std::string& path, ConfigCheckpoint& status
             status.changed_keys.emplace_back(key);
     }
     std::sort(status.changed_keys.begin(), status.changed_keys.end());
+    if (status.changed_keys.empty())
+        return true;
+    bounded::Storage bytes;
+    if (!bytes.prepare_storage(json::Document::maximum_bytes, json::Document::maximum_bytes)) {
+        error = "cannot prepare checkpoint comparison";
+        return false;
+    }
+    const auto encode = [&](json::Value value, std::string& text) {
+        if (!value)
+            return true;
+        bounded::Writer out(bytes.data(), bytes.size());
+        if (!json::write_value(out, value))
+            return false;
+        text.assign(out.view());
+        return true;
+    };
+    for (const auto& key : status.changed_keys) {
+        ConfigCheckpoint::Change change{key, {}, {}};
+        if (!encode(after.find(key), change.current_json) ||
+            !encode(before.find(key), change.saved_json)) {
+            error = "checkpoint value exceeds capacity";
+            return false;
+        }
+        status.changes.push_back(std::move(change));
+    }
     return true;
 }
 

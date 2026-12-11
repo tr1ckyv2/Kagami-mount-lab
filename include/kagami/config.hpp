@@ -115,6 +115,12 @@ bool merge_config_json(const std::string& path, const std::string& updates, std:
 // Explicit, single configuration checkpoint. No live runtime application.
 struct ConfigCheckpoint {
     bool available = false;
+    struct Change {
+        std::string key;
+        std::string current_json;
+        std::string saved_json;
+    };
+    std::vector<Change> changes;
     std::vector<std::string> changed_keys;
     std::string revision;
 };

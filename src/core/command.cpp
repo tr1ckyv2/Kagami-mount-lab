@@ -1004,6 +1004,19 @@ int handle_config(output::Context& destination, Arguments args) {
                     output::out(destination, first ? "" : ",", bounded::quoted(key));
                     first = false;
                 }
+                output::out(destination, "],\"changes\":[");
+                first = true;
+                for (const auto& change : status.changes) {
+                    output::out(destination, first ? "{" : ",{",
+                                "\"key\":", bounded::quoted(change.key));
+                    if (!change.current_json.empty())
+                        output::out(destination,
+                                    ",\"current\":", bounded::quoted(change.current_json));
+                    if (!change.saved_json.empty())
+                        output::out(destination, ",\"saved\":", bounded::quoted(change.saved_json));
+                    output::out(destination, "}");
+                    first = false;
+                }
                 output::out(destination, "]}\n");
                 return 0;
             }
