@@ -57,6 +57,8 @@ const strings = [
   ['ui.filter', 'Filter', '筛选'], ['ui.all', 'All', '全部'], ['ui.edit', 'Edit', '编辑'],
   ['ui.remove', 'Remove', '删除'], ['ui.add', 'Add', '添加'], ['ui.on', 'On', '开启'], ['ui.off', 'Off', '关闭'],
   ['ui.default', 'Default', '默认'], ['ui.none', 'None', '无'], ['ui.searchLogs', 'Search logs', '搜索日志'],
+  ['ui.copyDiagnostics', 'Copy diagnostic summary', '复制诊断摘要'],
+  ['ui.copyFailed', 'Could not copy to clipboard', '无法复制到剪贴板'],
   ['ui.copy', 'Copy', '复制'], ['ui.copied', 'Copied', '已复制'],
   ['ui.clearLogs', 'Clear the system log?', '清空系统日志？'],
   ['ui.clearLogsDesc', 'The current system log will be emptied. This cannot be undone.', '当前系统日志将被清空，此操作无法撤销。'],

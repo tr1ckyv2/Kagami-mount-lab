@@ -718,6 +718,19 @@ try {
       assert.equal(await page.evaluate(() => window.__kagamiFixture.config.moduledir), "/data/adb/modules");
     }, { fixture: { language: "zh-CN" } });
 
+    await runCase(project, "copy-diagnostic-summary", async page => {
+      await page.getByText("Monitoring", { exact: true }).waitFor();
+      await page.evaluate(() => Object.defineProperty(navigator, "clipboard", {
+        value: { writeText(text) { window.copiedReport = JSON.parse(text); } }
+      }));
+      await page.locator(selector("copy-diagnostics")).click();
+      const report = await page.evaluate(() => window.copiedReport);
+      assert.equal(report.preview, false);
+      assert.equal(report.mounting_paused, false);
+      assert.equal(report.selected_metamodule, "kagami_mount_lab");
+      assert.equal(report.module_states, null);
+    }, { fixture: { failures: { "module list": true } } });
+
     for (const [label, fixture, state, count] of [
       ["normal", {}, "Monitoring", "0 / 3"],
       ["paused", { mountingDisabled: true }, "Mounting paused", "0 / 3"],

@@ -296,16 +296,42 @@ function editKmi() {
     return runMutation('lkm:kmi', () => value ? api.lkmSetKmi(value) : api.lkmClearKmi(), { reload: ['lkm'] });
   } });
 }
-async function copyLogs() {
-  if (!state.resources.logs.ready || state.resources.logs.error) return;
-  const text = state.resources.logs.data;
-  if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(text);
-  else {
+// Use only the read-only status data already displayed by the dashboard.
+function diagnosticSummary() {
+  function current(name) {
+    const resource = state.resources[name];
+    return resource.ready && !resource.error ? resource.data : null;
+  }
+  const meta = current('meta'), system = current('system'), lkm = current('lkm');
+  const recovery = current('recovery'), modules = current('modules');
+  const states = {};
+  for (const module of modules || []) {
+    const value = module.runtime?.error ? 'unknown' : module.runtime?.state || 'unknown';
+    states[value] = (states[value] || 0) + 1;
+  }
+  return JSON.stringify({
+    application: 'Kagami Mount Lab', preview: state.preview, copied_at: new Date().toISOString(),
+    version: meta?.version || null, kernel: system?.kernel || null,
+    selected_metamodule: meta?.selected_metamodule || null,
+    mount_stage_result: meta?.mount_stage_result || null,
+    detected_kmi: lkm?.detected_kmi || null, kmi_override: lkm?.kmi_override || null,
+    kasumi_asset: lkm?.asset?.split('/').pop() || null,
+    boot_attempts: recovery?.boot_attempts ?? null, boot_threshold: recovery?.max_attempts ?? null,
+    mounting_paused: recovery?.mounting_disabled ?? null, module_states: modules ? states : null,
+  }, null, 2);
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
     const field = document.createElement('textarea');
     field.value = text; field.style.position = 'fixed'; field.style.opacity = '0';
-    document.body.appendChild(field); field.select();
-    const copied = document.execCommand('copy'); field.remove();
-    if (!copied) throw new Error(t('ui.copy'));
+    document.body.appendChild(field);
+    try {
+      field.select();
+      if (!document.execCommand('copy')) throw new Error(t('ui.copyFailed'));
+    } finally { field.remove(); }
   }
   showToast(t('ui.copied'));
 }
@@ -366,7 +392,11 @@ async function handleAction(target) {
     Object.assign(state.resources.logs, { ready: false, data: null, error: '' });
     render(); await store.refresh(['logs']); return;
   }
-  if (action === 'copy-logs') { await copyLogs(); return; }
+  if (action === 'copy-diagnostics') { await copyText(diagnosticSummary()); return; }
+  if (action === 'copy-logs') {
+    if (state.resources.logs.ready && !state.resources.logs.error) await copyText(state.resources.logs.data);
+    return;
+  }
   if (action === 'clear-logs') {
     if (state.logType !== 'system') return;
     confirmAction(t('ui.clearLogs'), t('ui.clearLogsDesc'), 'logs:clear', () => api.clearLogs(), { reload: ['logs'] }); return;
