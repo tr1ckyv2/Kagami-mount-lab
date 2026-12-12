@@ -329,6 +329,7 @@ try {
       await page.locator(selector("hosts-editor")).click();
       assert.equal(await page.locator('#editor textarea').count(), 0);
       assert.ok(await page.locator('#editor input[value="magic"]').isChecked());
+      assert.match(await page.locator('.hosts-note').textContent(), /Magic Mount/);
       await assertNoOverflow(page);
     }, { fixture: false, query: "?mock=1&tab=status" });
 

@@ -364,7 +364,7 @@ const previewRules = { allow: "", deny: "" };
 let previewHours = 24;
 let previewHosts = { conflict: "", mode: "off", domains: "" };
 const mockApi = {
-  async hostsStatus() { return { count: null, hours: previewHours, feeds: previewSources.split("\n").filter(Boolean).map(url => ({ url, stamp: 0 })) }; },
+  async hostsStatus() { return { mode: previewHosts.mode, count: null, hours: previewHours, feeds: previewSources.split("\n").filter(Boolean).map(url => ({ url, stamp: 0 })) }; },
   async hostsHours(value) { previewHours = Number(value); },
   async hostsRules(kind, value) { if (value !== undefined) previewRules[kind] = value; return previewRules[kind]; },
   async readSources() { return previewSources; },
@@ -562,7 +562,8 @@ const feedCommand = "/system/bin/sh /data/adb/modules/kagami_mount_lab/hosts-fee
 const realApi = {
   async hostsStatus() {
     const [count, hours, ...rows] = (await checkedExec(`${feedCommand} status`)).stdout.trim().split("\n");
-    return { count: /^\d+$/.test(count) ? Number(count) : null, hours: Number(hours), feeds: rows.map(line => {
+    const { mode } = await realApi.readHosts();
+    return { mode, count: /^\d+$/.test(count) ? Number(count) : null, hours: Number(hours), feeds: rows.map(line => {
       const [stamp, url] = line.split(" "); return { stamp: Number(stamp), url };
     }) };
   },

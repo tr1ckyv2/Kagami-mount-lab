@@ -387,6 +387,7 @@ async function handleAction(target) {
       `<p>${e(t('ui.nextBoot'))}</p>`,
       async submit(form) {
         await api.saveHosts(form.get('value'), hosts.domains);
+        await store.refresh(['hosts']);
         if (hosts.mode === 'off' && form.get('value') !== 'off') await api.refreshSources();
         showToast(t('ui.nextBoot'));
         return true;

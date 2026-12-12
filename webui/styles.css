@@ -122,6 +122,7 @@ progress::-webkit-progress-value { background: var(--md-sys-color-primary); bord
 .module-intro p { max-width: 560px; color: var(--md-sys-color-on-surface-variant); overflow-wrap: anywhere; }
 .large-symbol { display: grid; place-items: center; width: 72px; height: 72px; border-radius: 26px; background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); }
 .large-symbol .icon { width: 36px; height: 36px; }
+.hosts-note { margin: 0; max-width: 52ch; font-size: 13px; line-height: 1.4; color: var(--md-sys-color-on-surface-variant); }
 .supporting { padding: 12px 8px; color: var(--md-sys-color-on-surface-variant); font-size: 13px; }
 .rule-row { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px 12px; min-height: 76px; border-radius: 7px; background: var(--md-sys-color-surface-container); }
 .rule-content { display: flex; flex: 1; min-width: 0; flex-direction: column; align-items: flex-start; gap: 7px; text-align: start; padding: 8px; background: transparent; color: inherit; min-height: 48px; overflow-wrap: anywhere; }

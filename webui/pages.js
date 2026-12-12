@@ -160,7 +160,13 @@ function hostsPage(s) {
     ['Whitelist', 'Allow exact domains', 'hosts-allow'],
     ['Blacklist', 'Block exact domains', 'hosts-deny'],
   ];
-  return error(s, 'hosts') + section('Blocking records', info([['Unique domains in last prepared hosts file', status.count?.toLocaleString()]])) +
+  const kasumiNote = 'Kasumi is recommended on supported kernels because it redirects hosts lookups directly in the kernel.';
+  const note = {
+    kasumi: kasumiNote, off: kasumiNote,
+    overlay: 'OverlayFS layers your hosts file over the system copy, keeping the original intact.',
+    magic: 'Magic Mount uses a bind mount to present your hosts file at the system path.',
+  }[status.mode];
+  return (note ? `<p class="hosts-note">${e(note)}</p>` : '') + error(s, 'hosts') + section('Blocking records', info([['Unique domains in last prepared hosts file', status.count?.toLocaleString()]])) +
     section('Systemless hosts', list(actions.map(([title, subtitle, action]) => row({ title, subtitle, action, symbol: 'list' })).join(''))) +
     section('Last successful download', info((status.feeds || []).map(({ url, stamp }) => [url, stamp ? new Date(stamp * 1000).toLocaleString() : 'Never'])));
 }
