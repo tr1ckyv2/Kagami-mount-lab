@@ -42,6 +42,14 @@ Project Goals
 
 Kagami Mount Lab remains an experimental project under active development.
 
+## Systemless hosts
+
+Open **Hosts → Protocol selection** to enable systemless blocking with Kasumi, OverlayFS or Magic Mount. If Kagami detects another hosts provider, the WebUI identifies the module to remove before enabling this feature.
+
+Use **Hosts sources** to manage HTTPS blocklists. The default refresh interval is 24 hours while hosts is enabled. A failed download retains the last valid copy of that source. Downloaded lists and changes to the whitelist or blacklist take effect at the next boot. Whitelist entries take priority when the same exact domain appears in both lists.
+
+The Hosts tab shows when each source last downloaded successfully. Its domain count describes the last prepared hosts file. The KernelSU card also reports bootloop protection and hosts preparation status.
+
 ## Switching from Kagami
 
 Kagami Mount Lab uses the module ID `kagami_mount_lab`. If your root manager lists an
