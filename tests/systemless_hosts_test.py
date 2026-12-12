@@ -16,6 +16,10 @@ class HostsTest(unittest.TestCase):
             script.write_text(source.read_text().replace("/data/adb", tmp)
                               .replace("/system/etc/hosts\n", str(root / "stock") + "\n", 1)
                               .replace("/proc/1/root/system/etc/hosts", str(root / "visible")))
+            backend = root / "backend"
+            daemon = root / "kagamid"
+            daemon.write_text(f'#!/bin/sh\n[ "$*" = "api hosts-mount" ] && cat "{backend}"\n')
+            daemon.chmod(0o700)
             (root / "stock").write_text("127.0.0.1 localhost\n")
             modules = root / "modules"
             modules.mkdir()
@@ -35,16 +39,44 @@ class HostsTest(unittest.TestCase):
                                  "127.0.0.1 localhost\n\n0.0.0.0 ads.example\n192.0.2.1 local.example\n")
                 visible = root / "visible"
                 payload = state / "hosts-payload/system/etc/hosts"
-                visible.hardlink_to(payload)
                 expected = payload.read_bytes()
+                backend.write_text("not_mounted")
+                self.assertEqual(run("status").strip(), f"not_mounted {mode} -")
+                run("unload", ok=False)
+                active_backend = mode
+                backend.write_text(active_backend)
+                if mode == "magic":
+                    visible.hardlink_to(payload)
+                elif mode == "overlay":
+                    visible.write_bytes(expected)
+                    self.assertEqual(run("status").strip(), "loaded overlay overlay")
+                    run("unload", ok=False)
+                    visible.unlink()
+                    continue
+                else:
+                    # A privileged/root view can see stock even while the
+                    # runtime record confirms the Kasumi mapping is active.
+                    visible.write_bytes((root / "stock").read_bytes())
+                self.assertEqual(run("status").strip(), f"loaded {mode} {active_backend}")
                 for action in ("unload", "unload", "load", "load"):
                     run(action)
-                    self.assertEqual(visible.read_bytes(), expected if action == "load"
+                    self.assertEqual(payload.read_bytes(), expected if action == "load"
                                      else (root / "stock").read_bytes())
-                visible.unlink()
-                visible.write_bytes(expected)
-                run("unload", ok=False)
+                partial = (root / "stock").stat().st_size + 6
+                payload.write_bytes(expected[:partial])
+                self.assertEqual(run("status").strip(), f"interrupted {mode} {active_backend}")
+                run("load")
                 self.assertEqual(payload.read_bytes(), expected)
+                if mode == "kasumi":
+                    backend.write_text("unverified")
+                    run("unload", ok=False)
+                    self.assertEqual(payload.read_bytes(), expected)
+                    self.assertEqual(visible.read_bytes(), (root / "stock").read_bytes())
+                else:
+                    visible.unlink()
+                    visible.write_bytes(expected)
+                    run("unload", ok=False)
+                    self.assertEqual(payload.read_bytes(), expected)
                 visible.unlink()
             def feeds(*args):
                 return subprocess.check_output(["sh", root / "hosts-feeds.sh", *args], text=True)

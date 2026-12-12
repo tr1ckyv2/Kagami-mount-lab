@@ -593,6 +593,11 @@ MountReport mount_all_enabled_impl(const Config& config) {
             hosts_status +=
                 " · " + std::to_string(domains) + (domains == 1 ? " domain" : " domains");
         }
+        if (hosts_mode == "kasumi" && !manage_kasumi && config.overlayfs_enabled &&
+            overlay_usable(availability)) {
+            hosts_mode = "overlay";
+            hosts_status += " · OverlayFS fallback";
+        }
         if (hosts_mode == "overlay" && config.overlayfs_enabled && overlay_usable(availability)) {
             overlay_set.push_back(hosts);
             assignments.push_back({hosts.id, hosts_mode});

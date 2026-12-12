@@ -323,9 +323,31 @@ try {
       await page.getByRole("button", { name: "Magic Mount", exact: true }).click();
       await page.locator('.hosts-note').filter({ hasText: 'Magic Mount' }).waitFor();
       assert.ok(await page.getByRole("button", { name: "Kasumi (Recommended)" }).isVisible());
-      assert.ok(await page.getByRole("button", { name: "Unload hosts", exact: true }).isVisible());
+      assert.ok(await page.getByRole("button", { name: "Load hosts", exact: true }).isDisabled());
+      await page.getByText("Hosts not prepared", { exact: true }).waitFor();
       await assertNoOverflow(page);
     }, { fixture: false, query: "?mock=1&tab=status" });
+
+    await runCase(project, "hosts-live-toggle-overlay-fallback", async page => {
+      await navigate(page, "hosts");
+      const card = page.locator('[data-key="hosts-live"]');
+      await card.getByText("Hosts loaded", { exact: true }).waitFor();
+      await card.getByText("Using OverlayFS fallback this boot.").waitFor();
+      assert.ok(await page.getByRole("button", { name: "Kasumi (Load Kernel Module First)" }).isDisabled());
+      assert.ok(await card.getByRole("button", { name: "Unload hosts", exact: true }).isDisabled());
+    }, { fixture: { noLkm: true, unavailable: true,
+      hosts: { mode: "kasumi", live: "loaded", prepared: "kasumi", mounted: "overlay" } } });
+
+    await runCase(project, "hosts-live-kasumi", async page => {
+      await navigate(page, "hosts");
+      const card = page.locator('[data-key="hosts-live"]');
+      await card.getByText("Hosts loaded", { exact: true }).waitFor();
+      await card.getByRole("button", { name: "Unload hosts", exact: true }).click();
+      await card.getByText("Hosts not loaded", { exact: true }).waitFor();
+      assert.equal(await card.getByRole("button", { name: "Unload hosts", exact: true }).count(), 0);
+      await card.getByRole("button", { name: "Load hosts", exact: true }).click();
+      await card.getByText("Hosts loaded", { exact: true }).waitFor();
+    }, { fixture: { hosts: { mode: "kasumi", live: "loaded", prepared: "kasumi", mounted: "kasumi" } } });
 
     await runCase(project, "hosts-ipv4-dns-routing", async page => {
       await navigate(page, "hosts");

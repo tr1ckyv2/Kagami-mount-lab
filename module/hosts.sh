@@ -52,38 +52,96 @@ case "${1:-}" in
         echo "$2" > "$tmp"
         printf '%s\n' "$3" | entries >> "$tmp" || fail "Enter a domain or an IPv4/::1 address and hostname per line."
         mv -f "$tmp" "$settings" ;;
-    load|unload)
+    status|load|unload)
+        action=$1
+        live_result() {
+            if [ "$action" = status ]; then
+                printf '%s %s %s\n' "$1" "${prepared_mode:--}" "${mounted_mode:--}"
+                exit 0
+            fi
+            fail "$2"
+        }
         other=$(conflict)
-        [ -z "$other" ] || fail "Remove $other before changing live hosts."
+        [ -z "$other" ] || live_result conflict "Remove $other before changing live hosts."
         boot=$(cat /proc/sys/kernel/random/boot_id)
-        [ -r "$run/hosts-ready" ] && read -r prepared mode < "$run/hosts-ready" &&
-            [ "$prepared" = "$boot" ] || fail "Enable a hosts protocol and boot once to prepare live controls."
+        [ -n "$boot" ] && [ -r "$run/hosts-ready" ] &&
+            read -r prepared prepared_mode < "$run/hosts-ready" && [ "$prepared" = "$boot" ] ||
+            live_result not_prepared "Enable a hosts protocol and reboot once to prepare live controls."
         active=$run/hosts-payload/system/etc/hosts
         original=$run/hosts.original
         full=$run/hosts.full
         [ -f "$original" ] && [ -f "$full" ] && [ -f "$active" ] && [ ! -L "$active" ] ||
-            fail "Live snapshots unavailable. Reboot once to prepare them."
+            live_result unverified "Live snapshots unavailable. Reboot once to prepare them."
         exec 9>"$run/hosts.live.lock"
-        flock -x 9 || fail "Cannot lock the live hosts file."
-        # Mutate only our private source. Bind mounts may pin its inode.
-        # The original bytes are an exact prefix of the prepared file.
+        if command -v flock >/dev/null 2>&1; then
+            flock -x 9 || live_result unverified "Cannot lock the live hosts file."
+        else
+            locked=false
+            for bb in /data/adb/ksu/bin/busybox /data/adb/magisk/busybox /data/adb/ap/bin/busybox; do
+                if [ -x "$bb" ] && "$bb" flock -x 9; then locked=true; break; fi
+            done
+            "$locked" || live_result unverified "No usable flock command for live hosts."
+        fi
+        daemon=${0%/*}/kagamid
+        observe_mount() { "$daemon" api hosts-mount; }
+        mounted_mode=$(observe_mount) || mounted_mode=unverified
+        case "$mounted_mode" in
+            not_mounted)
+                mounted_mode=-
+                live_result not_mounted "The prepared hosts payload is not mounted." ;;
+            kasumi|magic|overlay) ;;
+            *)
+                mounted_mode=-
+                live_result unverified "The live hosts backend could not be verified." ;;
+        esac
+        # The kernel can apply Kasumi mappings by process policy. A root lookup
+        # via PID 1 does not prove the rule is missing. Use the observed native
+        # mount record for Kasumi and edit only Kagami's own backing file.
         target=/proc/1/root/system/etc/hosts
-        cmp -s "$target" "$active" || fail "The active hosts view differs from Kagami's payload."
+        if [ "$mounted_mode" = overlay ]; then
+            cmp -s "$target" "$full" ||
+                live_result unverified "The prepared OverlayFS hosts file is not visible."
+            live_result loaded "Live switching is not supported for the staged OverlayFS copy."
+        fi
+        visible_matches() {
+            if [ "$mounted_mode" = kasumi ]; then
+                cmp -s "$active" "$1" && [ "$(observe_mount)" = kasumi ]
+            else
+                cmp -s "$target" "$1"
+            fi
+        }
+        if [ "$mounted_mode" = magic ]; then
+            cmp -s "$target" "$active" ||
+                live_result unverified "The active hosts view differs from Kagami's payload."
+        fi
         size=$(wc -c < "$original")
-        case "$1" in
+        current_size=$(wc -c < "$active")
+        full_size=$(wc -c < "$full")
+        live=unverified
+        if cmp -s "$active" "$full"; then
+            live=loaded
+        elif cmp -s "$active" "$original"; then
+            live=unloaded
+        elif [ "$current_size" -gt "$size" ] && [ "$current_size" -lt "$full_size" ] &&
+            head -c "$current_size" "$full" | cmp -s - "$active"; then
+            live=interrupted
+        fi
+        if [ "$action" = status ]; then
+            live_result "$live" ""
+        fi
+        [ "$live" != unverified ] || fail "Live hosts changed unexpectedly. Reboot to restore the prepared payload."
+        case "$action" in
             unload)
-                cmp -s "$active" "$original" && exit 0
-                cmp -s "$active" "$full" || fail "Prepared hosts changed unexpectedly."
-                truncate -s "$size" "$active"
-                if ! cmp -s "$target" "$original"; then
+                [ "$live" != unloaded ] || exit 0
+                truncate -s "$size" "$active" || fail "Could not unload hosts."
+                if ! visible_matches "$original"; then
                     tail -c "+$((size + 1))" "$full" >> "$active"
                     fail "This backend does not expose live payload changes."
                 fi ;;
             load)
-                cmp -s "$active" "$full" && exit 0
-                cmp -s "$active" "$original" || fail "Live hosts changed unexpectedly."
-                if ! tail -c "+$((size + 1))" "$full" >> "$active" || ! cmp -s "$target" "$full"; then
-                    truncate -s "$size" "$active"
+                [ "$live" != loaded ] || exit 0
+                if ! tail -c "+$((current_size + 1))" "$full" >> "$active" || ! visible_matches "$full"; then
+                    truncate -s "$current_size" "$active"
                     fail "Could not activate the prepared hosts file."
                 fi ;;
         esac ;;

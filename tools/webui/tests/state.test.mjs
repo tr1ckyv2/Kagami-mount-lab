@@ -266,3 +266,24 @@ test('module search indexes each successful snapshot once and preserves stale er
   assert.doesNotMatch(renderPage(state), /data-id="first"/);
   assert.match(renderPage(state), /needle &amp; name/);
 });
+
+test('Hosts renders a single action for verified runtime state and unavailable Kasumi', () => {
+  const { state } = createStore({});
+  const ready = data => ({ data, ready: true, error: '', loading: false });
+  state.route = { tab: 'hosts', view: '', id: '' };
+  state.resources.system = ready({ kasumiAvailable: false });
+  state.resources.lkm = ready({ loaded: false, builtin: false });
+  state.resources.hosts = ready({ mode: 'kasumi', prepared: 'kasumi', mounted: 'overlay', live: 'loaded' });
+  let html = renderPage(state);
+  assert.match(html, /Hosts loaded/);
+  assert.match(html, /Using OverlayFS fallback this boot/);
+  assert.match(html, /data-mode="kasumi"[^>]*>.*?Kasumi \(Load Kernel Module First\)/s);
+  assert.match(html, /<button[^>]*disabled[^>]*data-mode="kasumi"/);
+  assert.equal((html.match(/data-action="hosts-live"/g) || []).length, 1);
+  assert.match(html, /data-operation="unload"[^>]*disabled/);
+  state.resources.hosts.data.mounted = 'kasumi';
+  state.resources.hosts.data.live = 'unloaded';
+  html = renderPage(state);
+  assert.match(html, /Hosts not loaded/);
+  assert.match(html, /data-operation="load"/);
+});

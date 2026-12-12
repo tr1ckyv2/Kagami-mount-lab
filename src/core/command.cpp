@@ -1176,6 +1176,21 @@ int handle_api(output::Context& destination, Arguments args) {
     if (sub == "storage") {
         return print_storage_json(destination);
     }
+    if (sub == "hosts-mount") {
+        const auto snapshot = module_runtime_snapshot();
+        const auto entry = snapshot.modules.find("kagami_mount_lab");
+        const auto& observed = entry == snapshot.modules.end() ? snapshot.missing : entry->second;
+        if (observed.state == "mounted" &&
+            (observed.backend == "kasumi" || observed.backend == "overlay" ||
+             observed.backend == "magic")) {
+            output::out(destination, observed.backend, '\n');
+        } else if (observed.state == "unmounted" || observed.reason == "no_record") {
+            output::out(destination, "not_mounted\n");
+        } else {
+            output::out(destination, "unverified\n");
+        }
+        return 0;
+    }
     if (sub == "lkm") {
 #if defined(KAGAMI_EMBEDDED)
         output::out(destination,

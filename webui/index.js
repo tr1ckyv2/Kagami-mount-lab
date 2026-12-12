@@ -10,7 +10,7 @@ import { DNS_PROFILES } from './dns.js';
 import { createNavigation } from './navigation.js';
 import { bootReport } from './boot-report.js';
 import { compareOfflineReports, MAX_REPORT_LENGTH, parseOfflineReport, redactOfflineComparison, redactOfflineReport } from './offline-report.js';
-import { TABS, FIELDS, configReady, configValue, renderPage, pageTitle, pageResources, moduleResults, logResults } from './pages.js';
+import { TABS, FIELDS, configReady, configValue, hostsKasumiReady, renderPage, pageTitle, pageResources, moduleResults, logResults } from './pages.js';
 import { e, t, setLanguage, icon, iconButton, button, patchHtml, radioOptions, textField, modeLabel } from './ui.js';
 
 function preference(key, fallback) {
@@ -439,6 +439,7 @@ async function handleAction(target) {
   if (action === 'hosts-protocol') {
     const hosts = await api.readHosts();
     const mode = target.dataset.mode;
+    if (mode === 'kasumi' && !hostsKasumiReady(state)) throw new Error('Load the Kasumi kernel module first, or choose OverlayFS.');
     if (mode === hosts.mode) return;
     await api.saveHosts(mode, hosts.domains);
     await store.refresh(['hosts']);
@@ -448,7 +449,11 @@ async function handleAction(target) {
   }
   if (action === 'hosts-live') {
     const operation = target.dataset.operation;
-    await api.liveHosts(operation);
+    const verified = await store.mutate('hosts:live', () => api.liveHosts(operation), { reload: ['hosts'] });
+    const expected = operation === 'load' ? 'loaded' : 'unloaded';
+    if (!verified || state.resources.hosts.data?.live !== expected) {
+      throw new Error('Could not verify live hosts status.');
+    }
     showToast(operation === 'load' ? 'Prepared hosts loaded' : 'Hosts blocking unloaded');
     return;
   }

@@ -29,6 +29,7 @@ export function installHostFixture(options = {}) {
     held: [], pending: [], execCalls: 0, spawnCalls: 0,
     hides: ["/data/local/tmp/fixture-hidden"], toasts: [],
     kasumiConflicts: options.kasumiConflicts || [],
+    hosts: { mode: "off", domains: "", live: "not_prepared", prepared: "-", mounted: "-", ...options.hosts },
     dns: { profile: "off", custom: ["", ""], boot: "inactive", connection: "disconnected" },
     logs: "[INFO] Kagami fixture ready\n[WARN] Fixture warning\n[ERROR] Fixture failure detail\n",
     recovery: { boot_attempts: 0, max_attempts: 3, mounting_disabled: Boolean(options.mountingDisabled) },
@@ -44,6 +45,7 @@ export function installHostFixture(options = {}) {
   };
   if (options.builtin) Object.assign(fixture.lkm, { loaded: false, builtin: true });
   if (options.unavailable) fixture.system.kasumi_available = false;
+  if (options.noLkm) Object.assign(fixture.lkm, { loaded: false, builtin: false });
   if (options.mismatch) fixture.system.kasumi_available = false;
   if (options.empty) fixture.modules.length = 0;
   globalThis.__kagamiFixture = fixture;
@@ -70,8 +72,16 @@ export function installHostFixture(options = {}) {
     const verb = args.slice(0, 2).join(" ");
     if (args[0] === "/system/bin/sh" && args[2] === "status" &&
         args[1] === "/data/adb/modules/kagami_mount_lab/hosts-feeds.sh") return ok("0\n0\n");
-    if (args[0] === "/system/bin/sh" && args[2] === "read" &&
-        args[1] === "/data/adb/modules/kagami_mount_lab/hosts.sh") return ok("provider=\noff\n");
+    if (args[0] === "/system/bin/sh" && args[1] === "/data/adb/modules/kagami_mount_lab/hosts.sh") {
+      const hosts = fixture.hosts;
+      if (args[2] === "read") return ok(`provider=\n${hosts.mode}\n${hosts.domains}\n`);
+      if (args[2] === "status") return ok(`${hosts.live} ${hosts.prepared} ${hosts.mounted}\n`);
+      if (args[2] === "load" || args[2] === "unload") {
+        hosts.live = args[2] === "load" ? "loaded" : "unloaded";
+        return ok();
+      }
+    }
+    if (command.includes("gzip -dc /proc/config.gz") || command.includes("tail -n 800")) return ok();
     if (args[0] === "/system/bin/sh" && args[1] === "/data/adb/modules/kagami_mount_lab/dns.sh") {
       const dns = fixture.dns;
       if (args[2] === "read") return ok(`${dns.profile}\ncustom ${dns.custom.join(" ")}\n${dns.boot}\n`);

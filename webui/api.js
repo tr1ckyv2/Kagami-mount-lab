@@ -393,7 +393,7 @@ const mockApi = {
     previewDns = { ...previewDns, profile: args[0], custom: args[0] === 'custom' ? args.slice(1) : previewDns.custom };
   },
   async liveHosts() {},
-  async hostsStatus() { return { conflict: previewHosts.conflict, mode: previewHosts.mode, count: null, hours: previewHours, feeds: previewSources.split("\n").filter(Boolean).map(url => ({ url, stamp: 0 })) }; },
+  async hostsStatus() { return { conflict: previewHosts.conflict, mode: previewHosts.mode, live: "not_prepared", count: null, hours: previewHours, feeds: previewSources.split("\n").filter(Boolean).map(url => ({ url, stamp: 0 })) }; },
   async hostsHours(value) { previewHours = Number(value); },
   async hostsRules(kind, value) { if (value !== undefined) previewRules[kind] = value; return previewRules[kind]; },
   async readSources() { return previewSources; },
@@ -604,7 +604,15 @@ const realApi = {
   async hostsStatus() {
     const [count, hours, ...rows] = (await checkedExec(`${feedCommand} status`)).stdout.trim().split("\n");
     const { mode, conflict } = await realApi.readHosts();
-    return { mode, conflict, count: /^\d+$/.test(count) ? Number(count) : null, hours: Number(hours), feeds: rows.map(line => {
+    const runtime = await exec(`${hostsCommand} status`);
+    const [reported, prepared, mounted] = (runtime.stdout || "").trim().split(/\s+/);
+    const states = ["loaded", "unloaded", "interrupted", "not_prepared", "not_mounted", "unverified", "conflict"];
+    const backend = value => ["overlay", "magic", "kasumi"].includes(value) ? value : null;
+    const activeState = ["loaded", "unloaded", "interrupted"].includes(reported);
+    const hasMount = backend(prepared) && backend(mounted);
+    const live = runtime.errno === 0 && states.includes(reported) && (!activeState || hasMount)
+      ? reported : "unverified";
+    return { mode, conflict, live, prepared: backend(prepared), mounted: backend(mounted), count: /^\d+$/.test(count) ? Number(count) : null, hours: Number(hours), feeds: rows.map(line => {
       const [stamp, url] = line.split(" "); return { stamp: Number(stamp), url };
     }) };
   },
