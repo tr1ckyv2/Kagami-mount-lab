@@ -4,6 +4,10 @@
   <img src="./banner.jpg" alt="Kagami Mount Lab" width="100%">
 </p>
 
+## Systemless Hosts with Kasumi
+
+In **v0.1.6**, the Hosts tab brings scheduled blocklists and per-domain exceptions to Kasumi, OverlayFS and Magic Mount.
+
 ## What makes this fork different?
 
 Kagami Mount Lab is an experimental and enhanced fork of Kagami focused on improving module compatibility, mount management, runtime diagnostics, and controller reliability.
