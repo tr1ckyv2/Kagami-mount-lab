@@ -18,6 +18,8 @@ const strings = [
   ['ui.completed', 'Completed', '已完成'],
   ['info.ciBuilds', 'Automated CI builds', '自动 CI 构建'],
   ['info.discussionGroup', 'Discussion group', '讨论群组'],
+  ['info.telegramOpenFailed', 'Could not open Telegram or a browser. Press and hold the link to copy it.', '无法打开 Telegram 或浏览器。长按链接可复制。'],
+  ['info.telegramOpenUnconfirmed', 'Could not confirm that Android opened the link.', '无法确认 Android 已打开链接。'],
   ['ui.checkpointDiff', 'Current settings → saved checkpoint', '当前设置 → 备份值'],
   ['ui.checkpointRestoreDesc', 'Restore saved configuration only. Reboot to use it; no live kernel or mount changes are made.', '仅恢复保存的配置，重启后生效；不实时更改内核或挂载。'],
   ['ui.checkpointScope', 'One manual backup of config.json. Module rules and other state are not included.', '仅手动备份 config.json，不包含模块规则或其他状态。'],

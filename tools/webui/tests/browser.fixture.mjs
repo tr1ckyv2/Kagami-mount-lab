@@ -70,6 +70,13 @@ export function installHostFixture(options = {}) {
     }
     const args = shellWords(cli);
     const verb = args.slice(0, 2).join(" ");
+    if (args[0] === "/system/bin/am" && args[1] === "start") {
+      const url = args[args.indexOf("-d") + 1];
+      if (url === "tg://resolve?domain=tr1ckyscrappyworks")
+        return ok("Error: Activity not started, unable to resolve Intent");
+      if (["tg://resolve?domain=tr1ckyscrappylab", "https://t.me/tr1ckyscrappyworks"].includes(url))
+        return ok("Starting: Intent");
+    }
     if (args[0] === "/system/bin/sh" && args[1] === "/data/adb/modules/kagami_mount_lab/hosts-feeds.sh") {
       if (args[2] === "status") return ok("0\n0\n");
       if (args[2] === "list") return ok(fixture.sources || "");

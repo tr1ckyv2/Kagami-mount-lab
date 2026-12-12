@@ -329,15 +329,6 @@ try {
       const section = page.locator('[data-key="telegram-links"]');
       await section.waitFor();
       assert.equal(await section.getByRole("link").count(), 2);
-      await section.evaluate(element => {
-        window.__clickedTelegram = [];
-        element.addEventListener("click", event => {
-          const link = event.target.closest("a");
-          if (!link) return;
-          event.preventDefault();
-          window.__clickedTelegram.push(link.href);
-        });
-      });
       for (const [label, url] of [
         ["Automated CI builds", "https://t.me/tr1ckyscrappylab"],
         ["Discussion group", "https://t.me/tr1ckyscrappyworks"],
@@ -347,8 +338,21 @@ try {
         assert.equal(await link.getAttribute("target"), "_blank");
         await link.click();
       }
-      assert.deepEqual(await page.evaluate(() => window.__clickedTelegram),
-        ["https://t.me/tr1ckyscrappylab", "https://t.me/tr1ckyscrappyworks"]);
+      const nativeUrls = () => window.__kagamiFixture.commands
+        .filter(command => command.startsWith("/system/bin/am start"))
+        .map(command => command.split(" -d '")[1]?.slice(0, -1));
+      await page.waitForFunction(collect => {
+        const launch = window.__kagamiFixture.commands.filter(command => command.startsWith("/system/bin/am start"));
+        return launch.length === collect;
+      }, 3);
+      assert.deepEqual(await page.evaluate(nativeUrls), [
+        "tg://resolve?domain=tr1ckyscrappylab",
+        "tg://resolve?domain=tr1ckyscrappyworks",
+        "https://t.me/tr1ckyscrappyworks",
+      ]);
+      const projectLinks = page.locator('[data-key="project-links"] a');
+      assert.equal(await projectLinks.nth(3).getAttribute("href"), "https://github.com/tr1ckyv2");
+      assert.equal(await projectLinks.nth(4).getAttribute("href"), "https://git.anatdx.com/Anatdx/kagami");
       assert.equal(await page.getByText(/YukiSU|GitLab/i).count(), 0);
       await assertNoOverflow(page);
     }, { query: "?tab=settings&view=about" });

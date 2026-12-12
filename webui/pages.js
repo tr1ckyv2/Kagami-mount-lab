@@ -335,14 +335,14 @@ function conflictsPage(s) {
 }
 function aboutPage(s) {
   const meta = data(s, 'meta');
-  const links = [['Kagami Mount Lab', 'https://github.com/tr1ckyv2/Kagami-mount-lab'], ['Original Kagami', 'https://github.com/Rouyashiki/Kagami'], ['Kasumi', 'https://github.com/Rouyashiki/Kasumi'], ['Anatdx', 'https://git.anatdx.com/Anatdx/kagami']];
+  const links = [['Kagami Mount Lab', 'https://github.com/tr1ckyv2/Kagami-mount-lab'], ['Original Kagami', 'https://github.com/Rouyashiki/Kagami'], ['Kasumi', 'https://github.com/Rouyashiki/Kasumi'], ['tr1ckyv2', 'https://github.com/tr1ckyv2'], ['Anatdx', 'https://git.anatdx.com/Anatdx/kagami']];
   const telegram = [
     [t('info.ciBuilds'), 'tr1ckyscrappylab', 'download'],
     [t('info.discussionGroup'), 'tr1ckyscrappyworks', 'link'],
   ];
   return `<div class="module-intro" data-key="brand"><img class="project-banner" src="./banner.jpg" alt="Kagami Mount Lab" width="1280" height="640"><h2>Kagami Mount Lab</h2><p>${e(t('ui.aboutDescription'))}</p></div>${error(s, 'meta')}${info([[t('ui.version'), meta.version], [t('ui.author'), meta.author || 'Anatdx & tr1ckyv2']])}
     ${section('Telegram', list(telegram.map(([label, username, symbol]) =>
-      `<a class="list-row telegram-link" href="https://t.me/${username}" target="_blank" rel="noopener noreferrer"><span class="row-symbol">${icon(symbol)}</span><span class="row-copy"><strong>${e(label)}</strong><small>@${username}</small></span>${icon('external-link')}</a>`).join('')), { key: 'telegram-links' })}
+      `<a class="list-row telegram-link" data-action="open-telegram" data-telegram="${username}" href="https://t.me/${username}" target="_blank" rel="noopener noreferrer"><span class="row-symbol">${icon(symbol)}</span><span class="row-copy"><strong>${e(label)}</strong><small>@${username}</small></span>${icon('external-link')}</a>`).join('')), { key: 'telegram-links' })}
     ${section(t('info.links'), list(links.map(([label, url]) => `<a class="list-row" href="${url}" target="_blank" rel="noopener noreferrer"><span class="row-symbol">${icon('link')}</span><span class="row-copy"><strong>${e(label)}</strong></span>${icon('external-link')}</a>`).join('')), { key: 'project-links' })}
     ${section(t('info.acknowledgments'), `<p class="supporting"><strong>Fork maintainer:</strong> tr1ckyv2</p><p class="supporting"><strong>Original Kagami:</strong> Anatdx and upstream contributors</p><p class="supporting"><strong>WebUI lineage:</strong> KOWX712 · YukiZygisk</p><p class="supporting">KernelSU · WebUI X · Kasumi · Magisk · KernelPatch · susfs4ksu · meta-hybrid_mount · meta-magic_mount</p><p class="supporting">Material Web · Lucide · KOWX712 · Anatdx</p>`, { key: 'credits' })}`;
 }

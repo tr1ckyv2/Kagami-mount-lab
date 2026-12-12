@@ -591,6 +591,25 @@ const hostsCommand = "/system/bin/sh /data/adb/modules/kagami_mount_lab/hosts.sh
 const feedCommand = "/system/bin/sh /data/adb/modules/kagami_mount_lab/hosts-feeds.sh";
 const dnsCommand = "/system/bin/sh /data/adb/modules/kagami_mount_lab/dns.sh";
 const realApi = {
+  async openTelegram(username) {
+    // Only the two project links may reach the native command bridge.
+    if (!["tr1ckyscrappylab", "tr1ckyscrappyworks"].includes(username))
+      throw new Error("Unknown Telegram link");
+    const urls = [`tg://resolve?domain=${username}`, `https://t.me/${username}`];
+    for (const url of urls) {
+      try {
+        const result = await exec(`/system/bin/am start --user current -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d '${shellEscape(url)}'`);
+        const output = `${result.stdout}\n${result.stderr}`;
+        // am can report an unresolved Activity while returning zero.
+        if (result.errno === 0 && !/^\s*(?:Error\b|Exception\b|SecurityException\b)/im.test(output))
+          return true;
+      } catch (error) {
+        // A timed-out launch can still succeed. Don't open a second Activity.
+        if (error.outcomeUnknown) throw error;
+      }
+    }
+    return false;
+  },
   async dnsStatus() {
     const { stdout } = await checkedExec(`${dnsCommand} read`);
     const status = parseDnsStatus(stdout);

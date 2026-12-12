@@ -569,6 +569,14 @@ document.addEventListener('click', event => {
   const target = event.target.closest?.('[data-tab],[data-action]');
   if (!target || target.disabled) return;
   if (target.dataset.tab) { if (!dialog.open) navigation.tab(target.dataset.tab); return; }
+  if (target.dataset.action === 'open-telegram') {
+    if (getRuntimeMode() === 'mock' || event.defaultPrevented) return;
+    event.preventDefault();
+    void api.openTelegram(target.dataset.telegram).then(opened => {
+      if (!opened) showToast(t('info.telegramOpenFailed'));
+    }).catch(error => showToast(error.outcomeUnknown ? t('info.telegramOpenUnconfirmed') : t('info.telegramOpenFailed')));
+    return;
+  }
   void handleAction(target).catch(error => showToast(error.message || String(error)));
 });
 document.addEventListener('input', event => {
