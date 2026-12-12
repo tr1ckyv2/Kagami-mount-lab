@@ -391,6 +391,8 @@ let previewHours = 24;
 let previewDns = { profile: 'off', custom: ['', ''], applied: null, state: 'inactive' };
 let previewHosts = { conflict: "", mode: "off", domains: "" };
 const mockApi = {
+  async listLaunchablePackages() { return ["com.example.browser"]; },
+  async launchPackage() { throw new Error("Opening apps requires an Android device."); },
   async dnsStatus() { return previewDns; },
   async saveDnsProfile(profile, primary, secondary) {
     const args = dnsProfileArgs(profile, primary, secondary);
@@ -593,7 +595,24 @@ const mockApi = {
 const hostsCommand = "/system/bin/sh /data/adb/modules/kagami_mount_lab/hosts.sh";
 const feedCommand = "/system/bin/sh /data/adb/modules/kagami_mount_lab/hosts-feeds.sh";
 const dnsCommand = "/system/bin/sh /data/adb/modules/kagami_mount_lab/dns.sh";
+const androidPackage = /^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)*$/;
+const launcherIntent = "-a android.intent.action.MAIN -c android.intent.category.LAUNCHER";
 const realApi = {
+  async listLaunchablePackages() {
+    const { stdout } = await checkedExec(`cmd package query-activities --components --user current ${launcherIntent}`);
+    const packages = stdout.split(/\r?\n/).map(line => line.trim().split("/"))
+      .filter(parts => parts.length === 2 && androidPackage.test(parts[0])).map(parts => parts[0]);
+    return [...new Set(packages)].sort();
+  },
+  async launchPackage(name) {
+    if (typeof name !== "string" || !androidPackage.test(name) || name.trim() !== name) {
+      throw new Error("Enter a valid Android package name.");
+    }
+    const result = await checkedExec(`am start -W --user current ${launcherIntent} -p '${name}'`);
+    if (!/^Status: ok$/m.test(result.stdout.trim()) || /^Error:/m.test(result.stdout)) {
+      throw new Error("Android could not open this app. Check its launcher and profile settings.");
+    }
+  },
   async openTelegram(username) {
     // Only the two project links may reach the native command bridge.
     if (!["tr1ckyscrappylab", "tr1ckyscrappyworks"].includes(username))

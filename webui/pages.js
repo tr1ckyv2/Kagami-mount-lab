@@ -183,6 +183,7 @@ export function moduleResults(s) {
 }
 function modules(s) {
   return `<div class="toolbar" data-key="module-toolbar">${search('module-search', s.moduleSearch, t('modules.search'))}${iconButton('module-filter', 'filter', t('ui.filter'))}</div>
+    <div data-key="app-launcher">${button('app-launcher', 'Open Android app')}</div>
     <div class="list-heading" data-key="module-heading"><span>${e(moduleFilterLabel(s.moduleFilter))}</span>${button('open-view', t('modules.checkConflicts'), { 'data-view': 'conflicts' }, 'text')}</div>
     ${error(s, 'modules')}<div id="module-results" data-key="module-results">${moduleResults(s)}</div>`;
 }

@@ -396,6 +396,14 @@ async function handleAction(target) {
   if (action === 'dialog-cancel' || action === 'close-dialog') { closeDialog(); return; }
   if (action === 'back') { navigation.back(); return; }
   if (action === 'open-view') { navigation.open(target.dataset.view); return; }
+  if (action === 'app-launcher') {
+    const packages = await api.listLaunchablePackages();
+    showDialog({ title: 'Open Android app', confirm: 'Open',
+      body: `<label class="text-field">Package name<input name="package" list="launchable-packages" required autocomplete="off" spellcheck="false" placeholder="com.example.app"></label>
+        <datalist id="launchable-packages">${packages.map(name => `<option value="${e(name)}"></option>`).join('')}</datalist>`,
+      async submit(form) { await api.launchPackage(form.get('package').trim()); return true; } });
+    return;
+  }
   if (action === 'module-detail') { navigation.open('module', target.dataset.id); return; }
   if (action === 'refresh') { await refreshCurrent(); return; }
   if (action === 'retry-resource') { await store.refresh([target.dataset.resource]); return; }
