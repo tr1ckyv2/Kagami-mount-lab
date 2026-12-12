@@ -473,8 +473,9 @@ MountReport mount_all_enabled_impl(const Config& config) {
                 fsutil::mlog("kasumi: bootloop disable failed: " + error, logging::Level::Error);
             }
         }
-        update_self_status(deactivate_ok ? "Mounting paused · Bootloop protection"
-                                         : "Mounting paused · Cleanup failed · Check logs");
+        update_self_status(deactivate_ok
+                               ? "Bootloop protection tripped · Mounts paused · Hosts skipped"
+                               : "Bootloop protection tripped · Cleanup failed · Hosts skipped");
         report.ok = deactivate_ok;
         report.detail =
             deactivate_ok ? "mounting disabled by bootloop protection; run 'kagamid recovery reset'"
@@ -494,8 +495,9 @@ MountReport mount_all_enabled_impl(const Config& config) {
             }
         }
         std::ofstream(recovery_disabled_file().string(), std::ios::trunc).put('\n');
-        update_self_status(deactivate_ok ? "Mounting paused · Bootloop protection"
-                                         : "Mounting paused · Cleanup failed · Check logs");
+        update_self_status(deactivate_ok
+                               ? "Bootloop protection tripped · Mounts paused · Hosts skipped"
+                               : "Bootloop protection tripped · Cleanup failed · Hosts skipped");
         report.ok = deactivate_ok;
         report.detail =
             deactivate_ok
@@ -575,8 +577,22 @@ MountReport mount_all_enabled_impl(const Config& config) {
     std::ifstream hosts_ready(runtime_data_dir() / "run" / "hosts-ready");
     std::string hosts_boot;
     std::string hosts_mode;
+    std::string hosts_status = "Hosts not prepared";
+    const auto hosts_settings = runtime_data_dir() / "hosts.settings";
+    std::ifstream settings(hosts_settings);
+    std::string configured_mode;
+    if ((settings >> configured_mode && configured_mode == "off") ||
+        (!fs::exists(hosts_settings, ec) && !ec)) {
+        hosts_status = "Hosts off";
+    }
     if (hosts_ready >> hosts_boot >> hosts_mode && hosts_boot == current_boot_id()) {
         const auto hosts = hosts_payload();
+        hosts_status = "Hosts prepared";
+        unsigned int domains = 0;
+        if (std::ifstream(runtime_data_dir() / "hosts.count") >> domains) {
+            hosts_status +=
+                " · " + std::to_string(domains) + (domains == 1 ? " domain" : " domains");
+        }
         if (hosts_mode == "overlay" && config.overlayfs_enabled && overlay_usable(availability)) {
             overlay_set.push_back(hosts);
             assignments.push_back({hosts.id, hosts_mode});
@@ -587,6 +603,7 @@ MountReport mount_all_enabled_impl(const Config& config) {
             kasumi_set.push_back(hosts);
             assignments.push_back({hosts.id, hosts_mode});
         } else {
+            hosts_status = "Hosts skipped";
             fsutil::mlog("Built-in hosts skipped: selected backend unavailable",
                          logging::Level::Warning);
         }
@@ -666,6 +683,7 @@ MountReport mount_all_enabled_impl(const Config& config) {
         card << " · OverlayFS ×" << overlay_set.size();
     if (!magic_set.empty())
         card << " · Magic Mount ×" << magic_set.size();
+    card << " · Bootloop protection on · " << hosts_status;
     update_self_status(card.str());
     if (ok) {
         spawn_boot_completed_watcher();  // clears the bootloop counter once boot completes
