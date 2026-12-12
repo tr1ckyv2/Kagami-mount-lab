@@ -385,22 +385,19 @@ BackendPlan prepare_backend_plan(const Config& config, std::string_view mode,
 // Rewrite Kagami's own module.prop description so the manager's module list shows
 // the live mount status (like hymo). Keeps the file's inode/context (truncate).
 namespace {
-void update_self_status(bool ok, std::size_t overlay, std::size_t magic, std::size_t kasumi) {
+void update_self_status(const std::string& description) {
     const fs::path prop = runtime_modules_dir() / "kagami_mount_lab" / "module.prop";
     std::ifstream in(prop);
     if (!in) {
         return;
     }
-    std::ostringstream desc;
-    desc << (ok ? "😋" : "😭") << " Kagami · Overlay " << overlay << " / Magic " << magic
-         << " / Kasumi " << kasumi;
 
     std::string content;
     std::string line;
     bool desc_done = false;
     while (std::getline(in, line)) {
         if (line.rfind("description=", 0) == 0) {
-            content += "description=" + desc.str() + "\n";
+            content += "description=" + description + "\n";
             desc_done = true;
         } else {
             content += line + "\n";
@@ -408,7 +405,7 @@ void update_self_status(bool ok, std::size_t overlay, std::size_t magic, std::si
     }
     in.close();
     if (!desc_done) {
-        content += "description=" + desc.str() + "\n";
+        content += "description=" + description + "\n";
     }
     std::ofstream out(prop, std::ios::trunc);
     out << content;
@@ -476,6 +473,8 @@ MountReport mount_all_enabled_impl(const Config& config) {
                 fsutil::mlog("kasumi: bootloop disable failed: " + error, logging::Level::Error);
             }
         }
+        update_self_status(deactivate_ok ? "Mounting paused · Bootloop protection"
+                                         : "Mounting paused · Cleanup failed · Check logs");
         report.ok = deactivate_ok;
         report.detail =
             deactivate_ok ? "mounting disabled by bootloop protection; run 'kagamid recovery reset'"
@@ -495,6 +494,8 @@ MountReport mount_all_enabled_impl(const Config& config) {
             }
         }
         std::ofstream(recovery_disabled_file().string(), std::ios::trunc).put('\n');
+        update_self_status(deactivate_ok ? "Mounting paused · Bootloop protection"
+                                         : "Mounting paused · Cleanup failed · Check logs");
         report.ok = deactivate_ok;
         report.detail =
             deactivate_ok
@@ -657,7 +658,15 @@ MountReport mount_all_enabled_impl(const Config& config) {
     fsutil::mlog("mount plan complete backend=" + report.backend + " modules=" +
                      std::to_string(report.modules) + " result=" + (ok ? "ok" : "failed"),
                  ok ? logging::Level::Info : logging::Level::Error);
-    update_self_status(ok, overlay_set.size(), magic_set.size(), kasumi_set.size());
+    std::ostringstream card;
+    card << (ok ? "Mount stage complete" : "Mount stage failed · Check logs");
+    if (!kasumi_set.empty())
+        card << " · Kasumi ×" << kasumi_set.size();
+    if (!overlay_set.empty())
+        card << " · OverlayFS ×" << overlay_set.size();
+    if (!magic_set.empty())
+        card << " · Magic Mount ×" << magic_set.size();
+    update_self_status(card.str());
     if (ok) {
         spawn_boot_completed_watcher();  // clears the bootloop counter once boot completes
     }
