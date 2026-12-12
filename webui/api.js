@@ -359,7 +359,10 @@ function checkpointStatus(value) {
   }
   return { ...(value.changes && { changes: value.changes }), available: value.available, changed_keys: value.changed_keys, revision: value.revision };
 }
+let previewHosts = { conflict: "", mode: "off", domains: "" };
 const mockApi = {
+  async readHosts() { return previewHosts; },
+  async saveHosts(mode, domains) { previewHosts = { conflict: "", mode, domains }; },
   async createCheckpoint() { mockCheckpoint = clone(mockState.config); mockCheckpointVersion++; },
   async inspectCheckpoint() {
     if (!mockCheckpoint) return { available: false, changed_keys: [], revision: "" };
@@ -545,7 +548,17 @@ const mockApi = {
   },
 };
 
+const hostsCommand = "/system/bin/sh /data/adb/modules/kagami_mount_lab/hosts.sh";
 const realApi = {
+  async readHosts() {
+    const { stdout } = await checkedExec(`${hostsCommand} read`);
+    const [header, mode, ...lines] = stdout.trimEnd().split("\n");
+    if (!header.startsWith("provider=") || !["off", "overlay", "magic", "kasumi"].includes(mode)) throw new Error("Invalid hosts settings");
+    return { conflict: header.slice(9), mode, domains: lines.join("\n") };
+  },
+  async saveHosts(mode, domains) {
+    await checkedExec(`${hostsCommand} save '${shellEscape(mode)}' '${shellEscape(domains)}'`);
+  },
   async createCheckpoint() { await checkedExec(`${PATHS.BINARY} config checkpoint`); },
   async inspectCheckpoint() {
     return checkpointStatus(await execJson(`${PATHS.BINARY} config checkpoint-diff`));

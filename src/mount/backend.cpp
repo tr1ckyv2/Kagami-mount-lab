@@ -49,6 +49,10 @@ std::string backend_kind_name(BackendKind kind) {
 }
 
 namespace {
+ModuleEntry hosts_payload() {
+    return {"kagami_mount_lab", runtime_data_dir() / "run" / "hosts-payload"};
+}
+
 bool proc_filesystems_has(const std::string& name) {
     std::ifstream in("/proc/filesystems");
     std::string line;
@@ -264,6 +268,9 @@ std::vector<ModuleEntry> enumerate_mountable_modules(const Config& config, int& 
             continue;
         }
         const fs::path& p = e.path();
+        if (p.filename() == "kagami_mount_lab") {
+            continue;
+        }
         if (!fs::exists(p / "module.prop", metadata_error)) {
             continue;
         }
@@ -564,6 +571,25 @@ MountReport mount_all_enabled_impl(const Config& config) {
         // "native" is handled by the root provider (Zygisk/service scripts),
         // not by a partition mount backend. "none" is explicitly disabled.
     }
+    std::ifstream hosts_ready(runtime_data_dir() / "run" / "hosts-ready");
+    std::string hosts_boot;
+    std::string hosts_mode;
+    if (hosts_ready >> hosts_boot >> hosts_mode && hosts_boot == current_boot_id()) {
+        const auto hosts = hosts_payload();
+        if (hosts_mode == "overlay" && config.overlayfs_enabled && overlay_usable(availability)) {
+            overlay_set.push_back(hosts);
+            assignments.push_back({hosts.id, hosts_mode});
+        } else if (hosts_mode == "magic" && config.magic_mount_enabled) {
+            magic_set.push_back(hosts);
+            assignments.push_back({hosts.id, hosts_mode});
+        } else if (hosts_mode == "kasumi" && manage_kasumi && kasumi_prepare_ok) {
+            kasumi_set.push_back(hosts);
+            assignments.push_back({hosts.id, hosts_mode});
+        } else {
+            fsutil::mlog("Built-in hosts skipped: selected backend unavailable",
+                         logging::Level::Warning);
+        }
+    }
     (void)module_runtime::assign_modules(assignments);
 
     fsutil::mlog("orchestrator: overlay=" + std::to_string(overlay_set.size()) + " magic=" +
@@ -697,6 +723,10 @@ bool refresh_kasumi_modules_impl(const Config& config) {
         if (replayable_set.count(module.id) != 0) {
             selected.push_back(module);
         }
+    }
+    const auto hosts = hosts_payload();
+    if (replayable_set.count(hosts.id) != 0) {
+        selected.push_back(hosts);
     }
     std::vector<module_runtime::Assignment> assignments;
     assignments.reserve(selected.size());

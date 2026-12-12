@@ -32,6 +32,7 @@ if [ -x "$MODDIR/kagamid" ]; then
     if [ "${KSU_LATE_LOAD:-0}" = "1" ]; then
         set -- --late-load
     fi
+    /system/bin/sh "$MODDIR/hosts.sh" prepare >>"$LOG_FILE" 2>&1 || echo "Built-in hosts preparation skipped" >>"$LOG_FILE"
     KAGAMI_ALLOW_DAEMON_START=1 "$MODDIR/kagamid" module mount-all "$@" >/dev/null 2>&1
     record_result "$?"
 else

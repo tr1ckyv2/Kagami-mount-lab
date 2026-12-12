@@ -1,0 +1,50 @@
+"""Exercise the shipped hosts helper with temporary Android paths."""
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+
+class HostsTest(unittest.TestCase):
+    def test_boot_settings_and_conflicts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = Path(__file__).resolve().parents[1] / "module" / "hosts.sh"
+            script = root / "hosts.sh"
+            script.write_text(source.read_text().replace("/data/adb", tmp)
+                              .replace("/system/etc/hosts\n", str(root / "stock") + "\n", 1))
+            (root / "stock").write_text("127.0.0.1 localhost\n")
+            modules = root / "modules"
+            modules.mkdir()
+
+            def run(*args, ok=True):
+                proc = subprocess.run(["sh", script, *args], capture_output=True, text=True)
+                self.assertEqual(proc.returncode == 0, ok, proc.stderr)
+                return proc.stdout
+
+            self.assertEqual(run("read"), "provider=\noff\n")
+            state = root / "kagami_mount_lab/run"
+            for mode in ("kasumi", "overlay", "magic"):
+                run("save", mode, "Ads.example\n192.0.2.1 local.example")
+                run("prepare")
+                self.assertEqual((state / "hosts-ready").read_text().split()[1], mode)
+                self.assertEqual((state / "hosts-payload/system/etc/hosts").read_text(),
+                                 "127.0.0.1 localhost\n\n0.0.0.0 ads.example\n192.0.2.1 local.example\n")
+            before = run("read")
+            run("save", "overlay", "bad;command", ok=False)
+            self.assertEqual(before, run("read"))
+            for path in (modules / "bindhosts", root / "modules_update/test/system/etc"):
+                path.mkdir(parents=True)
+                if path.name == "etc":
+                    (path / "hosts").touch()
+                run("save", "magic", "ads.example", ok=False)
+                run("prepare", ok=False)
+                self.assertFalse((state / "hosts-ready").exists())
+                if path.name == "bindhosts":
+                    path.rmdir()
+            run("save", "off", "")
+            self.assertIn("off", run("read"))
+
+
+if __name__ == "__main__":
+    unittest.main()

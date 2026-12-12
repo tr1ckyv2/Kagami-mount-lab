@@ -348,6 +348,21 @@ async function handleAction(target) {
   if (action === 'retry-resource') { await store.refresh([target.dataset.resource]); return; }
   if (action === 'retry-mutation') { await state.mutations[target.dataset.key]?.retry(); return; }
   if (action === 'preference') { editPreference(target.dataset.key); return; }
+  if (action === 'hosts-editor') {
+    const hosts = await api.readHosts();
+    const options = [['off', 'Off'], ['kasumi', 'Kasumi'], ['overlay', 'OverlayFS'], ['magic', 'Magic Mount']]
+      .map(([value, label]) => ({ value, label, disabled: Boolean(hosts.conflict) && value !== 'off' }));
+    showDialog({ title: 'Systemless hosts', body:
+      (hosts.conflict ? `<p>Remove <strong>${e(hosts.conflict)}</strong> before enabling Kagami hosts.</p>` : '') +
+      radioOptions(options, hosts.conflict ? 'off' : hosts.mode) +
+      `<label class="text-field">Hosts entries · one domain to block or one IPv4/::1 address and hostname per line<textarea name="domains" rows="8" maxlength="16384" spellcheck="false" placeholder="ads.example.org">${e(hosts.domains)}</textarea></label><p>${e(t('ui.nextBoot'))}</p>`,
+      async submit(form) {
+        await api.saveHosts(form.get('value'), form.get('domains'));
+        showToast(t('ui.nextBoot'));
+        return true;
+      } });
+    return;
+  }
   if (action === 'checkpoint-create') {
     if (!configReady(state)) throw new Error(t('ui.saveBlocked'));
     confirmAction(t('ui.checkpointCreate'), t('ui.checkpointCreateDesc'), 'config:checkpoint',

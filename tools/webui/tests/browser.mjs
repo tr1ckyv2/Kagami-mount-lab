@@ -318,6 +318,19 @@ try {
       assert.equal(await page.locator("#editor").isVisible(), false);
     }, { fixture: { acknowledged: false } });
 
+    await runCase(project, "hosts-editor", async (page) => {
+      await navigate(page, "settings");
+      await page.locator(selector("hosts-editor")).click();
+      await page.locator('#editor input[value="magic"]').check();
+      await page.locator('#editor textarea').fill("ads.example");
+      await page.locator(selector("dialog-save")).click();
+      await page.locator("#editor").waitFor({ state: "hidden" });
+      await page.locator(selector("hosts-editor")).click();
+      assert.equal(await page.locator('#editor textarea').inputValue(), "ads.example");
+      assert.ok(await page.locator('#editor input[value="magic"]').isChecked());
+      await assertNoOverflow(page);
+    }, { fixture: false, query: "?mock=1&tab=status" });
+
     await runCase(project, "browser-preview", async (page) => {
       await navigate(page, "modules");
       await page.locator(selector("module-detail")).first().waitFor();
