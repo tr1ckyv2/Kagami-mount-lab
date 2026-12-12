@@ -32,8 +32,8 @@ export const FIELDS = {
   overlayfs_enabled: { title: 'ui.overlayEnabled', type: 'switch', icon: 'layers' },
   magic_mount_enabled: { title: 'ui.magicEnabled', type: 'switch', icon: 'layers' },
 };
-export const VIEW_LABELS = { module: 'ui.moduleInfo', logs: 'nav.logs', lkm: 'ui.lkmManagement', hide: 'ui.hiddenPaths', rules: 'ui.effectiveRules', diagnostics: 'ui.diagnostics', storage: 'ui.storage', partitions: 'config.partitions', about: 'info.title', conflicts: 'ui.conflicts' };
-export const VIEW_PARENTS = { module: 'modules', conflicts: 'modules', logs: 'status', lkm: 'kasumi', hide: 'kasumi', rules: 'kasumi', diagnostics: 'kasumi', storage: 'settings', partitions: 'settings', about: 'settings' };
+export const VIEW_LABELS = { 'offline-report': 'offline.title', module: 'ui.moduleInfo', logs: 'nav.logs', lkm: 'ui.lkmManagement', hide: 'ui.hiddenPaths', rules: 'ui.effectiveRules', diagnostics: 'ui.diagnostics', storage: 'ui.storage', partitions: 'config.partitions', about: 'info.title', conflicts: 'ui.conflicts' };
+export const VIEW_PARENTS = { 'offline-report': 'status', module: 'modules', conflicts: 'modules', logs: 'status', lkm: 'kasumi', hide: 'kasumi', rules: 'kasumi', diagnostics: 'kasumi', storage: 'settings', partitions: 'settings', about: 'settings' };
 const list = content => `<div class="row-list">${content}</div>`;
 const data = (s, name, fallback = {}) => s.resources[name].data ?? fallback;
 const error = (s, name) => resourceState(s.resources[name], name);
@@ -96,7 +96,7 @@ function status(s) {
     <div class="metrics" data-key="metrics"><div class="metric" data-key="mounted-count"><strong>${mounted}</strong><span>${e(t('ui.moduleCount'))}</span></div><div class="metric" data-key="module-count"><strong>${count('modules')}</strong><span>${e(t('ui.moduleTotal'))}</span></div></div>
     ${section(t('ui.mountDetails'), info([[t('ui.selectedHook'), meta.selected_metamodule || t('ui.unknown'), true], [t('ui.bootResult'), stage], [t('status.totalMounts'), ready ? system.mountStats?.total_mounts : null], ['OverlayFS', ready ? system.mountStats?.overlayfs_mounts : null], ['Kasumi', ready ? t(system.kasumiAvailable ? 'ui.available' : 'ui.unavailable') : null], [t('ui.lkmManagement'), s.resources.lkm.error ? t('ui.unknown') : lkm.builtin ? t('ui.builtin') : lkm.loaded === true ? t('kasumi.lkm.loaded') : lkm.loaded === false ? t('kasumi.lkm.notLoaded') : null]]), { key: 'mounts' })}
     ${error(s, 'lkm')}${section(t('status.storage'), `${error(s, 'storage')}<div class="storage-panel"><div><strong>${storage.percent == null ? '—' : `${Number(storage.percent).toFixed(0)}%`}</strong><span>${e(storage.used || '—')} / ${e(storage.size || '—')} · ${e(storage.mode || t('ui.unknown'))}</span></div><progress max="100" value="${Math.max(0, Math.min(100, storage.percent ?? 0))}" aria-label="${e(t('status.storage'))}"></progress></div>`, { key: 'storage' })}
-    ${section(t('ui.diagnostics'), list(row({ title: t('ui.copyDiagnostics'), symbol: 'copy', action: 'copy-diagnostics' }) + viewRow('logs', '', t('logs.systemLog'), 'logs')), { key: 'diagnostics' })}
+    ${section(t('ui.diagnostics'), list(row({ title: t('ui.copyDiagnostics'), symbol: 'copy', action: 'copy-diagnostics' }) + viewRow('logs', '', t('logs.systemLog'), 'logs') + viewRow('offline-report', '', t('offline.description'), 'logs')), { key: 'diagnostics' })}
     <details class="section disclosure" data-key="system-details"><summary>${e(t('ui.statusDetails'))}${icon('chevron-down')}</summary>${info([[t('status.kernel'), system.kernel, true], [t('status.selinux'), system.selinux], [t('status.mountBase'), system.mountBase, true]])}</details>
     <details class="section disclosure" data-key="partition-details"><summary>${e(t('status.partitions'))}${icon('chevron-down')}</summary>${info((system.detectedPartitions || []).map(part => [part.name, `${part.mount_point} · ${part.fs_type}`, true]))}</details>`;
 }
@@ -238,8 +238,26 @@ function aboutPage(s) {
     ${section(t('info.links'), list(links.map(([label, url]) => `<a class="list-row" href="${url}" target="_blank" rel="noopener noreferrer"><span class="row-symbol">${icon('link')}</span><span class="row-copy"><strong>${e(label)}</strong></span>${icon('external-link')}</a>`).join('')), { key: 'project-links' })}
     ${section(t('info.acknowledgments'), `<p class="supporting"><strong>Fork maintainer:</strong> tr1ckyv2</p><p class="supporting"><strong>Original Kagami:</strong> Anatdx and upstream contributors</p><p class="supporting"><strong>WebUI lineage:</strong> KOWX712 · YukiZygisk</p><p class="supporting">KernelSU · WebUI X · Kasumi · YukiSU · Magisk · KernelPatch · susfs4ksu · meta-hybrid_mount · meta-magic_mount</p><p class="supporting">Material Web · Lucide · KOWX712 · Anatdx</p>`, { key: 'credits' })}`;
 }
+function offlineReport(s) {
+  const report = s.offlineReport;
+  const controls = `<label class="text-field"><span>${e(t('offline.paste'))}</span><textarea id="offline-json" rows="4" maxlength="1000000" autocomplete="off" spellcheck="false"></textarea></label><input id="offline-file" type="file" accept=".json,application/json" hidden>
+    <div class="toolbar" style="flex-wrap:wrap">${button('offline-import', t('offline.preview'))}${button('offline-file', t('offline.file'))}${button('offline-clear', t('offline.clear'))}</div>`;
+  const input = section(t('offline.title'), `<p class="supporting">${e(t('offline.description'))}</p>${controls}${s.offlineReportError ? notice(t('offline.invalid'), '', 'danger') : ''}`, { key: 'offline-report' });
+  if (!report) return input;
+  const warnings = (report.complete === false ? notice(t('offline.incomplete'), '', 'danger') : '') +
+    (report.details_truncated ? notice(t('offline.truncated')) : '');
+  const hasConflicts = report.kind === 'kagami-module-inventory' && report.counts.conflicts > 0;
+  const detail = hasConflicts ? (report.conflicts.length ? button('offline-toggle', t(s.offlineShowPaths ? 'offline.hidePaths' : 'offline.showPaths')) : `<p class="supporting">${e(t('offline.hiddenPaths'))}</p>`) : '';
+  const rows = s.offlineShowPaths ? report.conflicts.slice(0, 50).map(entry =>
+    row({ title: entry.target, subtitle: entry.modules.slice(0, 16).join(', ') + (entry.modules.length > 16 ? '…' : '') })).join('') : '';
+  return input + section(t('offline.summary'), warnings +
+    info([...Object.entries(report.counts).map(([name, value]) => [t(`offline.count.${name}`), value]), [t('offline.elapsed'), report.elapsed_ms]]) +
+    `<div class="toolbar" style="flex-wrap:wrap">${button('offline-copy', t('offline.copy'))}${detail}</div>` +
+    (rows ? `<p class="supporting">${e(t('offline.pathNotice'))}</p>${list(rows)}` : ''), { key: 'offline-summary' });
+}
+
 export function renderPage(s) {
-  const pages = { status, modules, kasumi, hosts: hostsPage, settings: settingsPage, module: moduleDetail, lkm: lkmPage, hide: hidePage, rules: rulesPage, diagnostics, storage: storagePage, partitions: partitionsPage, logs: logsPage, conflicts: conflictsPage, about: aboutPage };
+  const pages = { 'offline-report': offlineReport, status, modules, kasumi, hosts: hostsPage, settings: settingsPage, module: moduleDetail, lkm: lkmPage, hide: hidePage, rules: rulesPage, diagnostics, storage: storagePage, partitions: partitionsPage, logs: logsPage, conflicts: conflictsPage, about: aboutPage };
   return pages[s.route.view || s.route.tab](s);
 }
 export function pageTitle(s) {
@@ -247,6 +265,6 @@ export function pageTitle(s) {
   return t(s.route.view ? VIEW_LABELS[s.route.view] : TABS.find(tab => tab.id === s.route.tab).label);
 }
 export function pageResources(route) {
-  const byView = { module: ['modules'], lkm: ['lkm'], hide: ['userRules', 'rules'], rules: ['rules'], diagnostics: ['system'], storage: ['config', 'storage'], partitions: ['config', 'system'], logs: ['logs'], conflicts: ['conflicts'], about: ['meta'] };
+  const byView = { 'offline-report': [], module: ['modules'], lkm: ['lkm'], hide: ['userRules', 'rules'], rules: ['rules'], diagnostics: ['system'], storage: ['config', 'storage'], partitions: ['config', 'system'], logs: ['logs'], conflicts: ['conflicts'], about: ['meta'] };
   return byView[route.view] || ({ status: ['meta', 'system', 'modules', 'storage', 'lkm', 'recovery'], modules: ['modules'], hosts: ['hosts'], kasumi: ['config', 'system', 'lkm'], settings: ['config', 'meta'] })[route.tab];
 }

@@ -1,0 +1,53 @@
+/* SPDX-License-Identifier: MIT */
+export const MAX_REPORT_LENGTH = 1_000_000;
+const inventoryKeys = ['modules', 'files', 'conflicts', 'skipped_symlinks', 'errors'];
+const statuses = ['pass', 'fail', 'unmeasured'];
+const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const count = value => Number.isSafeInteger(value) && value >= 0;
+const clean = (value, max) => typeof value === 'string' && value.length > 0 && value.length <= max &&
+  !/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u.test(value);
+const elapsed = value => typeof value === 'number' && Number.isFinite(value) && value >= 0;
+const invalid = () => { throw new Error('Invalid offline report'); };
+const takeCounts = (value, keys) => {
+  if (!object(value) || !keys.every(key => count(value[key]))) return invalid();
+  return Object.fromEntries(keys.map(key => [key, value[key]]));
+};
+
+export function parseOfflineReport(text) {
+  if (typeof text !== 'string' || text.length > MAX_REPORT_LENGTH) return invalid();
+  const input = JSON.parse(text);
+  if (!object(input) || input.schema_version !== 1 || !elapsed(input.elapsed_ms)) return invalid();
+  const base = { schema_version: 1, elapsed_ms: input.elapsed_ms };
+  if (input.kind === 'kagami-module-inventory') {
+    const counts = takeCounts(input.counts, inventoryKeys);
+    if (typeof input.complete !== 'boolean' || typeof input.details_truncated !== 'boolean' ||
+        (input.complete && counts.errors) || !Array.isArray(input.conflicts) ||
+        input.conflicts.length > 200 || input.conflicts.length > counts.conflicts) return invalid();
+    const seen = new Set();
+    const conflicts = input.conflicts.map(entry => {
+      if (!object(entry) || !clean(entry.target, 1536) || !entry.target.startsWith('/') || seen.has(entry.target) ||
+          !Array.isArray(entry.modules) || entry.modules.length < 2 ||
+          entry.modules.length > Math.min(counts.modules, 32) ||
+          !entry.modules.every(name => typeof name === 'string' && /^[A-Za-z0-9_.-]{1,96}$/.test(name)) ||
+          new Set(entry.modules).size !== entry.modules.length) return invalid();
+      seen.add(entry.target);
+      return { target: entry.target, modules: entry.modules.slice() };
+    });
+    return { ...base, kind: input.kind, counts, complete: input.complete, details_truncated: input.details_truncated, conflicts };
+  }
+  const kind = 'kagami-source-health-summary';
+  if (input.kind === kind) return { ...base, kind, counts: takeCounts(input.counts, statuses) };
+  if (input.kind !== undefined || !Array.isArray(input.checks) || input.checks.length > 1000) return invalid();
+  const counts = Object.fromEntries(statuses.map(key => [key, 0]));
+  for (const check of input.checks) {
+    if (!object(check) || !statuses.includes(check.status)) return invalid();
+    counts[check.status]++;
+  }
+  return { ...base, kind, counts };
+}
+
+export function redactOfflineReport(report) {
+  const { schema_version, elapsed_ms, kind, counts, complete, details_truncated } = report;
+  const summary = { schema_version, kind, counts, elapsed_ms };
+  return kind === 'kagami-module-inventory' ? { ...summary, complete, details_truncated, conflicts: [] } : summary;
+}

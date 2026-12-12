@@ -7,6 +7,7 @@ import { enableEdgeToEdge, hasAsyncExec } from './assets/kernelsu.js';
 import { LANGUAGE_OPTIONS, getNavigatorLanguage } from './i18n.js';
 import { createStore } from './state.js';
 import { createNavigation } from './navigation.js';
+import { MAX_REPORT_LENGTH, parseOfflineReport, redactOfflineReport } from './offline-report.js';
 import { TABS, FIELDS, configReady, configValue, renderPage, pageTitle, pageResources, moduleResults, logResults } from './pages.js';
 import { e, t, setLanguage, icon, iconButton, button, patchHtml, radioOptions, textField, modeLabel } from './ui.js';
 
@@ -66,6 +67,7 @@ function animatePage() {
 }
 const navigation = createNavigation({
   onRoute(route, changed) {
+    if (changed && state.route.view === 'offline-report') resetOfflineReport();
     state.route = route;
     if (!mounted) return;
     if (changed) document.getElementById('page-content').replaceChildren();
@@ -95,6 +97,7 @@ function schedulePoll() {
   }, 15000);
 }
 async function refreshCurrent() {
+  if (state.route.view === 'offline-report') return;
   const names = [...new Set([...pageResources(state.route), 'kasumiConflicts'])];
   // Route-specific queued refreshes retain the destination that requested them.
   if (refreshPromise && names.every(name => state.resources[name].loading)) return refreshPromise;
@@ -336,6 +339,21 @@ async function copyText(text) {
   showToast(t('ui.copied'));
 }
 
+function resetOfflineReport() {
+  state.offlineImportGeneration = (state.offlineImportGeneration || 0) + 1;
+  state.offlineReport = null;
+  state.offlineShowPaths = false;
+  state.offlineReportError = false;
+}
+function importOfflineReport(text) {
+  resetOfflineReport();
+  try { state.offlineReport = parseOfflineReport(text); }
+  catch { state.offlineReportError = true; }
+  const field = document.getElementById('offline-json');
+  if (field && !state.offlineReportError) field.value = '';
+  render();
+}
+
 async function handleAction(target) {
   const action = target.dataset.action;
   if (action === 'dismiss-toast') { document.getElementById('toast-stack').replaceChildren(); return; }
@@ -438,6 +456,11 @@ async function handleAction(target) {
     Object.assign(state.resources.logs, { ready: false, data: null, error: '' });
     render(); await store.refresh(['logs']); return;
   }
+  if (action === 'offline-import') { importOfflineReport(document.getElementById('offline-json').value); return; }
+  if (action === 'offline-file') { document.getElementById('offline-file').click(); return; }
+  if (action === 'offline-clear') { resetOfflineReport(); document.getElementById('offline-json').value = ''; render(); return; }
+  if (action === 'offline-toggle') { state.offlineShowPaths = !state.offlineShowPaths; render(); return; }
+  if (action === 'offline-copy') { if (state.offlineReport) await copyText(JSON.stringify(redactOfflineReport(state.offlineReport), null, 2)); return; }
   if (action === 'copy-diagnostics') { await copyText(diagnosticSummary()); return; }
   if (action === 'copy-logs') {
     if (state.resources.logs.ready && !state.resources.logs.error) await copyText(state.resources.logs.data);
@@ -500,6 +523,19 @@ document.addEventListener('input', event => {
   }
 });
 document.addEventListener('change', event => {
+  if (event.target.id === 'offline-file') {
+    const input = event.target;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    if (file.size > MAX_REPORT_LENGTH) { importOfflineReport(''); return; }
+    const generation = state.offlineImportGeneration = (state.offlineImportGeneration || 0) + 1;
+    const apply = text => {
+      if (state.route.view === 'offline-report' && generation === state.offlineImportGeneration) importOfflineReport(text);
+    };
+    void file.text().then(apply, () => apply(''));
+    return;
+  }
   const target = event.target.closest?.('md-switch[data-field]');
   if (!target || target.disabled) return;
   const key = target.dataset.field;
