@@ -333,6 +333,8 @@ try {
       const card = page.locator('[data-key="hosts-live"]');
       await card.getByText("Hosts loaded", { exact: true }).waitFor();
       await card.getByText("Using OverlayFS fallback this boot.").waitFor();
+      await page.locator('[data-mode="overlay"][aria-pressed="true"]').waitFor();
+      await page.getByText("Automatic fallback", { exact: true }).waitFor();
       assert.ok(await page.getByRole("button", { name: "Kasumi (Load Kernel Module First)" }).isDisabled());
       assert.ok(await card.getByRole("button", { name: "Unload hosts", exact: true }).isDisabled());
     }, { fixture: { noLkm: true, unavailable: true,

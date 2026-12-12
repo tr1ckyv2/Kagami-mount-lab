@@ -277,6 +277,8 @@ test('Hosts renders a single action for verified runtime state and unavailable K
   let html = renderPage(state);
   assert.match(html, /Hosts loaded/);
   assert.match(html, /Using OverlayFS fallback this boot/);
+  assert.match(html, /data-mode="overlay" aria-pressed="true"/);
+  assert.match(html, /data-mode="kasumi" aria-pressed="false"/);
   assert.match(html, /data-mode="kasumi"[^>]*>.*?Kasumi \(Load Kernel Module First\)/s);
   assert.match(html, /<button[^>]*disabled[^>]*data-mode="kasumi"/);
   assert.equal((html.match(/data-action="hosts-live"/g) || []).length, 1);
@@ -288,4 +290,24 @@ test('Hosts renders a single action for verified runtime state and unavailable K
   html = renderPage(state);
   assert.match(html, /Hosts not loaded/);
   assert.match(html, /data-operation="load"/);
+});
+
+test('Hosts only plans an OverlayFS fallback for a saved Kasumi selection', () => {
+  const { state } = createStore({});
+  const ready = data => ({ data, ready: true, error: '', loading: false });
+  state.route = { tab: 'hosts', view: '', id: '' };
+  state.resources.system = ready({ kasumiAvailable: false, backends: [{ kind: 'overlayfs', available: true }] });
+  state.resources.lkm = ready({ loaded: false, builtin: false });
+  state.resources.config = ready({ overlayfs_enabled: true });
+  state.resources.hosts = ready({ mode: 'off', live: 'not_prepared' });
+  assert.match(renderPage(state), /data-mode="off" aria-pressed="true"/);
+  assert.doesNotMatch(renderPage(state), /Automatic fallback/);
+  state.resources.hosts.data.mode = 'kasumi';
+  assert.match(renderPage(state), /data-mode="overlay" aria-pressed="true"/);
+  assert.match(renderPage(state), /OverlayFS will be used at boot if Kasumi is unavailable/);
+  state.resources.config.data.overlayfs_enabled = false;
+  assert.doesNotMatch(renderPage(state), /Automatic fallback/);
+  state.resources.system.data.kasumiAvailable = true;
+  state.resources.lkm.data.builtin = true;
+  assert.match(renderPage(state), /data-mode="kasumi" aria-pressed="true"/);
 });

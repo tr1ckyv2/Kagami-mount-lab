@@ -206,6 +206,20 @@ export function hostsKasumiReady(s) {
 function hostsPage(s) {
   const status = data(s, 'hosts');
   const kasumiReady = hostsKasumiReady(s);
+  const { system, lkm } = s.resources;
+  const availabilityKnown = system.ready && !system.error && lkm.ready && !lkm.error;
+  const backends = system.data?.backends;
+  const overlaySupported = Array.isArray(backends)
+    ? backends.some(item => item.kind === 'overlayfs' && item.available === true)
+    : backends?.overlay?.available === true;
+  const overlayEnabled = configReady(s) && configValue(s, 'overlayfs_enabled') === true;
+  const kasumiUnavailable = status.mode === 'kasumi' && availabilityKnown && !kasumiReady;
+  const bootFallback = status.prepared === 'kasumi' && status.mounted === 'overlay';
+  const automaticFallback = kasumiUnavailable && !status.conflict &&
+    (bootFallback || (overlaySupported && overlayEnabled));
+  const selected = status.mode === 'kasumi' && !kasumiReady
+    ? (automaticFallback ? 'overlay' : null)
+    : status.mode;
   const mountNames = { kasumi: 'Kasumi', overlay: 'OverlayFS', magic: 'Magic Mount' };
   const runtimeLabel = {
     loaded: 'Hosts loaded', unloaded: 'Hosts not loaded', interrupted: 'Hosts load interrupted',
@@ -233,7 +247,7 @@ function hostsPage(s) {
     section('Live hosts', `<div class="runtime-overview" data-key="hosts-live-status"><span class="runtime-symbol">${icon('activity')}</span><div><h2>${e(runtimeLabel)}</h2><p>${e(mountNames[status.mounted] ?? 'No verified mount')}</p></div></div>` +
       info([['Saved backend', mountNames[status.mode] ?? 'Off'], ['Prepared at boot', mountNames[status.prepared]],
         ['Mount target', status.mounted ? '/system/etc/hosts' : null, true]]) +
-      (status.prepared === 'kasumi' && status.mounted === 'overlay' ? '<p class="supporting">Using OverlayFS fallback this boot.</p>' : '') +
+      (bootFallback ? '<p class="supporting">Using OverlayFS fallback this boot.</p>' : '') +
       (status.mounted === 'overlay'
         ? '<p class="supporting">Live switching is unavailable for the staged OverlayFS copy.</p>'
         : '<p class="supporting">Live controls reuse this boot’s prepared list. Backend changes apply after reboot.</p>'),
@@ -241,10 +255,15 @@ function hostsPage(s) {
         { 'data-operation': liveOperation, disabled: !canToggle }) }) +
     section('Blocking records', info([['Unique domains in last prepared hosts file', status.count?.toLocaleString()]]),
       { key: 'hosts-blocking' }) +
-    section('Protocol selection', list([['off', 'Off'], ['kasumi', kasumiReady ? 'Kasumi (Recommended)' : 'Kasumi (Load Kernel Module First)'], ['overlay', 'OverlayFS'], ['magic', 'Magic Mount']].map(([value, label]) =>
-      row({ title: label, action: 'hosts-protocol', data: { 'data-mode': value }, trailing: value === status.mode ? icon('check') : '<span></span>',
+    section('Protocol selection', list([['off', 'Off'], ['kasumi', kasumiReady ? 'Kasumi (Recommended)' : 'Kasumi (Load Kernel Module First)'],
+      ['overlay', 'OverlayFS'], ['magic', 'Magic Mount']].map(([value, label]) =>
+      row({ title: label, subtitle: value === 'overlay' && automaticFallback ? 'Automatic fallback' : '',
+        action: 'hosts-protocol', data: { 'data-mode': value, 'aria-pressed': String(value === selected) },
+        trailing: value === selected ? icon('check') : '<span></span>',
         disabled: !s.resources.hosts.ready || Boolean(s.resources.hosts.error || (status.conflict && value !== 'off') || (value === 'kasumi' && !kasumiReady)) })).join('')) +
-      `<p class="supporting">${status.conflict ? e(`Remove ${status.conflict} to enable hosts.`) : e(t('ui.nextBoot'))}</p>`) +
+      `<p class="supporting">${e(status.conflict ? `Remove ${status.conflict} to enable hosts.`
+        : automaticFallback && !bootFallback ? 'OverlayFS will be used at boot if Kasumi is unavailable.'
+          : t('ui.nextBoot'))}</p>`) +
     section('Systemless hosts', list(actions.map(([title, subtitle, action]) => row({ title, subtitle, action, symbol: 'list' })).join(''))) +
     section('Last successful download', info((status.feeds || []).map(({ url, stamp }) => [url, stamp ? new Date(stamp * 1000).toLocaleString() : 'Never'])),
       { key: 'hosts-downloads' });
@@ -381,5 +400,5 @@ export function pageTitle(s) {
 }
 export function pageResources(route) {
   const byView = { 'offline-report': [], module: ['modules'], lkm: ['lkm'], hide: ['userRules', 'rules'], rules: ['rules'], diagnostics: ['system'], storage: ['config', 'storage'], partitions: ['config', 'system'], logs: ['logs'], conflicts: ['conflicts'], about: ['meta'] };
-  return byView[route.view] || ({ status: ['meta', 'system', 'modules', 'storage', 'lkm', 'recovery'], modules: ['modules'], hosts: ['hosts', 'dns', 'system', 'lkm'], kasumi: ['config', 'system', 'lkm'], settings: ['config', 'meta'] })[route.tab];
+  return byView[route.view] || ({ status: ['meta', 'system', 'modules', 'storage', 'lkm', 'recovery'], modules: ['modules'], hosts: ['hosts', 'dns', 'config', 'system', 'lkm'], kasumi: ['config', 'system', 'lkm'], settings: ['config', 'meta'] })[route.tab];
 }
