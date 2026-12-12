@@ -330,3 +330,19 @@ test('Status counts Kasumi paths separately without changing the OverlayFS count
   assert.match(html, /<dt>Total mounts \+ mappings<\/dt><dd>—<\/dd>/);
   assert.match(html, /<dt>Kernel mounts<\/dt><dd>0<\/dd>/);
 });
+
+test('Status reports live target counts and current boot results independently', () => {
+  const { state } = createStore({});
+  state.route = { tab: 'status', view: '', id: '' };
+  state.resources.system = { ready: true, loading: false, error: '', data: {
+    mountStats: { total_mounts: 4, files_mounted: 1, dirs_mounted: 2, unclassified_mounts: 1, tmpfs_mounts: 1, overlayfs_mounts: 0, kasumi_mapped_paths: 8 },
+    bootMount: { backends: { magic: { state: 'ok', module_symlinks_created: 3 }, overlay: { state: 'failed' }, kasumi: null } },
+  } };
+  const html = renderPage(state);
+  assert.match(html, /<dt>Total mounts \+ mappings<\/dt><dd>12<\/dd>/);
+  assert.match(html, /<dt>File mount targets<\/dt><dd>1<\/dd>/);
+  assert.match(html, /<dt>Directory mount targets<\/dt><dd>2<\/dd>/);
+  assert.match(html, /<dt>Unclassified mount targets<\/dt><dd>1<\/dd>/);
+  assert.match(html, /<dt>OverlayFS<\/dt><dd>Failed<\/dd>/);
+  assert.match(html, /<dt>Module symlinks created by Magic Mount<\/dt><dd>3<\/dd>/);
+});

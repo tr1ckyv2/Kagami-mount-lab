@@ -325,6 +325,18 @@ try {
       await card.locator('[data-key="Kasumi mapped paths"] dd').getByText('2', { exact: true }).waitFor();
     }, { fixture: { mountStats: { total_mounts: 0, overlayfs_mounts: 0, kasumi_mapped_paths: 2 } } });
 
+    await runCase(project, "status-real-mount-diagnostics", async page => {
+      const live = page.locator('[data-key="mounts"]');
+      const boot = page.locator('[data-key="boot-backends"]');
+      await live.locator('[data-key="File mount targets"] dd').getByText('1', { exact: true }).waitFor();
+      await live.locator('[data-key="Total mounts + mappings"] dd').getByText('12', { exact: true }).waitFor();
+      await boot.locator('[data-key="OverlayFS"] dd').getByText('Failed', { exact: true }).waitFor();
+      await boot.locator('[data-key="Magic Mount"] dd').getByText('Skipped', { exact: true }).waitFor();
+    }, { fixture: {
+      mountStats: { total_mounts: 4, files_mounted: 1, dirs_mounted: 2, unclassified_mounts: 1, tmpfs_mounts: 1, kasumi_mapped_paths: 8 },
+      bootMount: { backends: { magic: { state: 'skipped', module_symlinks_created: 0 }, overlay: { state: 'failed' }, kasumi: { state: 'ok' } } },
+    } });
+
     await runCase(project, "about-telegram-links", async page => {
       const section = page.locator('[data-key="telegram-links"]');
       await section.waitFor();

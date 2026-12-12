@@ -319,14 +319,17 @@ const mockState = {
     mountStats: {
       total_mounts: 58,
       kasumi_mapped_paths: 12,
-      successful_mounts: 57,
-      failed_mounts: 1,
-      tmpfs_created: 4,
+      successful_mounts: 58,
+      tmpfs_mounts: 4,
       files_mounted: 29,
-      dirs_mounted: 17,
-      symlinks_created: 11,
+      dirs_mounted: 29,
+      unclassified_mounts: 0,
       overlayfs_mounts: 5,
-      success_rate: 98.3,
+    },
+    bootMount: {
+      backends: { magic: { state: 'ok', module_symlinks_created: 11 }, overlay: { state: 'failed' }, kasumi: { state: 'ok' } },
+      observed_backends: 3,
+      failed_backends: 1,
     },
     detectedPartitions: [
       { name: "system", mount_point: "/system", fs_type: "erofs", is_read_only: true, exists_as_symlink: false },
@@ -897,6 +900,7 @@ const realApi = {
       hooks: systemData.hooks || "",
       features: systemData.features,
       mountStats: systemData.mountStats,
+      bootMount: systemData.bootMount,
       detectedPartitions: systemData.detectedPartitions,
       backends: systemData.backends,
     };

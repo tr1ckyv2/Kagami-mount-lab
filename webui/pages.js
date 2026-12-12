@@ -100,6 +100,14 @@ function status(s) {
   const kasumiPaths = ready ? system.mountStats?.kasumi_mapped_paths : null;
   const total = Number.isSafeInteger(kernelMounts) && kernelMounts >= 0 &&
     Number.isSafeInteger(kasumiPaths) && kasumiPaths >= 0 ? kernelMounts + kasumiPaths : null;
+  const stats = ready ? system.mountStats : null;
+  const bootBackends = ready ? system.bootMount?.backends : null;
+  const backendState = result => {
+    if (result?.state === 'ok') return t('ui.completed');
+    if (result?.state === 'failed') return t('status.backendFailed');
+    if (result?.state === 'skipped') return t('status.backendSkipped');
+    return t('ui.unknown');
+  };
   const mounted = s.resources.modules.ready && !s.resources.modules.error ? data(s, 'modules', []).filter(isMounted).length : '—';
   return `${s.preview ? notice(t('ui.preview'), t('ui.previewNote')) : ''}
     <div class="runtime-overview ${tone}" data-key="overview"><span class="runtime-symbol">${icon(ready && !recoveryDisabled ? 'shield-check' : 'circle-alert')}</span><div><h2>${e(title)}</h2><p>${e(ready ? system.kernel || '' : '')}</p>${s.updated ? `<small>${e(s.updated)}</small>` : ''}</div></div>
@@ -110,7 +118,8 @@ function status(s) {
     ${bootErrorCard(s)}
     ${error(s, 'system')}${error(s, 'modules')}
     <div class="metrics" data-key="metrics"><div class="metric" data-key="mounted-count"><strong>${mounted}</strong><span>${e(t('ui.moduleCount'))}</span></div><div class="metric" data-key="module-count"><strong>${count('modules')}</strong><span>${e(t('ui.moduleTotal'))}</span></div></div>
-    ${section(t('ui.mountDetails'), info([[t('ui.selectedHook'), meta.selected_metamodule || t('ui.unknown'), true], [t('ui.bootResult'), stage], [t('status.totalMountsAndMappings'), total], [t('status.kernelMounts'), kernelMounts], [t('status.kasumiMappedPaths'), kasumiPaths], ['OverlayFS', ready ? system.mountStats?.overlayfs_mounts : null], ['Kasumi', ready ? t(system.kasumiAvailable ? 'ui.available' : 'ui.unavailable') : null], [t('ui.lkmManagement'), s.resources.lkm.error ? t('ui.unknown') : lkm.builtin ? t('ui.builtin') : lkm.loaded === true ? t('kasumi.lkm.loaded') : lkm.loaded === false ? t('kasumi.lkm.notLoaded') : null]]), { key: 'mounts' })}
+    ${section(t('ui.mountDetails'), info([[t('ui.selectedHook'), meta.selected_metamodule || t('ui.unknown'), true], [t('ui.bootResult'), stage], [t('status.totalMountsAndMappings'), total], [t('status.kernelMounts'), kernelMounts], ...(stats && 'unclassified_mounts' in stats ? [[t('status.fileMounts'), stats.files_mounted], [t('status.directoryMounts'), stats.dirs_mounted], [t('status.unclassifiedMounts'), stats.unclassified_mounts], [t('status.tmpfsMounts'), stats.tmpfs_mounts]] : []), [t('status.kasumiMappedPaths'), kasumiPaths], ['OverlayFS', ready ? system.mountStats?.overlayfs_mounts : null], ['Kasumi', ready ? t(system.kasumiAvailable ? 'ui.available' : 'ui.unavailable') : null], [t('ui.lkmManagement'), s.resources.lkm.error ? t('ui.unknown') : lkm.builtin ? t('ui.builtin') : lkm.loaded === true ? t('kasumi.lkm.loaded') : lkm.loaded === false ? t('kasumi.lkm.notLoaded') : null]]), { key: 'mounts' })}
+    ${bootBackends && section(t('status.bootBackends'), info([['Magic Mount', backendState(bootBackends.magic)], ['OverlayFS', backendState(bootBackends.overlay)], ['Kasumi', backendState(bootBackends.kasumi)], [t('status.magicSymlinks'), bootBackends.magic?.module_symlinks_created]]), { key: 'boot-backends' }) || ''}
     ${error(s, 'lkm')}${section(t('status.storage'), `${error(s, 'storage')}<div class="storage-panel"><div><strong>${storage.percent == null ? '—' : `${Number(storage.percent).toFixed(0)}%`}</strong><span>${e(storage.used || '—')} / ${e(storage.size || '—')} · ${e(storage.mode || t('ui.unknown'))}</span></div><progress max="100" value="${Math.max(0, Math.min(100, storage.percent ?? 0))}" aria-label="${e(t('status.storage'))}"></progress></div>`, { key: 'storage' })}
     ${section(t('ui.diagnostics'), list(row({ title: t('ui.copyDiagnostics'), symbol: 'copy', action: 'copy-diagnostics' }) + viewRow('logs', '', t('logs.systemLog'), 'logs') + viewRow('offline-report', '', t('offline.description'), 'logs')), { key: 'diagnostics' })}
     <details class="section disclosure" data-key="system-details"><summary>${e(t('ui.statusDetails'))}${icon('chevron-down')}</summary>${info([[t('status.kernel'), system.kernel, true], [t('status.selinux'), system.selinux], [t('status.mountBase'), system.mountBase, true]])}</details>
