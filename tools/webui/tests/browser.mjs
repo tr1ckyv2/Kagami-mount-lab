@@ -660,7 +660,7 @@ try {
     }, { fixture: { modules: runtimeModules } });
 
     await runCase(project, "native-external-mount-observed", async (page) => {
-      assert.equal(await page.locator('[data-key="Kagami backend"] dd').innerText(), "None");
+      assert.equal(await page.locator('[data-key="Mount management"] dd').innerText(), "Outside Kagami");
       const details = page.locator('[data-key="native-diagnostics"]');
       assert.equal(await details.locator('[data-key="Runtime activation"] dd').innerText(), "Not checked by Kagami");
       assert.equal(await details.locator('[data-key="External mounts"] dd').innerText(), "Observed · 2");
@@ -678,7 +678,7 @@ try {
     });
 
     await runCase(project, "native-module-options-and-runtime", async (page) => {
-      assert.equal(await page.locator('[data-key="Kagami backend"] dd').innerText(), "None");
+      assert.equal(await page.locator('[data-key="Mount management"] dd').innerText(), "Outside Kagami");
       const details = page.locator('[data-key="native-diagnostics"]');
       assert.equal(await details.locator('[data-key="Native payload"] dd').innerText(), "Detected in module files");
       assert.equal(await details.locator('[data-key="Runtime activation"] dd').innerText(), "Not checked by Kagami");
@@ -687,14 +687,9 @@ try {
       const status = page.locator('[data-key="runtime-status"]');
       assert.equal(await status.innerText(), "Native payload · mount status unverified");
       assert.equal(await status.getAttribute("data-runtime-state"), "unknown");
-      assert.equal(await page.locator(selector("rule-add")).locator("button").isDisabled(), true);
-      await page.locator(selector("module-mode")).click();
-      assert.deepEqual(await page.locator('#editor input[name="value"]').evaluateAll(inputs => inputs.map(input => input.value)), ["auto", "none"]);
-      await page.locator('#editor input[value="none"]').check();
-      await page.locator(selector("dialog-save")).click();
-      await page.locator("#editor").waitFor({ state: "hidden" });
-      await page.locator('[data-key="save-module:zygisk_lsposed:mode"]').getByText("Kagami preference saved.", { exact: true }).waitFor();
-      assert.equal(await status.getAttribute("data-runtime-state"), "unknown");
+      assert.equal(await page.locator(selector("rule-add")).count(), 0);
+      assert.equal(await page.locator(selector("module-mode")).count(), 0);
+      await page.locator('[data-key="native-diagnostics"]').getByRole('heading', { name: 'Xposed compatibility' }).waitFor();
     }, {
       query: "?tab=modules&view=module&id=zygisk_lsposed",
       fixture: { modules: [{

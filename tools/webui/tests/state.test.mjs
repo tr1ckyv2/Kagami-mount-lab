@@ -355,7 +355,10 @@ test('native diagnostics separates observed targets from activation and hides st
       targets: ['/system/etc/example', '/system/etc/<escaped>'] } } };
   state.resources.modules = { ready: true, loading: false, error: '', data: [module] };
   let html = renderPage(state);
-  assert.match(html, /Native module diagnostics/);
+  assert.match(html, /Xposed compatibility/);
+  assert.match(html, /Xposed framework/);
+  assert.match(html, /Outside Kagami/);
+  assert.doesNotMatch(html, /data-action="module-mode"|data-action="rule-add"/);
   assert.match(html, /Not checked by Kagami/);
   assert.match(html, /Observed · 2/);
   assert.match(html, /\/system\/etc\/&lt;escaped&gt;/);
@@ -365,5 +368,20 @@ test('native diagnostics separates observed targets from activation and hides st
   state.resources.modules.error = '';
   module.nativeOnly = false;
   module.runtime = { backend: 'kasumi', state: 'mounted' };
-  assert.doesNotMatch(renderPage(state), /Native module diagnostics/);
+  assert.doesNotMatch(renderPage(state), /Xposed compatibility/);
+  assert.match(renderPage(state), /data-action="module-mode"/);
+});
+
+test('Xposed filter shows Vector and LSPosed without classifying unrelated native modules', () => {
+  const { state } = createStore({});
+  state.route = { tab: 'modules', view: '', id: '' };
+  state.moduleSearch = '';
+  state.moduleFilter = 'xposed';
+  const data = [['zygisk_vector', 'Vector'], ['zygisk_lsposed', 'LSPosed'], ['other_native', 'Other native']]
+    .map(([id, name]) => ({ id, name, mode: 'auto', nativeOnly: true }));
+  state.resources.modules = { ready: true, loading: false, error: '', data };
+  const html = renderPage(state);
+  assert.match(html, /data-id="zygisk_vector"/);
+  assert.match(html, /data-id="zygisk_lsposed"/);
+  assert.doesNotMatch(html, /data-id="other_native"/);
 });

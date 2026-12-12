@@ -62,6 +62,7 @@ function viewRow(view, title, subtitle, symbol) { return row({ title: title || t
 const isMounted = module => !module.runtime?.error
   && ['overlay', 'magic', 'kasumi'].includes(module.runtime?.backend)
   && ['mounted', 'partial'].includes(module.runtime?.state);
+const isXposedFramework = module => ['zygisk_vector', 'zygisk_lsposed', 'riru_lsposed'].includes(module.id);
 function isNativeModule(module) {
   const backend = module.runtime?.backend;
   return backend === 'native' || (module.nativeOnly && (!backend || backend === 'none'));
@@ -74,7 +75,8 @@ function moduleBadges(module, readFailed = false) {
   const label = failed ? t('ui.mountReadFailed') : module.skipMount && state === 'unknown' ? t('ui.skipMount') : native ? t(runtime?.externalMounts ? 'ui.nativeExternalObserved' : 'ui.nativeMountUnverified') : state === 'unknown' ? t('ui.mountUnavailable')
     : `${runtime.backend && runtime.backend !== 'none' ? `${modeLabel(runtime.backend)} ` : ''}${t(state === 'mounted' ? 'ui.mounted' : state === 'partial' ? 'ui.partialMount' : 'ui.unmounted')}`;
   const pending = module.pending && !readFailed ? badge(t('ui.pendingActivation')) : '';
-  return `${pending}<span data-key="runtime-status" data-runtime-state="${e(state)}">${badge(label, failed ? 'danger' : state === 'mounted' ? 'success' : state === 'partial' ? 'warning' : 'muted')}</span>`;
+  const framework = isXposedFramework(module) ? badge(t('ui.xposedFramework')) : '';
+  return `${pending}${framework}<span data-key="runtime-status" data-runtime-state="${e(state)}">${badge(label, failed ? 'danger' : state === 'mounted' ? 'success' : state === 'partial' ? 'warning' : 'muted')}</span>`;
 }
 function bootErrorCard(s) {
   const report = bootReport(s.resources);
@@ -147,7 +149,8 @@ export function moduleResults(s) {
   const modules = [];
   for (const { module, text } of moduleSearchIndex(resource.data ?? [])) {
     if (!text.includes(needle)) continue;
-    if (s.moduleFilter !== 'all' && !(s.moduleFilter === 'active' ? isMounted(module) : module.mode === s.moduleFilter)) continue;
+    const matchesFilter = s.moduleFilter === 'all' || (s.moduleFilter === 'xposed' ? isXposedFramework(module) : s.moduleFilter === 'active' ? isMounted(module) : module.mode === s.moduleFilter);
+    if (!matchesFilter) continue;
     modules.push(module);
   }
   if (!modules.length) return empty(t(s.moduleSearch || s.moduleFilter !== 'all' ? 'ui.noResults' : 'modules.noModules'));
@@ -155,7 +158,7 @@ export function moduleResults(s) {
 }
 function modules(s) {
   return `<div class="toolbar" data-key="module-toolbar">${search('module-search', s.moduleSearch, t('modules.search'))}${iconButton('module-filter', 'filter', t('ui.filter'))}</div>
-    <div class="list-heading" data-key="module-heading"><span>${e(s.moduleFilter === 'all' ? t('ui.all') : s.moduleFilter === 'active' ? t('ui.mounted') : modeLabel(s.moduleFilter))}</span>${button('open-view', t('modules.checkConflicts'), { 'data-view': 'conflicts' }, 'text')}</div>
+    <div class="list-heading" data-key="module-heading"><span>${e(s.moduleFilter === 'all' ? t('ui.all') : s.moduleFilter === 'xposed' ? t('ui.xposedFramework') : s.moduleFilter === 'active' ? t('ui.mounted') : modeLabel(s.moduleFilter))}</span>${button('open-view', t('modules.checkConflicts'), { 'data-view': 'conflicts' }, 'text')}</div>
     ${error(s, 'modules')}<div id="module-results" data-key="module-results">${moduleResults(s)}</div>`;
 }
 function bypassSwitch(s, checked, field, attributes, disabled, compact = false) {
@@ -170,14 +173,16 @@ function nativeDiagnostics(module, readFailed) {
   const targets = evidence?.targets ?? [];
   const mountStatus = failed ? t('ui.mountReadFailed')
     : targets.length ? `${t('ui.externalMountObserved')} · ${targets.length}` : t('ui.unverified');
+  const xposed = isXposedFramework(module);
   const fields = [
+    ...(xposed ? [[t('ui.xposedInstalledVersion'), module.version || '—'], [t('ui.xposedMountOwner'), t('ui.managedOutsideKagami')]] : []),
     [t('ui.nativePayload'), t('ui.nativeDetected')],
     [t('ui.frameworkActivation'), t('ui.notCheckedByKagami')],
     [t('ui.externalMounts'), mountStatus],
     ...targets.map((target, index) => [`${t('ui.externalMountTarget')} ${index + 1}`, target, true]),
   ];
   if (evidence) fields.push([t('ui.mountNamespace'), evidence.namespace_id, true]);
-  return section(t('ui.nativeDiagnostics'), `${info(fields)}<p class="supporting">${e(t('ui.nativeDiagnosticsScope'))}</p>`, { key: 'native-diagnostics' });
+  return section(t(xposed ? 'ui.xposedCompatibility' : 'ui.nativeDiagnostics'), `${info(fields)}<p class="supporting">${e(t('ui.nativeDiagnosticsScope'))}</p>`, { key: 'native-diagnostics' });
 }
 function moduleDetail(s) {
   const module = data(s, 'modules', []).find(item => item.id === s.route.id);
@@ -190,10 +195,11 @@ function moduleDetail(s) {
     ? [[t('ui.kagamiBackend'), t('ui.none')]]
     : [[t('ui.runtimeMode'), backend]];
   if (runtime?.error) mountDetails.push([t('ui.lastError'), runtime.error.message]);
+  const nativeFramework = isXposedFramework(module) && isNativeModule(module);
   return `${error(s, 'modules')}<div class="module-intro" data-key="module-intro"><span class="large-symbol">${icon('layers')}</span><h2>${e(module.name)}</h2><p>${e(module.description)}</p><div class="badges">${badge(module.version || '—')}${moduleBadges(module, Boolean(s.resources.modules.error))}</div></div>
     ${nativeDiagnostics(module, Boolean(s.resources.modules.error))}
-    ${section(t('ui.mounting'), `${list(row({ title: t('ui.configMode'), subtitle: modeLabel(module.mode), symbol: 'git-branch', action: 'module-mode', data: { 'data-id': module.id }, disabled }))}${mutation(s, `module:${module.id}:mode`)}${bypassSwitch(s, module.bypass, 'module_bypass', `data-id="${e(module.id)}"`, disabled || module.nativeOnly)}${mutation(s, `module:${module.id}:bypass`)}<p class="supporting">${e(t(module.skipMount ? 'ui.skipMountScope' : module.nativeOnly ? 'ui.nativeMountScope' : 'ui.mountBackendNextBoot'))}</p>${info(mountDetails)}`, { key: 'module-mode' })}
-    ${section(t('modules.rules'), `${module.rules.length ? `<div class="row-list">${module.rules.map(rule => `<div class="rule-row" data-key="${e(rule.path)}"><button class="rule-content" data-action="rule-edit" data-id="${e(module.id)}" data-path="${e(rule.path)}" ${disabled || module.nativeOnly ? 'disabled' : ''}><code dir="ltr">${e(rule.path)}</code><span>${e(modeLabel(rule.mode))}${module.bypass || rule.bypass ? ` · ${e(t('bypass.title'))}` : ''}</span></button>${iconButton('rule-remove', 'trash-2', t('ui.remove'), { 'data-id': module.id, 'data-path': rule.path, disabled })}</div>`).join('')}</div>` : empty(t('ui.empty'), 'list')}${Object.keys(s.mutations).filter(key => key.startsWith(`module:${module.id}:rule`)).map(key => mutation(s, key)).join('')}`, { key: 'module-rules', action: button('rule-add', t('modules.addRule'), { 'data-id': module.id, disabled: disabled || module.nativeOnly }, 'tonal', 'plus') })}
+    ${nativeFramework ? '' : section(t('ui.mounting'), `${list(row({ title: t('ui.configMode'), subtitle: modeLabel(module.mode), symbol: 'git-branch', action: 'module-mode', data: { 'data-id': module.id }, disabled }))}${mutation(s, `module:${module.id}:mode`)}${bypassSwitch(s, module.bypass, 'module_bypass', `data-id="${e(module.id)}"`, disabled || module.nativeOnly)}${mutation(s, `module:${module.id}:bypass`)}<p class="supporting">${e(t(module.skipMount ? 'ui.skipMountScope' : module.nativeOnly ? 'ui.nativeMountScope' : 'ui.mountBackendNextBoot'))}</p>${info(mountDetails)}`, { key: 'module-mode' })}
+    ${nativeFramework ? '' : section(t('modules.rules'), `${module.rules.length ? `<div class="row-list">${module.rules.map(rule => `<div class="rule-row" data-key="${e(rule.path)}"><button class="rule-content" data-action="rule-edit" data-id="${e(module.id)}" data-path="${e(rule.path)}" ${disabled || module.nativeOnly ? 'disabled' : ''}><code dir="ltr">${e(rule.path)}</code><span>${e(modeLabel(rule.mode))}${module.bypass || rule.bypass ? ` · ${e(t('bypass.title'))}` : ''}</span></button>${iconButton('rule-remove', 'trash-2', t('ui.remove'), { 'data-id': module.id, 'data-path': rule.path, disabled })}</div>`).join('')}</div>` : empty(t('ui.empty'), 'list')}${Object.keys(s.mutations).filter(key => key.startsWith(`module:${module.id}:rule`)).map(key => mutation(s, key)).join('')}`, { key: 'module-rules', action: button('rule-add', t('modules.addRule'), { 'data-id': module.id, disabled: disabled || module.nativeOnly }, 'tonal', 'plus') })}
     ${section(t('ui.moduleInfo'), info([[t('ui.id'), module.id, true], [t('ui.author'), module.author || '—'], [t('modules.path'), module.path, true]]), { key: 'module-info' })}`;
 }
 function kasumi(s) {

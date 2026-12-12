@@ -504,7 +504,7 @@ async function handleAction(target) {
     return;
   }
   if (action === 'module-filter') {
-    const options = [{ value: 'all', label: t('ui.all') }, ...modes(), { value: 'active', label: t('ui.mounted') }];
+    const options = [{ value: 'all', label: t('ui.all') }, ...modes(), { value: 'active', label: t('ui.mounted') }, { value: 'xposed', label: t('ui.xposedFramework') }];
     showDialog({ title: t('ui.filter'), body: radioOptions(options, state.moduleFilter), submit(form) { state.moduleFilter = form.get('value'); render(); return true; } }); return;
   }
   if (action === 'log-type') {
