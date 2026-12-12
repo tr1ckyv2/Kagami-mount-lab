@@ -348,6 +348,22 @@ async function handleAction(target) {
   if (action === 'retry-resource') { await store.refresh([target.dataset.resource]); return; }
   if (action === 'retry-mutation') { await state.mutations[target.dataset.key]?.retry(); return; }
   if (action === 'preference') { editPreference(target.dataset.key); return; }
+  if (action === 'hosts-hours') {
+    const { hours } = await api.hostsStatus();
+    const options = [0, 6, 12, 24, 48, 168].map(value => ({ value, label: value ? `Every ${value} hours` : 'Off' }));
+    showDialog({ title: 'Automatic updates', body: radioOptions(options, hours), async submit(form) {
+      await api.hostsHours(form.get('value')); await store.refresh(['hosts']); return true;
+    } });
+    return;
+  }
+  if (action === 'hosts-allow' || action === 'hosts-deny') {
+    const kind = action.slice(6);
+    const domains = await api.hostsRules(kind);
+    showDialog({ title: kind === 'allow' ? 'Whitelist' : 'Blacklist', body:
+      `<label class="text-field">One exact domain per line<textarea name="domains" rows="8" maxlength="16384" spellcheck="false">${e(domains)}</textarea></label><p>Whitelist takes priority. Changes apply at the next boot.</p>`,
+      async submit(form) { await api.hostsRules(kind, form.get('domains')); return true; } });
+    return;
+  }
   if (action === 'hosts-sources') {
     const sources = await api.readSources();
     showDialog({ title: 'Hosts sources', confirm: 'Save and download', body:
@@ -355,6 +371,7 @@ async function handleAction(target) {
       async submit(form) {
         await api.saveSources(form.get('sources'));
         await api.refreshSources();
+        await store.refresh(['hosts']);
         showToast(t('ui.nextBoot'));
         return true;
       } });

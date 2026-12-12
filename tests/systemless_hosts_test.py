@@ -32,6 +32,18 @@ class HostsTest(unittest.TestCase):
                 self.assertEqual((state / "hosts-ready").read_text().split()[1], mode)
                 self.assertEqual((state / "hosts-payload/system/etc/hosts").read_text(),
                                  "127.0.0.1 localhost\n\n0.0.0.0 ads.example\n192.0.2.1 local.example\n")
+            def feeds(*args):
+                return subprocess.check_output(["sh", root / "hosts-feeds.sh", *args], text=True)
+
+            feeds("allow", "ads.example")
+            feeds("deny", "ads.example\ntracker.example")
+            feeds("schedule", "12")
+            run("prepare")
+            generated = (state / "hosts-payload/system/etc/hosts").read_text()
+            self.assertNotIn("ads.example", generated)
+            self.assertIn("0.0.0.0 tracker.example", generated)
+            self.assertIn("192.0.2.1 local.example", generated)
+            self.assertEqual(feeds("status").splitlines(), ["1", "12"])
             before = run("read")
             run("save", "overlay", "bad;command", ok=False)
             self.assertEqual(before, run("read"))

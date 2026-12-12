@@ -319,7 +319,7 @@ try {
     }, { fixture: { acknowledged: false } });
 
     await runCase(project, "hosts-editor", async (page) => {
-      await navigate(page, "settings");
+      await navigate(page, "hosts");
       await page.locator(selector("hosts-editor")).click();
       await page.locator('#editor input[value="magic"]').check();
       await page.locator('#editor textarea').fill("ads.example");

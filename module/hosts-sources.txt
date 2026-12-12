@@ -2,4 +2,3 @@ https://adaway.org/hosts.txt
 https://raw.githubusercontent.com/r-a-y/mobile-hosts/master/AdguardDNS.txt
 https://gitlab.com/andryou/block/raw/master/chibi
 https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts
-https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists-legacy@latest/hosts/multi.txt

@@ -72,11 +72,31 @@ case "${1:-}" in
         cat "$stock" > "$tmp"
         printf '\n' >> "$tmp"
         mappings=$(entries <&3) || fail "Invalid saved hosts entries."
-        printf '%s\n' "$mappings" >> "$tmp"
-        sh "${0%/*}/hosts-feeds.sh" append >> "$tmp"
+        rows=$(mktemp "$run/.rows.XXXXXX")
+        trap 'rm -f "$tmp" "$rows"' EXIT
+        sh "${0%/*}/hosts-feeds.sh" append > "$rows"
+        printf '%s\n' "$mappings" > "$rows.manual"
+        trap 'rm -f "$tmp" "$rows" "$rows.manual" "$rows.count"' EXIT
+        awk -v base="$base" -v manual="$rows.manual" -v counter="$rows.count" '
+            BEGIN {
+                while ((getline h < (base "/hosts.allow")) > 0) allow[h]=1
+                while ((getline h < (base "/hosts.deny")) > 0) deny[h]=1
+                for (h in deny) if (!(h in allow)) {print "0.0.0.0",h; blocked[h]=1}
+            }
+            NF==2 {
+                h=$2
+                if (h in allow || h in deny) next
+                if (FILENAME==manual) custom[h]=1
+                else if (h in custom) next
+                print
+                if ($1=="0.0.0.0" || $1=="127.0.0.1" || $1=="::" || $1=="::1") blocked[h]=1
+            }
+            END {n=0; for(h in blocked) n++; print n > counter}
+        ' "$rows.manual" "$rows" >> "$tmp"
         chmod 0644 "$tmp"
         if [ -x /system/bin/chcon ]; then /system/bin/chcon u:object_r:system_file:s0 "$tmp"; fi
         mv -f "$tmp" "$dir/hosts"
+        mv "$rows.count" "$base/hosts.count"
         printf '%s %s\n' "$boot" "$mode" > "$run/hosts-ready" ;;
     *) exit 2 ;;
 esac

@@ -9,8 +9,5 @@
 
 MODDIR="${0%/*}"
 "$MODDIR/kagamid" recovery boot-completed >/dev/null 2>&1 || true
-if [ -f /data/adb/kagami_mount_lab/hosts.settings ] &&
-    [ "$(head -n 1 /data/adb/kagami_mount_lab/hosts.settings)" != off ]; then
-    (sh "$MODDIR/hosts-feeds.sh" refresh >> /data/adb/kagami_mount_lab/daemon.log 2>&1) &
-fi
+(sh "$MODDIR/hosts-feeds.sh" worker >> /data/adb/kagami_mount_lab/daemon.log 2>&1) </dev/null &
 exit 0

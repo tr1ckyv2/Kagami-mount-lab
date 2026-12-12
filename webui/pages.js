@@ -6,6 +6,7 @@ export const TABS = [
   { id: 'status', label: 'nav.status', icon: 'activity' },
   { id: 'modules', label: 'nav.modules', icon: 'layers' },
   { id: 'kasumi', label: 'nav.kasumi', icon: 'cpu' },
+  { id: 'hosts', label: 'Hosts', icon: 'shield' },
   { id: 'settings', label: 'nav.settings', icon: 'settings-2' },
 ];
 export const FIELDS = {
@@ -150,10 +151,23 @@ function kasumi(s) {
     ${section(t('ui.protection'), settings(s, ['enable_mount_hide', 'enable_overlay_xattr_hide', 'enable_maps_spoof', 'enable_statfs_spoof', 'enable_selinux_fix']), { key: 'kasumi-visibility' })}
     ${section(t('ui.features'), list(viewRow('lkm', '', lkm.builtin ? t('ui.builtin') : t('ui.external'), 'cpu') + viewRow('hide', '', t('hideRules.subtitle'), 'eye-off') + viewRow('rules', '', '', 'list') + viewRow('diagnostics', '', t('kasumi.hooks.title'), 'terminal')), { key: 'kasumi-links' })}`;
 }
+function hostsPage(s) {
+  const status = data(s, 'hosts');
+  const actions = [
+    ['Hosts editor', 'Backend and custom mappings', 'hosts-editor'],
+    ['Hosts sources', 'Manage and download blocklists', 'hosts-sources'],
+    ['Automatic updates', status.hours == null ? '—' : status.hours ? `Every ${status.hours} hours` : 'Off', 'hosts-hours'],
+    ['Whitelist', 'Allow exact domains', 'hosts-allow'],
+    ['Blacklist', 'Block exact domains', 'hosts-deny'],
+  ];
+  return error(s, 'hosts') + section('Blocking records', info([['Unique domains in last prepared hosts file', status.count?.toLocaleString()]])) +
+    section('Systemless hosts', list(actions.map(([title, subtitle, action]) => row({ title, subtitle, action, symbol: 'list' })).join(''))) +
+    section('Last successful download', info((status.feeds || []).map(({ url, stamp }) => [url, stamp ? new Date(stamp * 1000).toLocaleString() : 'Never'])));
+}
 function settingsPage(s) {
   return `${section(t('ui.preferences'), list(row({ title: t('ui.theme'), subtitle: t(`ui.theme.${s.theme}`), symbol: 'moon', action: 'preference', data: { 'data-key': 'theme' } }) + row({ title: t('ui.language'), subtitle: LANGUAGE_OPTIONS.find(option => option.value === s.language)?.label, symbol: 'languages', action: 'preference', data: { 'data-key': 'language' } })), { key: 'preferences' })}
     ${error(s, 'config')}${section(t('ui.mounting'), `${settings(s, ['mount_backend', 'overlayfs_enabled', 'magic_mount_enabled'])}${list(viewRow('storage', '', t('config.fsType'), 'hard-drive') + viewRow('partitions', '', `${data(s, 'config').partitions?.length ?? '—'}`, 'folder'))}<p class="supporting">${e(t('ui.nextBoot'))}</p>`, { key: 'mount-settings' })}
-    ${section('Systemless hosts', list(row({ title: 'Hosts editor', subtitle: 'Block domains on this device', symbol: 'list', action: 'hosts-editor' }) + row({ title: 'Hosts sources', subtitle: 'Manage and download blocklists', symbol: 'list', action: 'hosts-sources' })), { key: 'systemless-hosts' })}
+
     ${section(t('ui.checkpoint'), `<p class="supporting">${e(t('ui.checkpointScope'))}</p>${list(row({ title: t('ui.checkpointCreate'), symbol: 'save', action: 'checkpoint-create', disabled: !configReady(s) }) + row({ title: t('ui.checkpointRestore'), symbol: 'history', action: 'checkpoint-restore', disabled: !configReady(s) }))}${mutation(s, 'config:checkpoint')}${mutation(s, 'config:restore-checkpoint')}`, { key: 'checkpoint' })}
     ${section(t('ui.diagnostics'), settings(s, ['debug', 'verbose', 'enable_kernel_debug']), { key: 'logging-settings' })}
     ${section(t('info.title'), list(viewRow('about', 'Kagami Mount Lab', data(s, 'meta').version || '—', 'info')), { key: 'about-link' })}`;
@@ -219,7 +233,7 @@ function aboutPage(s) {
     ${section(t('info.acknowledgments'), `<p class="supporting"><strong>Fork maintainer:</strong> tr1ckyv2</p><p class="supporting"><strong>Original Kagami:</strong> Anatdx and upstream contributors</p><p class="supporting"><strong>WebUI lineage:</strong> KOWX712 · YukiZygisk</p><p class="supporting">KernelSU · WebUI X · Kasumi · YukiSU · Magisk · KernelPatch · susfs4ksu · meta-hybrid_mount · meta-magic_mount</p><p class="supporting">Material Web · Lucide · KOWX712 · Anatdx</p>`, { key: 'credits' })}`;
 }
 export function renderPage(s) {
-  const pages = { status, modules, kasumi, settings: settingsPage, module: moduleDetail, lkm: lkmPage, hide: hidePage, rules: rulesPage, diagnostics, storage: storagePage, partitions: partitionsPage, logs: logsPage, conflicts: conflictsPage, about: aboutPage };
+  const pages = { status, modules, kasumi, hosts: hostsPage, settings: settingsPage, module: moduleDetail, lkm: lkmPage, hide: hidePage, rules: rulesPage, diagnostics, storage: storagePage, partitions: partitionsPage, logs: logsPage, conflicts: conflictsPage, about: aboutPage };
   return pages[s.route.view || s.route.tab](s);
 }
 export function pageTitle(s) {
@@ -228,5 +242,5 @@ export function pageTitle(s) {
 }
 export function pageResources(route) {
   const byView = { module: ['modules'], lkm: ['lkm'], hide: ['userRules', 'rules'], rules: ['rules'], diagnostics: ['system'], storage: ['config', 'storage'], partitions: ['config', 'system'], logs: ['logs'], conflicts: ['conflicts'], about: ['meta'] };
-  return byView[route.view] || ({ status: ['meta', 'system', 'modules', 'storage', 'lkm', 'recovery'], modules: ['modules'], kasumi: ['config', 'system', 'lkm'], settings: ['config', 'meta'] })[route.tab];
+  return byView[route.view] || ({ status: ['meta', 'system', 'modules', 'storage', 'lkm', 'recovery'], modules: ['modules'], hosts: ['hosts'], kasumi: ['config', 'system', 'lkm'], settings: ['config', 'meta'] })[route.tab];
 }
