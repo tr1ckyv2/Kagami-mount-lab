@@ -331,3 +331,20 @@ or overlay policy check. Use **Status → Offline reports** to preview the
 report; package names are left out unless explicitly requested on the CLI,
 and are not included in the WebUI summary. Kagami's package-building rules
 and Android overlay installation/activation are unchanged.
+
+### Optional IPv4 DNS routing
+
+In **Hosts → IPv4 DNS routing**, choose a preset or custom IPv4 addresses.
+The default is **Off**. Saving changes the next boot's profile; the status
+card shows the current boot separately. Select **Off** and reboot to stop
+routing. Android Private DNS is not turned off to enable this feature; if it
+is on or its state cannot be confirmed, no new DNS rules are added.
+
+The router only handles this phone's own plaintext IPv4 DNS traffic. It does
+not configure IPv6, intercept tethered clients, or override app-encrypted
+DNS. If Android settings are not ready at boot, the helper waits in the
+background and shows a pending state. A status of installed rules does not
+prove every app uses the selected resolver. Kagami does not start a DNS query
+logger for this feature. When troubleshooting boot, a short setup log is
+available under the current boot's `run/dns.<boot-id>/retry.log` in Kagami's
+data directory.
