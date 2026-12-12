@@ -359,8 +359,12 @@ function checkpointStatus(value) {
   }
   return { ...(value.changes && { changes: value.changes }), available: value.available, changed_keys: value.changed_keys, revision: value.revision };
 }
+let previewSources = 'https://adaway.org/hosts.txt\nhttps://raw.githubusercontent.com/r-a-y/mobile-hosts/master/AdguardDNS.txt\nhttps://gitlab.com/andryou/block/raw/master/chibi\nhttps://raw.githubusercontent.com/StevenBlack/hosts/master/hosts\nhttps://cdn.jsdelivr.net/gh/hagezi/dns-blocklists-legacy@latest/hosts/multi.txt';
 let previewHosts = { conflict: "", mode: "off", domains: "" };
 const mockApi = {
+  async readSources() { return previewSources; },
+  async saveSources(value) { previewSources = value; },
+  async refreshSources() {},
   async readHosts() { return previewHosts; },
   async saveHosts(mode, domains) { previewHosts = { conflict: "", mode, domains }; },
   async createCheckpoint() { mockCheckpoint = clone(mockState.config); mockCheckpointVersion++; },
@@ -549,7 +553,11 @@ const mockApi = {
 };
 
 const hostsCommand = "/system/bin/sh /data/adb/modules/kagami_mount_lab/hosts.sh";
+const feedCommand = "/system/bin/sh /data/adb/modules/kagami_mount_lab/hosts-feeds.sh";
 const realApi = {
+  async readSources() { return (await checkedExec(`${feedCommand} list`)).stdout.trim(); },
+  async saveSources(value) { await checkedExec(`${feedCommand} save '${shellEscape(value)}'`); },
+  async refreshSources() { await checkedExec(`${feedCommand} refresh`); },
   async readHosts() {
     const { stdout } = await checkedExec(`${hostsCommand} read`);
     const [header, mode, ...lines] = stdout.trimEnd().split("\n");

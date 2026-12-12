@@ -10,6 +10,8 @@ class HostsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             source = Path(__file__).resolve().parents[1] / "module" / "hosts.sh"
+            (root / "hosts-feeds.sh").write_text((source.parent / "hosts-feeds.sh").read_text().replace("/data/adb", tmp))
+            (root / "hosts-sources.txt").write_text("")
             script = root / "hosts.sh"
             script.write_text(source.read_text().replace("/data/adb", tmp)
                               .replace("/system/etc/hosts\n", str(root / "stock") + "\n", 1))

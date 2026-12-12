@@ -73,6 +73,7 @@ case "${1:-}" in
         printf '\n' >> "$tmp"
         mappings=$(entries <&3) || fail "Invalid saved hosts entries."
         printf '%s\n' "$mappings" >> "$tmp"
+        sh "${0%/*}/hosts-feeds.sh" append >> "$tmp"
         chmod 0644 "$tmp"
         if [ -x /system/bin/chcon ]; then /system/bin/chcon u:object_r:system_file:s0 "$tmp"; fi
         mv -f "$tmp" "$dir/hosts"
