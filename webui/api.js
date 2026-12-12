@@ -391,6 +391,8 @@ let previewHours = 24;
 let previewDns = { profile: 'off', custom: ['', ''], applied: null, state: 'inactive' };
 let previewHosts = { conflict: "", mode: "off", domains: "" };
 const mockApi = {
+  async apkFiles() { return []; },
+
   async listLaunchablePackages() { return ["com.example.browser"]; },
   async launchPackage() { throw new Error("Opening apps requires an Android device."); },
   async dnsStatus() { return previewDns; },
@@ -597,7 +599,15 @@ const feedCommand = "/system/bin/sh /data/adb/modules/kagami_mount_lab/hosts-fee
 const dnsCommand = "/system/bin/sh /data/adb/modules/kagami_mount_lab/dns.sh";
 const androidPackage = /^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)*$/;
 const launcherIntent = "-a android.intent.action.MAIN -c android.intent.category.LAUNCHER";
+const apkCommand = "/system/bin/sh /data/adb/modules/kagami_mount_lab/apks.sh";
 const realApi = {
+  async apkFiles(pending) {
+    const { stdout } = await checkedExec(`${apkCommand} ${pending ? "pending" : "downloads"}`);
+    return stdout.split("\n").filter(Boolean);
+  },
+  async stageApk(name, remove) {
+    await checkedExec(`${apkCommand} ${remove ? "remove" : "add"} '${shellEscape(name)}'`);
+  },
   async listLaunchablePackages() {
     const { stdout } = await checkedExec(`cmd package query-activities --components --user current ${launcherIntent}`);
     const packages = stdout.split(/\r?\n/).map(line => line.trim().split("/"))

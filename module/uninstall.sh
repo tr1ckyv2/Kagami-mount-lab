@@ -14,4 +14,6 @@ for LINK in /data/adb/ap/bin/kagami_mount_lab; do
         rm -f "$LINK"
     fi
 done
+# Remove user-staged application payloads when Kagami itself is uninstalled.
+rm -rf /data/adb/kagami_mount_lab/apks /data/adb/kagami_mount_lab/run/apk-snapshots
 exit 0

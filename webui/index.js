@@ -396,6 +396,17 @@ async function handleAction(target) {
   if (action === 'dialog-cancel' || action === 'close-dialog') { closeDialog(); return; }
   if (action === 'back') { navigation.back(); return; }
   if (action === 'open-view') { navigation.open(target.dataset.view); return; }
+  if (action === 'apk-stage' || action === 'apk-remove') {
+    const remove = action === 'apk-remove';
+    const files = await api.apkFiles(remove);
+    if (!files.length) throw new Error(remove ? 'No APKs staged.' : 'Place a standalone APK in Downloads. Use letters, numbers, spaces, dots, underscores or hyphens in its filename.');
+    showDialog({ title: remove ? 'Remove mounted APK' : 'Mount APK from Downloads',
+      confirm: remove ? 'Remove for next boot' : 'Stage for next boot',
+      body: `<label class="text-field">APK<select name="apk">${files.map(name => `<option>${e(name)}</option>`).join('')}</select></label>
+        <p>Changes apply after a normal reboot. Android scans mounted APKs as system apps. Kasumi is preferred, with OverlayFS available as a fallback.</p>`,
+      async submit(form) { await api.stageApk(form.get('apk'), remove); showToast(t('ui.nextBoot')); return true; } });
+    return;
+  }
   if (action === 'app-launcher') {
     const packages = await api.listLaunchablePackages();
     showDialog({ title: 'Open Android app', confirm: 'Open',

@@ -116,6 +116,10 @@ std::string current_boot_id() {
     return value;
 }
 
+ModuleEntry apk_payload() {
+    return {"kagami_staged_apks", runtime_data_dir() / "run" / "apk-snapshots" / current_boot_id()};
+}
+
 // Diagnostics are best effort and never change the result of a mount operation.
 void record_mount_diagnostic(const char* backend, const char* state, std::size_t symlinks = 0) {
     const auto boot = current_boot_id();
@@ -587,6 +591,17 @@ MountReport mount_all_enabled_impl(const Config& config) {
         // "native" is handled by the root provider (Zygisk/service scripts),
         // not by a partition mount backend. "none" is explicitly disabled.
     }
+    const auto apks = apk_payload();
+    std::error_code apk_error;
+    if (fs::is_directory(apks.path / "system/app", apk_error)) {
+        if (manage_kasumi && kasumi_prepare_ok) {
+            kasumi_set.push_back(apks);
+        } else if (config.overlayfs_enabled && overlay_usable(availability)) {
+            overlay_set.push_back(apks);
+        } else {
+            fsutil::mlog("APK mount skipped: no available backend", logging::Level::Warning);
+        }
+    }
     std::ifstream hosts_ready(runtime_data_dir() / "run" / "hosts-ready");
     std::string hosts_boot;
     std::string hosts_mode;
@@ -799,6 +814,10 @@ bool refresh_kasumi_modules_impl(const Config& config) {
         if (replayable_set.count(module.id) != 0) {
             selected.push_back(module);
         }
+    }
+    const auto apks = apk_payload();
+    if (replayable_set.count(apks.id) != 0) {
+        selected.push_back(apks);
     }
     const auto hosts = hosts_payload();
     if (replayable_set.count(hosts.id) != 0) {
