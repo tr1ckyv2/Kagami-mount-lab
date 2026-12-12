@@ -6,6 +6,7 @@ import { api, BUILTIN_PARTITIONS, getRuntimeMode } from './api.js';
 import { enableEdgeToEdge, hasAsyncExec } from './assets/kernelsu.js';
 import { LANGUAGE_OPTIONS, getNavigatorLanguage } from './i18n.js';
 import { createStore } from './state.js';
+import { DNS_PROFILES } from './dns.js';
 import { createNavigation } from './navigation.js';
 import { bootReport } from './boot-report.js';
 import { compareOfflineReports, MAX_REPORT_LENGTH, parseOfflineReport, redactOfflineComparison, redactOfflineReport } from './offline-report.js';
@@ -412,6 +413,23 @@ async function handleAction(target) {
         await api.saveSources(form.get('sources'));
         await api.refreshSources();
         await store.refresh(['hosts']);
+        showToast(t('ui.nextBoot'));
+        return true;
+      } });
+    return;
+  }
+  if (action === 'dns-editor') {
+    const current = state.resources.dns;
+    if (!current.ready || current.error) return;
+    const { profile, custom } = current.data;
+    const options = DNS_PROFILES.map(value => ({ value, label: t(`dns.profile.${value}`) }));
+    showDialog({ title: t('dns.title'), body: radioOptions(options, profile) +
+      textField(t('dns.primary'), custom[0], { name: 'dns-primary', placeholder: '9.9.9.11' }) +
+      textField(t('dns.secondary'), custom[1], { name: 'dns-secondary', placeholder: '149.112.112.11' }) +
+      `<p>${e(t('dns.note'))}</p>`,
+      async submit(form) {
+        await api.saveDnsProfile(form.get('value'), form.get('dns-primary'), form.get('dns-secondary'));
+        await store.refresh(['dns']);
         showToast(t('ui.nextBoot'));
         return true;
       } });

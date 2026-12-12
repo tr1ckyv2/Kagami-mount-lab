@@ -1,3 +1,4 @@
+import { dnsProfileArgs, parseDnsStatus } from './dns.js';
 import { exec, hasKernelSU } from "./assets/kernelsu.js";
 
 export const PATHS = {
@@ -362,8 +363,14 @@ function checkpointStatus(value) {
 let previewSources = 'https://adaway.org/hosts.txt\nhttps://raw.githubusercontent.com/r-a-y/mobile-hosts/master/AdguardDNS.txt\nhttps://raw.githubusercontent.com/StevenBlack/hosts/master/hosts';
 const previewRules = { allow: "", deny: "" };
 let previewHours = 24;
+let previewDns = { profile: 'off', custom: ['', ''], applied: null, state: 'inactive' };
 let previewHosts = { conflict: "", mode: "off", domains: "" };
 const mockApi = {
+  async dnsStatus() { return previewDns; },
+  async saveDnsProfile(profile, primary, secondary) {
+    const args = dnsProfileArgs(profile, primary, secondary);
+    previewDns = { ...previewDns, profile: args[0], custom: args[0] === 'custom' ? args.slice(1) : previewDns.custom };
+  },
   async hostsStatus() { return { mode: previewHosts.mode, count: null, hours: previewHours, feeds: previewSources.split("\n").filter(Boolean).map(url => ({ url, stamp: 0 })) }; },
   async hostsHours(value) { previewHours = Number(value); },
   async hostsRules(kind, value) { if (value !== undefined) previewRules[kind] = value; return previewRules[kind]; },
@@ -559,7 +566,19 @@ const mockApi = {
 
 const hostsCommand = "/system/bin/sh /data/adb/modules/kagami_mount_lab/hosts.sh";
 const feedCommand = "/system/bin/sh /data/adb/modules/kagami_mount_lab/hosts-feeds.sh";
+const dnsCommand = "/system/bin/sh /data/adb/modules/kagami_mount_lab/dns.sh";
 const realApi = {
+  async dnsStatus() {
+    const { stdout } = await checkedExec(`${dnsCommand} read`);
+    const status = parseDnsStatus(stdout);
+    if (!status.applied) return status;
+    const connection = await checkedExec(`${dnsCommand} connection`);
+    return parseDnsStatus(stdout, connection.stdout);
+  },
+  async saveDnsProfile(profile, primary, secondary) {
+    const args = dnsProfileArgs(profile, primary, secondary);
+    await checkedExec(`${dnsCommand} save ${args.map(arg => "'" + shellEscape(arg) + "'").join(' ')}`);
+  },
   async hostsStatus() {
     const [count, hours, ...rows] = (await checkedExec(`${feedCommand} status`)).stdout.trim().split("\n");
     const { mode } = await realApi.readHosts();

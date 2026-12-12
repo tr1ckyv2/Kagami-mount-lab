@@ -176,6 +176,17 @@ function kasumi(s) {
     ${section(t('ui.protection'), settings(s, ['enable_mount_hide', 'enable_overlay_xattr_hide', 'enable_maps_spoof', 'enable_statfs_spoof', 'enable_selinux_fix']), { key: 'kasumi-visibility' })}
     ${section(t('ui.features'), list(viewRow('lkm', '', lkm.builtin ? t('ui.builtin') : t('ui.external'), 'cpu') + viewRow('hide', '', t('hideRules.subtitle'), 'eye-off') + viewRow('rules', '', '', 'list') + viewRow('diagnostics', '', t('kasumi.hooks.title'), 'terminal')), { key: 'kasumi-links' })}`;
 }
+function dnsRouting(s) {
+  const resource = s.resources.dns;
+  const route = resource.data;
+  const status = resource.ready && !resource.error ? info([
+    [t('dns.saved'), t(`dns.profile.${route.profile}`)],
+    [t('dns.boot'), t(`dns.state.${route.state}`)],
+    [t('dns.applied'), route.applied ? t(`dns.profile.${route.applied}`) : null],
+  ]) : error(s, 'dns');
+  return section(t('dns.title'), status + `<p class="supporting">${e(t('dns.note'))}</p>`,
+    { key: 'dns-routing', action: button('dns-editor', t('dns.configure'), { disabled: !resource.ready || Boolean(resource.error) }) });
+}
 function hostsPage(s) {
   const status = data(s, 'hosts');
   const actions = [
@@ -191,7 +202,7 @@ function hostsPage(s) {
     overlay: 'OverlayFS layers your hosts file over the system copy, keeping the original intact.',
     magic: 'Magic Mount uses a bind mount to present your hosts file at the system path.',
   }[status.mode];
-  return (note ? `<p class="hosts-note">${e(note)}</p>` : '') + error(s, 'hosts') + section('Blocking records', info([['Unique domains in last prepared hosts file', status.count?.toLocaleString()]])) +
+  return (note ? `<p class="hosts-note">${e(note)}</p>` : '') + dnsRouting(s) + error(s, 'hosts') + section('Blocking records', info([['Unique domains in last prepared hosts file', status.count?.toLocaleString()]])) +
     section('Systemless hosts', list(actions.map(([title, subtitle, action]) => row({ title, subtitle, action, symbol: 'list' })).join(''))) +
     section('Last successful download', info((status.feeds || []).map(({ url, stamp }) => [url, stamp ? new Date(stamp * 1000).toLocaleString() : 'Never'])));
 }
@@ -327,5 +338,5 @@ export function pageTitle(s) {
 }
 export function pageResources(route) {
   const byView = { 'offline-report': [], module: ['modules'], lkm: ['lkm'], hide: ['userRules', 'rules'], rules: ['rules'], diagnostics: ['system'], storage: ['config', 'storage'], partitions: ['config', 'system'], logs: ['logs'], conflicts: ['conflicts'], about: ['meta'] };
-  return byView[route.view] || ({ status: ['meta', 'system', 'modules', 'storage', 'lkm', 'recovery'], modules: ['modules'], hosts: ['hosts'], kasumi: ['config', 'system', 'lkm'], settings: ['config', 'meta'] })[route.tab];
+  return byView[route.view] || ({ status: ['meta', 'system', 'modules', 'storage', 'lkm', 'recovery'], modules: ['modules'], hosts: ['hosts', 'dns'], kasumi: ['config', 'system', 'lkm'], settings: ['config', 'meta'] })[route.tab];
 }

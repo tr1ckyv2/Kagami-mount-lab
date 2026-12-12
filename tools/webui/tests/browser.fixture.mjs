@@ -29,6 +29,7 @@ export function installHostFixture(options = {}) {
     held: [], pending: [], execCalls: 0, spawnCalls: 0,
     hides: ["/data/local/tmp/fixture-hidden"], toasts: [],
     kasumiConflicts: options.kasumiConflicts || [],
+    dns: { profile: "off", custom: ["", ""], boot: "inactive", connection: "disconnected" },
     logs: "[INFO] Kagami fixture ready\n[WARN] Fixture warning\n[ERROR] Fixture failure detail\n",
     recovery: { boot_attempts: 0, max_attempts: 3, mounting_disabled: Boolean(options.mountingDisabled) },
     lkm: { loaded: true, builtin: false, autoload: false, kmi_override: "", detected_kmi: "android14-6.1", asset: "kasumi-android14-6.1.ko", last_error: "", unload: { allowed: true, can_unload: true, reason: "" } },
@@ -67,6 +68,21 @@ export function installHostFixture(options = {}) {
     }
     const args = shellWords(cli);
     const verb = args.slice(0, 2).join(" ");
+    if (args[0] === "/system/bin/sh" && args[2] === "status" &&
+        args[1] === "/data/adb/modules/kagami_mount_lab/hosts-feeds.sh") return ok("0\n0\n");
+    if (args[0] === "/system/bin/sh" && args[2] === "read" &&
+        args[1] === "/data/adb/modules/kagami_mount_lab/hosts.sh") return ok("provider=\noff\n");
+    if (args[0] === "/system/bin/sh" && args[1] === "/data/adb/modules/kagami_mount_lab/dns.sh") {
+      const dns = fixture.dns;
+      if (args[2] === "read") return ok(`${dns.profile}\ncustom ${dns.custom.join(" ")}\n${dns.boot}\n`);
+      if (args[2] === "connection") return ok(dns.connection);
+      if (args[2] === "save") {
+        dns.profile = args[3];
+        if (dns.profile === "custom") dns.custom = args.slice(4, 6);
+        return ok();
+      }
+    }
+
     if (verb === "config checkpoint-diff" && options.checkpoint) return json(options.checkpoint);
     if (verb === "config show") return json(config);
     if (verb === "kasumi conflicts") return json({ events: fixture.kasumiConflicts });

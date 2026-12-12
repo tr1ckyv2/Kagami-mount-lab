@@ -116,3 +116,18 @@ test('previews Android RRO evidence without retaining package names or overstati
   assert.equal(compareOfflineReports(unmeasured, mismatch), null);
   assert.throws(() => parse({ ...report, declaration: 'invalid', observed: 'enabled' }));
 });
+
+test('IPv4 DNS reports saved, pending and verified boot states separately', async () => {
+  const { dnsProfileArgs, parseDnsStatus } = await import('../../../webui/dns.js');
+  const lines = (boot, profile = 'quad9') => [profile, 'custom 1.1.1.1 1.0.0.1', boot].join('\n');
+  assert.deepEqual(dnsProfileArgs('custom', '1.1.1.1'), ['custom', '1.1.1.1', '1.1.1.1']);
+  assert.throws(() => dnsProfileArgs('custom', '1.1.1.256'));
+  assert.throws(() => dnsProfileArgs('custom', '::1'));
+  assert.throws(() => dnsProfileArgs('anything-else'));
+  assert.equal(parseDnsStatus(lines('pending (Android settings)')).state, 'pending');
+  assert.equal(parseDnsStatus(lines('blocked (Android Private DNS)')).state, 'blocked');
+  assert.equal(parseDnsStatus(lines('quad9 (IPv4)'), 'unknown').state, 'unknown');
+  const verified = parseDnsStatus(lines('quad9 (IPv4)', 'off'), 'connected quad9 (IPv4)');
+  assert.deepEqual(verified, { profile: 'off', custom: ['1.1.1.1', '1.0.0.1'], applied: 'quad9', state: 'connected' });
+  assert.equal(parseDnsStatus(lines('constructor')).state, 'unknown');
+});

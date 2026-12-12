@@ -333,6 +333,31 @@ try {
       await assertNoOverflow(page);
     }, { fixture: false, query: "?mock=1&tab=status" });
 
+    await runCase(project, "hosts-ipv4-dns-routing", async page => {
+      await navigate(page, "hosts");
+      const card = page.locator('[data-key="dns-routing"]');
+      await card.getByText("Not active", { exact: true }).waitFor();
+      await card.locator(selector("dns-editor")).click();
+      await page.locator('#editor input[value="quad9"]').check();
+      await page.locator(selector("dialog-save")).click();
+      await page.locator("#editor").waitFor({ state: "hidden" });
+      await card.getByText("Quad9 ECS", { exact: true }).waitFor();
+      await card.getByText("Not active", { exact: true }).waitFor();
+      assert.equal(await page.evaluate(() => window.__kagamiFixture.dns.profile), "quad9");
+      await page.evaluate(() => Object.assign(window.__kagamiFixture.dns, {
+        boot: "quad9 (IPv4)", connection: "connected quad9 (IPv4)",
+      }));
+      await page.locator(selector("refresh")).click();
+      await card.getByText("IPv4 rules installed", { exact: true }).waitFor();
+      await card.locator(selector("dns-editor")).click();
+      await page.locator('#editor input[value="custom"]').check();
+      await page.locator('#editor input[name="dns-primary"]').fill("1.1.1.1");
+      await page.locator(selector("dialog-save")).click();
+      await page.locator("#editor").waitFor({ state: "hidden" });
+      assert.deepEqual(await page.evaluate(() => window.__kagamiFixture.dns.custom), ["1.1.1.1", "1.1.1.1"]);
+      await assertNoOverflow(page);
+    });
+
     await runCase(project, "browser-preview", async (page) => {
       await navigate(page, "modules");
       await page.locator(selector("module-detail")).first().waitFor();
