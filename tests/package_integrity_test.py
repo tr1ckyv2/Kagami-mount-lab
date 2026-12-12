@@ -42,7 +42,7 @@ class PackageIntegrityTest(unittest.TestCase):
                 release[f"kasumi/{kmi}.revision"] = b"a" * 40
             write(release)
             check.validate(path, release=True)
-            for missing in ("kasumi/KASUMI-NOTICE", "kasumi/android14-6.1_arm64_kasumi_lkm.ko"):
+            for missing in ("dns.sh", "kasumi/KASUMI-NOTICE", "kasumi/android14-6.1_arm64_kasumi_lkm.ko"):
                 write({name: data for name, data in release.items() if name != missing})
                 with self.assertRaises(ValueError):
                     check.validate(path, release=True)

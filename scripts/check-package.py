@@ -6,7 +6,7 @@ import stat
 import zipfile
 from pathlib import PurePosixPath
 
-REQUIRED = {"module.prop", "customize.sh", "metamount.sh", "webroot/index.html",
+REQUIRED = {"module.prop", "customize.sh", "metamount.sh", "service.sh", "dns.sh", "webroot/index.html",
             "webroot/config.json", "webroot/icon.svg"}
 MAX_UNCOMPRESSED = 512 * 1024 * 1024
 MAX_ENTRIES = 4096
