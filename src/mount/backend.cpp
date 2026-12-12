@@ -473,9 +473,9 @@ MountReport mount_all_enabled_impl(const Config& config) {
                 fsutil::mlog("kasumi: bootloop disable failed: " + error, logging::Level::Error);
             }
         }
-        update_self_status(deactivate_ok
-                               ? "Bootloop protection tripped · Mounts paused · Hosts skipped"
-                               : "Bootloop protection tripped · Cleanup failed · Hosts skipped");
+        update_self_status(
+            deactivate_ok ? "✅ Bootloop protection tripped · ❌ Mounts paused · ❌ Hosts skipped"
+                          : "✅ Bootloop protection tripped · ⚠️ Cleanup failed · ❌ Hosts skipped");
         report.ok = deactivate_ok;
         report.detail =
             deactivate_ok ? "mounting disabled by bootloop protection; run 'kagamid recovery reset'"
@@ -495,9 +495,9 @@ MountReport mount_all_enabled_impl(const Config& config) {
             }
         }
         std::ofstream(recovery_disabled_file().string(), std::ios::trunc).put('\n');
-        update_self_status(deactivate_ok
-                               ? "Bootloop protection tripped · Mounts paused · Hosts skipped"
-                               : "Bootloop protection tripped · Cleanup failed · Hosts skipped");
+        update_self_status(
+            deactivate_ok ? "✅ Bootloop protection tripped · ❌ Mounts paused · ❌ Hosts skipped"
+                          : "✅ Bootloop protection tripped · ⚠️ Cleanup failed · ❌ Hosts skipped");
         report.ok = deactivate_ok;
         report.detail =
             deactivate_ok
@@ -578,12 +578,15 @@ MountReport mount_all_enabled_impl(const Config& config) {
     std::string hosts_boot;
     std::string hosts_mode;
     std::string hosts_status = "Hosts not prepared";
+    std::string selected_hosts_backend;
+    const char* hosts_indicator = "⚠️";
     const auto hosts_settings = runtime_data_dir() / "hosts.settings";
     std::ifstream settings(hosts_settings);
     std::string configured_mode;
     if ((settings >> configured_mode && configured_mode == "off") ||
         (!fs::exists(hosts_settings, ec) && !ec)) {
         hosts_status = "Hosts off";
+        hosts_indicator = "❌";
     }
     if (hosts_ready >> hosts_boot >> hosts_mode && hosts_boot == current_boot_id()) {
         const auto hosts = hosts_payload();
@@ -599,16 +602,20 @@ MountReport mount_all_enabled_impl(const Config& config) {
             hosts_status += " · OverlayFS fallback";
         }
         if (hosts_mode == "overlay" && config.overlayfs_enabled && overlay_usable(availability)) {
+            selected_hosts_backend = hosts_mode;
             overlay_set.push_back(hosts);
             assignments.push_back({hosts.id, hosts_mode});
         } else if (hosts_mode == "magic" && config.magic_mount_enabled) {
+            selected_hosts_backend = hosts_mode;
             magic_set.push_back(hosts);
             assignments.push_back({hosts.id, hosts_mode});
         } else if (hosts_mode == "kasumi" && manage_kasumi && kasumi_prepare_ok) {
+            selected_hosts_backend = hosts_mode;
             kasumi_set.push_back(hosts);
             assignments.push_back({hosts.id, hosts_mode});
         } else {
             hosts_status = "Hosts skipped";
+            hosts_indicator = "❌";
             fsutil::mlog("Built-in hosts skipped: selected backend unavailable",
                          logging::Level::Warning);
         }
@@ -681,14 +688,20 @@ MountReport mount_all_enabled_impl(const Config& config) {
                      std::to_string(report.modules) + " result=" + (ok ? "ok" : "failed"),
                  ok ? logging::Level::Info : logging::Level::Error);
     std::ostringstream card;
-    card << (ok ? "Mount stage complete" : "Mount stage failed · Check logs");
-    if (!kasumi_set.empty())
-        card << " · Kasumi ×" << kasumi_set.size();
-    if (!overlay_set.empty())
-        card << " · OverlayFS ×" << overlay_set.size();
-    if (!magic_set.empty())
-        card << " · Magic Mount ×" << magic_set.size();
-    card << " · Bootloop protection on · " << hosts_status;
+    card << (ok ? "✅ Mount stage complete" : "❌ Mount stage failed · Check logs");
+    const auto append_backend = [&](const char* name, std::size_t count, bool active,
+                                    bool success) {
+        card << " · " << (!active ? "❌" : success ? "✅" : "⚠️") << ' ' << name << " ×" << count;
+    };
+    append_backend("Kasumi", kasumi_set.size(), manage_kasumi, kasumi_ok);
+    append_backend("OverlayFS", overlay_set.size(), !overlay_set.empty(), non_kasumi_mounts_ok);
+    append_backend("Magic Mount", magic_set.size(), !magic_set.empty(), non_kasumi_mounts_ok);
+
+    if (!selected_hosts_backend.empty()) {
+        const bool mounted = selected_hosts_backend == "kasumi" ? kasumi_ok : non_kasumi_mounts_ok;
+        hosts_indicator = mounted ? "✅" : "⚠️";
+    }
+    card << " · ✅ Bootloop protection · " << hosts_indicator << ' ' << hosts_status;
     update_self_status(card.str());
     if (ok) {
         spawn_boot_completed_watcher();  // clears the bootloop counter once boot completes
