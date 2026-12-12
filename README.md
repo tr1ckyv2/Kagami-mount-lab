@@ -275,3 +275,28 @@ report of required files, module identity and release version consistency.
 Missing submodule contents are reported as unmeasured, not as a successful
 Android build. This command does not execute Android services or load kernel
 modules. Run `python3 tests/source_health_test.py` for regression coverage.
+
+### Offline module overlap reports
+
+Point the inventory at a copy of a module source tree (one directory per
+module). Reports are read-only and counts-only by default:
+
+```sh
+python3 scripts/module-inventory.py ./copied-modules > inventory.json
+python3 scripts/module-inventory.py ./copied-modules --include-paths > inventory-local.json
+```
+
+**Status → Offline reports** opens inventory or source-health JSON locally in
+WebUI. Detailed conflict paths are hidden until requested. **Copy redacted
+JSON** exports a summary without module names or paths. A detailed report may
+contain sensitive filenames; do not share it without reviewing it first.
+
+The scanner skips symbolic links and compares regular files under
+`system`, `vendor`, `product`, `system_ext` and `odm`. It treats
+`system/<partition>/...` and the corresponding top-level partition
+layout as equivalent. This is a conventional-layout estimate, not a live
+mount or rule result. If a read fails or the entry limit is reached, the report
+is marked incomplete and the command exits with status 2. With
+`--fail-on-conflict`, complete reports with overlaps exit with status 1.
+
+See the [feature comparison and benchmark](docs/diagnostics-comparison.md).
