@@ -16,7 +16,17 @@ valid_sources() {
 key() { printf %s "$1" | sha256sum | cut -d " " -f1; }
 normalize() {
     LC_ALL=C awk '
-    { sub(/#.*/, ""); sub(/\r$/, "")
+    {
+      sub(/\r$/, "")
+      # A cosmetic selector may start with a domain. Only whitespace-delimited
+      # comments are safe to strip before interpreting a bare domain.
+      sub(/(^|[[:space:]])#.*/, "")
+      # DNS RPZ uses CNAME . to return NXDOMAIN for this exact owner.
+      if (toupper($0) ~ /^[[:space:]]*[A-Z0-9.-]+[[:space:]]+([0-9]+[[:space:]]+)?(IN[[:space:]]+)?CNAME[[:space:]]+\.[[:space:]]*$/) {
+          owner=$1
+          sub(/\.$/, "", owner)
+          $0=owner
+      }
       if ($1=="0.0.0.0" || $1=="127.0.0.1" || $1=="::" || $1=="::1") start=2
       else if (NF==1) start=1
       else next
