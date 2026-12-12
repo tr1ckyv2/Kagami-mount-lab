@@ -757,6 +757,36 @@ try {
       assert.equal(await page.evaluate(() => window.__kagamiFixture.config.moduledir), "/data/adb/modules");
     }, { fixture: { language: "zh-CN" } });
 
+    await runCase(project, "offline-report-import", async page => {
+      await page.getByText('Monitoring', { exact: true }).waitFor();
+      await openView(page, 'offline-report');
+      const report = { schema_version: 1, kind: 'kagami-module-inventory', elapsed_ms: 1.2,
+        complete: false, details_truncated: false,
+        counts: { modules: 2, files: 2, conflicts: 1, skipped_symlinks: 0, errors: 1 },
+        conflicts: [{ target: '/system/<strong data-offline-test>', modules: ['private_a', 'private_b'] }] };
+      await page.locator('#offline-json').fill(JSON.stringify(report));
+      await page.locator(selector('offline-import')).click();
+      await page.getByText('Conflicting targets', { exact: true }).waitFor();
+      await page.getByText('Scan incomplete.', { exact: false }).waitFor();
+      assert.equal(await page.getByText(report.conflicts[0].target, { exact: true }).count(), 0);
+      await page.locator(selector('offline-toggle')).click();
+      await page.getByText(report.conflicts[0].target, { exact: true }).waitFor();
+      assert.equal(await page.locator('[data-offline-test]').count(), 0);
+      await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+        value: { writeText(text) { window.copiedReport = JSON.parse(text); } }
+      }));
+      await page.locator(selector('offline-copy')).click();
+      const copied = await page.evaluate(() => window.copiedReport);
+      assert.equal(copied.counts.conflicts, 1);
+      assert.equal(copied.complete, false);
+      assert.deepEqual(copied.conflicts, []);
+      await back(page);
+      await openView(page, 'offline-report');
+      assert.equal(await page.getByText('Conflicting targets', { exact: true }).count(), 0);
+      await page.locator('#offline-file').setInputFiles({ name: 'report.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(copied)) });
+      await page.getByText('This report contains counts only', { exact: false }).waitFor();
+    });
+
     await runCase(project, "copy-diagnostic-summary", async page => {
       await page.getByText("Monitoring", { exact: true }).waitFor();
       await page.evaluate(() => Object.defineProperty(navigator, "clipboard", {
