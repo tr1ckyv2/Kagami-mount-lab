@@ -267,3 +267,11 @@ ARM64 userspace executable headers, and CRC integrity before artifact upload.
 This is a structural integrity check, **not** proof of kernel ABI compatibility,
 signature validity, or safe behavior on any particular device. No additional
 kernel hooks, LKM loaders, or automatic kernel operations are introduced.
+
+### Offline source health checks
+
+Run `python3 scripts/source-health.py` from a source checkout to export a JSON
+report of required files, module identity and release version consistency.
+Missing submodule contents are reported as unmeasured, not as a successful
+Android build. This command does not execute Android services or load kernel
+modules. Run `python3 tests/source_health_test.py` for regression coverage.
