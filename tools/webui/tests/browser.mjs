@@ -387,6 +387,11 @@ try {
       const card = page.locator('[data-key="hosts-live"]');
       await page.locator('[data-key="hosts-live"] + [data-key="hosts-blocking"]').waitFor();
       await card.getByText("Hosts loaded", { exact: true }).waitFor();
+      const gap = await card.evaluate(section => {
+        const status = section.querySelector('[data-key="hosts-live-status"]');
+        return status.nextElementSibling.getBoundingClientRect().top - status.getBoundingClientRect().bottom;
+      });
+      assert.equal(gap, 26, "Separate the status card and Saved backend rows");
       await card.getByRole("button", { name: "Unload hosts", exact: true }).click();
       await card.getByText("Hosts not loaded", { exact: true }).waitFor();
       assert.equal(await card.getByRole("button", { name: "Unload hosts", exact: true }).count(), 0);

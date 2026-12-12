@@ -84,6 +84,7 @@ md-ripple { position: absolute; inset: 0; border-radius: inherit; pointer-events
 .notice.danger { background: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); }
 .notice.warning { background: var(--warning-container); color: var(--on-warning-container); }
 .info-list { display: flex; flex-direction: column; gap: 2px; margin: 0; }
+[data-key="hosts-live-status"] + .info-list { margin-block-start: 26px; }
 .info-list > div { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; min-height: 54px; padding: 16px; border-radius: 7px; background: var(--md-sys-color-surface-container); }
 .info-list > div:first-child { border-start-start-radius: 22px; border-start-end-radius: 22px; }
 .info-list > div:last-child { border-end-start-radius: 22px; border-end-end-radius: 22px; }
