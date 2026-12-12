@@ -391,6 +391,7 @@ let previewHours = 24;
 let previewDns = { profile: 'off', custom: ['', ''], applied: null, state: 'inactive' };
 let previewHosts = { conflict: "", mode: "off", domains: "" };
 const mockApi = {
+  async openObscuraSettings() { throw new Error("Obscura settings require a supported Android ROM."); },
   async apkFiles() { return []; },
 
   async listLaunchablePackages() { return ["com.example.browser"]; },
@@ -601,6 +602,16 @@ const androidPackage = /^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)*$/;
 const launcherIntent = "-a android.intent.action.MAIN -c android.intent.category.LAUNCHER";
 const apkCommand = "/system/bin/sh /data/adb/modules/kagami_mount_lab/apks.sh";
 const realApi = {
+  async openObscuraSettings() {
+    const service = await checkedExec("/system/bin/service check obscura");
+    if (!/^Service obscura: found$/m.test(service.stdout.trim())) {
+      throw new Error("This ROM does not expose the Obscura service.");
+    }
+    const result = await checkedExec("/system/bin/am start -W --user current -n com.android.settings/.SubSettings --es :settings:show_fragment com.android.settings.custom.obscura.ObscuraAppSettings");
+    if (!/^Status: ok$/m.test(result.stdout) || /^Error:/m.test(result.stdout)) {
+      throw new Error("Open Settings → System → Obscura on this ROM.");
+    }
+  },
   async apkFiles(pending) {
     const { stdout } = await checkedExec(`${apkCommand} ${pending ? "pending" : "downloads"}`);
     return stdout.split("\n").filter(Boolean);

@@ -539,3 +539,18 @@ test("malformed checkpoint response is rejected", async () => {
   const { api } = await loadApi(() => ({ stdout: '{"available":true,"changed_keys":[1],"revision":"1:2"}' }));
   await assert.rejects(api.inspectCheckpoint(), /Invalid configuration checkpoint response/);
 });
+
+test("Obscura settings require a service on the current ROM", async () => {
+  let present = false;
+  const launches = [];
+  const { api } = await loadApi(command => {
+    if (command.endsWith("service check obscura")) return { stdout: present ? "Service obscura: found" : "Service obscura: not found" };
+    launches.push(command);
+    return { stdout: "Status: ok" };
+  });
+  await assert.rejects(api.openObscuraSettings(), /Obscura service/);
+  assert.equal(launches.length, 0);
+  present = true;
+  await api.openObscuraSettings();
+  assert.match(launches[0], /--user current .*ObscuraAppSettings$/);
+});

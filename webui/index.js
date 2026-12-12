@@ -407,6 +407,7 @@ async function handleAction(target) {
       async submit(form) { await api.stageApk(form.get('apk'), remove); showToast(t('ui.nextBoot')); return true; } });
     return;
   }
+  if (action === 'obscura-settings') { await api.openObscuraSettings(); return; }
   if (action === 'app-launcher') {
     const packages = await api.listLaunchablePackages();
     showDialog({ title: 'Open Android app', confirm: 'Open',
