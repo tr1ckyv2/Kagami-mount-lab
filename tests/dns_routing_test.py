@@ -17,6 +17,7 @@ count=0
 count=$((count+1))
 echo "$count" > "$TEST_DATA/count"
 [ "$count" -gt "$TEST_DELAY" ] || exit 1
+if [ "$TEST_CHANGE" = during_read ]; then echo off > "$TEST_DATA/dns.profile"; fi
 printf '%s\n' "$TEST_MODE"
 """
 IPTABLES = r"""
@@ -114,7 +115,26 @@ class DnsRoutingTest(unittest.TestCase):
         self.env["TEST_CHANGE"] = "yes"
         self.assertEqual(self.run_script("boot").returncode, 0)
         self.wait_state("inactive (profile changed)")
-        self.assertEqual(self.calls.read_text(), "")
+        self.assertNotIn("iptables", self.calls.read_text())
+
+    def test_change_during_settings_read(self):
+        self.select_quad9()
+        self.env["TEST_CHANGE"] = "during_read"
+        self.assertEqual(self.run_script("boot").returncode, 0)
+        self.wait_state("inactive (profile changed)")
+        self.assertNotIn("iptables", self.calls.read_text())
+
+    def test_legacy_restore_preserves_backup_when_settings_unavailable(self):
+        backup = self.data / "dns.private-before"
+        backup.write_text("hostname")
+        self.env["TEST_DELAY"] = "1"
+        self.assertNotEqual(self.run_script("restore").returncode, 0)
+        self.assertEqual(backup.read_text(), "hostname")
+
+    def test_multiline_custom_address_is_rejected(self):
+        self.select_quad9()
+        self.assertNotEqual(self.run_script("save", "custom", "1.1.1.1\n8.8.8.8", "9.9.9.9").returncode, 0)
+        self.assertTrue((self.data / "dns.profile").read_text().startswith("quad9 "))
 
     def test_rolls_back_partial_nat_rules(self):
         self.select_quad9()

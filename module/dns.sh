@@ -19,6 +19,7 @@ profile() {
         custom)
             { [ "$#" = 3 ] || [ "$#" = 5 ]; } || return 1
             for ip in "$2" "$3"; do
+                case "$ip" in ''|*[!0-9.]*) return 1 ;; esac
                 printf '%s\n' "$ip" | LC_ALL=C awk -F '[.]' 'NF!=4 {exit 1} {for(i=1;i<=4;i++) if($i!~/^[0-9]+$/ || length($i)>3 || $i+0>255 || $i~/^0[0-9]/) exit 1}' || return 1
             done
             # Retain the five-field format consumed by the installed WebUI.
@@ -30,7 +31,8 @@ profile() {
 restore_private() {
     [ -f "$base/dns.private-before" ] || return 0
     old=$(cat "$base/dns.private-before")
-    if [ "$(settings get global private_dns_mode)" = off ]; then
+    current=$(read_private_mode) || fail 'Cannot read Android Private DNS; keeping saved setting for retry.'
+    if [ "$current" = off ]; then
         if [ "$old" = null ]; then settings delete global private_dns_mode >/dev/null
         else settings put global private_dns_mode "$old"; fi
     fi
@@ -90,12 +92,13 @@ retry_ipv4() (
     while [ "$attempt" -lt 30 ]; do
         sleep 3
         attempt=$((attempt + 1))
+        private_mode=$(read_private_mode) || private_mode=''
         if [ ! -r "$cfg" ] || [ "$(cat "$cfg")" != "$snapshot" ]; then
             echo 'inactive (profile changed)' > "$state/status"
             echo 'Saved DNS profile changed before activation. No rules added.'
             exit 0
         fi
-        if private_mode=$(read_private_mode); then
+        if [ -n "$private_mode" ]; then
             apply_ipv4 "$private_mode" "$mode" "$primary" "$secondary"
             exit $?
         fi
