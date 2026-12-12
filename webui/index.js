@@ -379,14 +379,14 @@ async function handleAction(target) {
   }
   if (action === 'hosts-editor') {
     const hosts = await api.readHosts();
-    const options = [['off', 'Off'], ['kasumi', 'Kasumi'], ['overlay', 'OverlayFS'], ['magic', 'Magic Mount']]
+    const options = [['off', 'Off'], ['kasumi', 'Kasumi (Recommended)'], ['overlay', 'OverlayFS'], ['magic', 'Magic Mount']]
       .map(([value, label]) => ({ value, label, disabled: Boolean(hosts.conflict) && value !== 'off' }));
-    showDialog({ title: 'Systemless hosts', body:
+    showDialog({ title: 'Protocol selection', body:
       (hosts.conflict ? `<p>Remove <strong>${e(hosts.conflict)}</strong> before enabling Kagami hosts.</p>` : '') +
       radioOptions(options, hosts.conflict ? 'off' : hosts.mode) +
-      `<label class="text-field">Hosts entries · one domain to block or one IPv4/::1 address and hostname per line<textarea name="domains" rows="8" maxlength="16384" spellcheck="false" placeholder="ads.example.org">${e(hosts.domains)}</textarea></label><p>${e(t('ui.nextBoot'))}</p>`,
+      `<p>${e(t('ui.nextBoot'))}</p>`,
       async submit(form) {
-        await api.saveHosts(form.get('value'), form.get('domains'));
+        await api.saveHosts(form.get('value'), hosts.domains);
         if (hosts.mode === 'off' && form.get('value') !== 'off') await api.refreshSources();
         showToast(t('ui.nextBoot'));
         return true;

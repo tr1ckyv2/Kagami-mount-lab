@@ -320,13 +320,14 @@ try {
 
     await runCase(project, "hosts-editor", async (page) => {
       await navigate(page, "hosts");
-      await page.locator(selector("hosts-editor")).click();
+      const protocol = page.locator(selector("hosts-editor"));
+      await protocol.click();
       await page.locator('#editor input[value="magic"]').check();
-      await page.locator('#editor textarea').fill("ads.example");
+      assert.ok(await page.getByLabel("Kasumi (Recommended)").isVisible());
       await page.locator(selector("dialog-save")).click();
       await page.locator("#editor").waitFor({ state: "hidden" });
       await page.locator(selector("hosts-editor")).click();
-      assert.equal(await page.locator('#editor textarea').inputValue(), "ads.example");
+      assert.equal(await page.locator('#editor textarea').count(), 0);
       assert.ok(await page.locator('#editor input[value="magic"]').isChecked());
       await assertNoOverflow(page);
     }, { fixture: false, query: "?mock=1&tab=status" });

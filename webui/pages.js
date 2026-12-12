@@ -154,7 +154,7 @@ function kasumi(s) {
 function hostsPage(s) {
   const status = data(s, 'hosts');
   const actions = [
-    ['Hosts editor', 'Backend and custom mappings', 'hosts-editor'],
+    ['Protocol selection', 'Choose the hosts mount backend', 'hosts-editor'],
     ['Hosts sources', 'Manage and download blocklists', 'hosts-sources'],
     ['Automatic updates', status.hours == null ? '—' : status.hours ? `Every ${status.hours} hours` : 'Off', 'hosts-hours'],
     ['Whitelist', 'Allow exact domains', 'hosts-allow'],
