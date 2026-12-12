@@ -827,6 +827,21 @@ try {
       assert.equal(await page.locator("#offline-compare-json").count(), 0);
     });
 
+    await runCase(project, "offline-rro-preflight", async page => {
+      await page.getByText("Monitoring", { exact: true }).waitFor();
+      await openView(page, "offline-report");
+      const report = { schema_version: 1, kind: "kagami-rro-preflight", declaration: "declared_rro",
+        observed: "not_listed", expected: "enabled", target_name_declared: true,
+        resources_map_declared: true, package: "private.overlay" };
+      await page.locator("#offline-json").fill(JSON.stringify(report));
+      await page.locator(selector("offline-import")).click();
+      const card = page.locator('[data-key="rro-report"]');
+      await card.getByText("Not shown in this snapshot", { exact: true }).waitFor();
+      await card.getByText("Not verified", { exact: true }).waitFor();
+      assert.equal(await page.locator("#offline-compare-json").count(), 0);
+      assert.equal(await card.getByText("private.overlay", { exact: false }).count(), 0);
+    });
+
     await runCase(project, "copy-diagnostic-summary", async page => {
       await page.getByText("Monitoring", { exact: true }).waitFor();
       await page.evaluate(() => Object.defineProperty(navigator, "clipboard", {

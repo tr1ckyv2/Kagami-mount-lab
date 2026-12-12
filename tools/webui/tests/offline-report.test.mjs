@@ -100,3 +100,19 @@ test('boot report ignores stale and unrecognized fields', async () => {
     assert.deepEqual(bootReport({ recovery: observing, meta: { ready: true, data: { mount_stage_result: stage } } }).signals, []);
   }
 });
+
+test('previews Android RRO evidence without retaining package names or overstating absence', () => {
+  const report = {
+    schema_version: 1, kind: 'kagami-rro-preflight', declaration: 'declared_rro',
+    observed: 'not_listed', expected: 'enabled', comparison: 'matches',
+    target_name_declared: true, resources_map_declared: true,
+    package: 'private.overlay', target_package: 'private.target',
+  };
+  const unmeasured = parse(report);
+  assert.equal(unmeasured.comparison, 'unmeasured');
+  assert.doesNotMatch(JSON.stringify(redactOfflineReport(unmeasured)), /private/);
+  const mismatch = parse({ ...report, observed: 'disabled' });
+  assert.equal(mismatch.comparison, 'differs');
+  assert.equal(compareOfflineReports(unmeasured, mismatch), null);
+  assert.throws(() => parse({ ...report, declaration: 'invalid', observed: 'enabled' }));
+});

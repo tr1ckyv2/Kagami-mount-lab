@@ -13,10 +13,30 @@ const takeCounts = (value, keys) => {
   return Object.fromEntries(keys.map(key => [key, value[key]]));
 };
 
+const RRO_KIND = 'kagami-rro-preflight';
+function rroSummary(input) {
+  const { declaration, observed, expected } = input;
+  if (!['declared_rro', 'not_rro', 'invalid'].includes(declaration) ||
+      !['enabled', 'disabled', 'unavailable', 'different_target', 'not_listed', 'unmeasured'].includes(observed) ||
+      ![null, 'enabled', 'disabled'].includes(expected) ||
+      (declaration !== 'declared_rro' && observed !== 'unmeasured')) return invalid();
+  const comparable = expected !== null && !['unmeasured', 'not_listed'].includes(observed);
+  const summary = { schema_version: 1, kind: RRO_KIND, declaration, observed, expected,
+    comparison: comparable ? (expected === observed ? 'matches' : 'differs') : 'unmeasured' };
+  if (declaration === 'declared_rro') {
+    if (typeof input.target_name_declared !== 'boolean' || typeof input.resources_map_declared !== 'boolean') return invalid();
+    summary.target_name_declared = input.target_name_declared;
+    summary.resources_map_declared = input.resources_map_declared;
+  }
+  return summary;
+}
+
 export function parseOfflineReport(text) {
   if (typeof text !== 'string' || text.length > MAX_REPORT_LENGTH) return invalid();
   const input = JSON.parse(text);
-  if (!object(input) || input.schema_version !== 1 || !elapsed(input.elapsed_ms)) return invalid();
+  if (!object(input) || input.schema_version !== 1) return invalid();
+  if (input.kind === RRO_KIND) return rroSummary(input);
+  if (!elapsed(input.elapsed_ms)) return invalid();
   const base = { schema_version: 1, elapsed_ms: input.elapsed_ms };
   if (input.kind === 'kagami-module-inventory') {
     const counts = takeCounts(input.counts, inventoryKeys);
@@ -47,6 +67,7 @@ export function parseOfflineReport(text) {
 }
 
 export function redactOfflineReport(report) {
+  if (report.kind === RRO_KIND) return rroSummary(report);
   const { schema_version, elapsed_ms, kind, counts, complete, details_truncated } = report;
   const summary = { schema_version, kind, counts, elapsed_ms };
   return kind === 'kagami-module-inventory' ? { ...summary, complete, details_truncated, conflicts: [] } : summary;
@@ -55,7 +76,7 @@ export function redactOfflineReport(report) {
 // Only parsed reports reach this function. A missing target is evidence of a
 // change only when both scans include the whole comparison scope.
 export function compareOfflineReports(before, after) {
-  if (!before || !after || before.kind !== after.kind) return null;
+  if (!before || !after || before.kind !== after.kind || before.kind === RRO_KIND) return null;
   const inventory = before.kind === 'kagami-module-inventory';
   const complete = !inventory || (before.complete && after.complete);
   const counts = Object.fromEntries(Object.keys(before.counts).map(key => [key, {

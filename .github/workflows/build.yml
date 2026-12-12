@@ -26,6 +26,7 @@ jobs:
           python3 scripts/source-health.py
           python3 tests/source_health_test.py
           python3 tests/module_inventory_test.py
+          python3 tests/rro_preflight_test.py
           python3 tests/module_scripts_test.py
           python3 tests/systemless_hosts_test.py
           python3 tests/hosts_feed_formats_test.py

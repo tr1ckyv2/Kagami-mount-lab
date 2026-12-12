@@ -307,3 +307,27 @@ count differences only. Incomplete scans show both totals but no inferred
 changes. The comparison can be copied as a redacted JSON summary.
 
 See the [feature comparison and benchmark](docs/diagnostics-comparison.md).
+
+### RRO manifest preflight (offline)
+
+Use a UTF-8 decoded Android manifest, not an APK or compiled binary manifest.
+For an APK you control, the Android SDK's
+[`apkanalyzer manifest print`](https://developer.android.com/tools/apkanalyzer)
+can produce decoded XML. The preflight neither executes nor installs anything.
+
+```sh
+python3 scripts/rro-preflight.py ./AndroidManifest.xml > rro-report.json
+python3 scripts/rro-preflight.py ./AndroidManifest.xml --observed ./overlay-list.txt --expect enabled > rro-report.json
+```
+
+The optional observation is a saved, unedited, read-only Android Overlay
+Manager listing for the same device and Android user you are evaluating.
+See [Android's overlay-list documentation](https://source.android.com/docs/core/runtime/rro-troubleshoot#step-1-list-the-rros).
+If the exact package and target are not listed, there is no positive evidence
+of the requested state in that snapshot; the report does not infer absence.
+A matching enabled state is not proof that an individual resource changed.
+A valid declaration is not a device compatibility, code-content, signature,
+or overlay policy check. Use **Status → Offline reports** to preview the
+report; package names are left out unless explicitly requested on the CLI,
+and are not included in the WebUI summary. Kagami's package-building rules
+and Android overlay installation/activation are unchanged.

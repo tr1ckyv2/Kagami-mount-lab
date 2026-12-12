@@ -289,12 +289,22 @@ function offlineComparison(s) {
     { key: 'offline-comparison-result' });
 }
 
+function rroReportSummary(report) {
+  return section(t('rro.title'), `<p class="supporting">${e(t('rro.scope'))}</p>` + info([
+    [t('rro.declaration'), t(`rro.${report.declaration}`)],
+    [t('rro.observed'), t(`rro.${report.observed}`)],
+    [t('rro.expected'), report.expected ? t(`rro.${report.expected}`) : null],
+    [t('rro.comparison'), t(`rro.${report.comparison}`)],
+  ]) + button('offline-copy', t('offline.copy')), { key: 'rro-report' });
+}
+
 function offlineReport(s) {
   const report = s.offlineReport;
   const controls = `<label class="text-field"><span>${e(t('offline.paste'))}</span><textarea id="offline-json" rows="4" maxlength="1000000" autocomplete="off" spellcheck="false"></textarea></label><input id="offline-file" type="file" accept=".json,application/json" hidden>
     <div class="toolbar" style="flex-wrap:wrap">${button('offline-import', t('offline.preview'))}${button('offline-file', t('offline.file'))}${button('offline-clear', t('offline.clear'))}</div>`;
   const input = section(t('offline.title'), `<p class="supporting">${e(t('offline.description'))}</p>${controls}${s.offlineReportError ? notice(t('offline.invalid'), '', 'danger') : ''}`, { key: 'offline-report' });
   if (!report) return input;
+  if (report.kind === 'kagami-rro-preflight') return input + rroReportSummary(report);
   const warnings = (report.complete === false ? notice(t('offline.incomplete'), '', 'danger') : '') +
     (report.details_truncated ? notice(t('offline.truncated')) : '');
   const hasConflicts = report.kind === 'kagami-module-inventory' && report.counts.conflicts > 0;
