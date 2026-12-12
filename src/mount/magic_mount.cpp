@@ -133,16 +133,18 @@ bool dir_is_replace(const std::string& path, bool& opaque) {
     return true;
 }
 
-bool clone_symlink(const std::string& src, const std::string& dst) {
+bool clone_symlink(const std::string& src, const std::string& dst, bool* created = nullptr) {
     char tgt[PATH_MAX];
     const ssize_t n = readlink(src.c_str(), tgt, sizeof(tgt) - 1);
     if (n < 0) {
         return false;
     }
     tgt[n] = '\0';
-    if (symlink(tgt, dst.c_str()) != 0 && errno != EEXIST) {
+    const bool made_link = symlink(tgt, dst.c_str()) == 0;
+    if (!made_link && errno != EEXIST)
         return false;
-    }
+    if (created != nullptr)
+        *created = made_link;
     std::string ctx;
     if (fsutil::get_context(src, ctx)) {
         fsutil::set_context(dst, ctx);
@@ -546,16 +548,18 @@ bool do_directory(Node& node, const std::string& real, const std::string& work, 
 bool do_mount(Node& node, const std::string& real, const std::string& work, bool has_tmpfs,
               Walk& w) {
     switch (node.type) {
-    case NType::Symlink:
+    case NType::Symlink: {
         if (node.module_path.empty()) {
             mlog("symlink node without module backing: " + real);
             return false;
         }
-        if (!clone_symlink(node.module_path, work)) {
+        bool created = false;
+        if (!clone_symlink(node.module_path, work, &created))
             return false;
-        }
-        ++w.symlinks;
+        if (created)
+            ++w.symlinks;
         return true;
+    }
     case NType::Regular: {
         if (node.module_path.empty())
             return false;
@@ -719,7 +723,10 @@ bool save_mounts(const std::vector<std::string>& mounts) {
 }
 }  // namespace
 
-bool mount_modules(const std::vector<ModuleEntry>& modules, const Config& config) {
+bool mount_modules(const std::vector<ModuleEntry>& modules, const Config& config,
+                   std::size_t* symlinks_created) {
+    if (symlinks_created != nullptr)
+        *symlinks_created = 0;
     if (!unmount_all(config))
         return false;
 
@@ -769,6 +776,8 @@ bool mount_modules(const std::vector<ModuleEntry>& modules, const Config& config
     if (!ok)
         cleaned = unmount_all(config);
     (void)module_runtime::record_mounts("magic", w.observations, ok || cleaned);
+    if (ok && symlinks_created != nullptr)
+        *symlinks_created = w.symlinks;
     mlog("magic: files=" + std::to_string(w.files) + " skeletons=" + std::to_string(w.tmpfs_dirs) +
          " symlinks=" + std::to_string(w.symlinks));
     return ok;

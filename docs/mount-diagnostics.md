@@ -1,0 +1,33 @@
+# Reading mount diagnostics
+
+`kagamid api system` separates **live state** from **the current boot's mount
+operation**. Both are reported without running mount, unmount, Hosts or DNS actions.
+
+- `mountStats.total_mounts` counts matching mount-table entries visible to the
+  controller. `files_mounted`, `dirs_mounted` and `unclassified_mounts` split those
+  entries by observed target type. An inaccessible, missing or non-regular
+  target is unclassified, not silently counted as a file or directory. Directory
+  mounts are counted once, not once per file inside them. `tmpfs_mounts` and
+  `overlayfs_mounts` are subsets by live filesystem type.
+- `mountStats.kasumi_mapped_paths` counts distinct active add/merge target paths
+  separately. For instance, 0 kernel mounts and 8 mapped paths is a valid
+  result. A missing reading is `null`, not zero.
+- `bootMount.mount_stage_result` is the current mount command's exit status
+  (`"0"` is success), `"running"`, or empty if the current boot has no record.
+  `bootMount.backends` contains current-boot results for Magic Mount, OverlayFS
+  and Kasumi: `ok`, `failed`, `skipped`, or `null` if not recorded. A preparation
+  or namespace failure before a backend starts can leave it unrecorded even
+  though the overall mount command failed.
+- `bootMount.failed_backends` counts recorded backend failures, not failed
+  individual syscalls; check `observed_backends` (out of 3, including skips)
+  for completeness. The old constant `failed_mounts` and derived
+  `success_rate` are no longer emitted. `successful_mounts` remains a legacy
+  alias for the live mount count.
+- A successful Magic Mount result also records actual newly created module
+  symlinks in that boot operation. It does not count pre-existing symlinks or
+  links copied from the base filesystem. An old or failed run is not a count of
+  zero. The boot results do not change when Hosts is loaded or unloaded.
+
+The Status page shows the same live counts and the independent backend results.
+An update needs a fresh boot to capture results the previous version did not
+record.

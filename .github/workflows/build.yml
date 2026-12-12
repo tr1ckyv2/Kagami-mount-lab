@@ -41,6 +41,8 @@ jobs:
           python3 tests/systemless_hosts_test.py
           python3 tests/hosts_feed_formats_test.py
           python3 tests/telegram_caption_test.py
+          c++ -std=c++17 -Wall -Wextra -Werror -Isrc tests/native/mount_diagnostics_test.cpp -o /tmp/kagami-mount-diagnostics-test
+          /tmp/kagami-mount-diagnostics-test
       - name: Setup Android NDK
         uses: nttld/setup-ndk@v1
         id: setup-ndk

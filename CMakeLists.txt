@@ -71,6 +71,11 @@ target_compile_definitions(kagamid PRIVATE
 option(KAGAMI_BUILD_NATIVE_TESTS "Build focused native runtime fixture tests" OFF)
 if(KAGAMI_BUILD_NATIVE_TESTS)
     enable_testing()
+    add_executable(mount_diagnostics_test tests/native/mount_diagnostics_test.cpp)
+    target_include_directories(mount_diagnostics_test PRIVATE src)
+    target_compile_options(mount_diagnostics_test PRIVATE -Wall -Wextra -Wpedantic -UNDEBUG)
+    add_test(NAME mount_diagnostics COMMAND mount_diagnostics_test)
+
     if(CMAKE_HOST_UNIX)
         find_package(Python3 REQUIRED COMPONENTS Interpreter)
         add_test(NAME module_scripts COMMAND ${Python3_EXECUTABLE}

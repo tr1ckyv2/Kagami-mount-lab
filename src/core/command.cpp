@@ -16,6 +16,7 @@
 #include "kagami/kasumi_client.hpp"
 #include "kagami/kasumi_uapi.h"
 #include "mount/backend.hpp"
+#include "mount/diagnostics.hpp"
 #include "mount/kasumi.hpp"
 #include "mount/magic_mount.hpp"
 #include "mount/module_inventory.hpp"
@@ -783,6 +784,47 @@ void print_backend_statuses_json(output::Context& destination) {
     print_backend_statuses_json(destination, mount::backend_statuses());
 }
 
+std::string current_mount_stage() {
+    std::ifstream stage(runtime_data_dir() / "run" / "mount-stage");
+    std::string boot;
+    std::string result;
+    if (!(stage >> boot >> result) || boot != runtime_boot_id())
+        return {};
+    return result;
+}
+
+void print_boot_mount_diagnostics(output::Context& destination) {
+    const auto boot = runtime_boot_id();
+    const auto path = runtime_data_dir() / "run";
+    int observed = 0;
+    int failed = 0;
+    const auto emit = [&](const char* backend) {
+        std::ifstream input(path / (std::string("mount-result-") + backend));
+        const auto result = mount::diagnostics::read_result(input, boot);
+        output::out(destination, bounded::quoted(backend), ":");
+        if (!result) {
+            output::out(destination, "null");
+            return;
+        }
+        ++observed;
+        if (result->state == "failed")
+            ++failed;
+        output::out(destination, "{\"state\":", bounded::quoted(result->state));
+        if (std::string_view(backend) == "magic" && result->state != "failed")
+            output::out(destination, ",\"module_symlinks_created\":", result->symlinks_created);
+        output::out(destination, "}");
+    };
+    output::out(destination, ",\"bootMount\":{\"mount_stage_result\":",
+                bounded::quoted(current_mount_stage()), ",\"backends\":{");
+    emit("magic");
+    output::out(destination, ",");
+    emit("overlay");
+    output::out(destination, ",");
+    emit("kasumi");
+    output::out(destination, "},\"observed_backends\":", observed, ",\"failed_backends\":",
+                observed > 0 ? std::to_string(failed) : "null", "}");
+}
+
 int print_system_json(output::Context& destination) {
     const auto version = kasumi::version_info();
     const int bitmask = version.status == kasumi::Status::Available ? kasumi::features() : 0;
@@ -806,15 +848,12 @@ int print_system_json(output::Context& destination) {
         output::err(destination, "mount table read failed: ", std::strerror(error), '\n');
         return 1;
     }
-    int total_mounts = 0;
-    int overlay_mounts = 0;
+    mount::diagnostics::LiveCounts live;
     mounts.consume([&](const mount_table::Entry& m) noexcept {
         if (m.source == config.mount_source ||
             std::binary_search(owned_paths.begin(), owned_paths.end(), m.mount_point) ||
             std::binary_search(overlay_paths.begin(), overlay_paths.end(), m.mount_point)) {
-            ++total_mounts;
-            if (m.fstype == "overlay")
-                ++overlay_mounts;
+            live.observe(m.mount_point, m.fstype);
         }
         return true;
     });
@@ -844,13 +883,15 @@ int print_system_json(output::Context& destination) {
         ",", "\"kasumi_status\":", static_cast<int>(version.status), ",",
         "\"hooks\":", bounded::quoted(hook_text), ",", "\"features\":");
     print_features_json(destination, bitmask);
-    output::out(destination, ",\"mountStats\":{\"total_mounts\":", total_mounts,
-                ",\"successful_mounts\":", total_mounts,
-                ",\"failed_mounts\":0,\"tmpfs_created\":0,\"files_mounted\":0,\"dirs_mounted\":0,",
-                "\"symlinks_created\":0,\"overlayfs_mounts\":", overlay_mounts,
+    output::out(destination, ",\"mountStats\":{\"total_mounts\":", live.total,
+                ",\"successful_mounts\":", live.total,
+                ",\"files_mounted\":", live.files, ",\"dirs_mounted\":", live.directories,
+                ",\"unclassified_mounts\":", live.unclassified,
+                ",\"tmpfs_mounts\":", live.tmpfs, ",\"overlayfs_mounts\":", live.overlay,
                 ",\"kasumi_mapped_paths\":", kasumi_paths ? std::to_string(*kasumi_paths) : "null",
-                ",\"success_rate\":", (total_mounts > 0 ? 100 : 0), "},",
-                "\"detectedPartitions\":");
+                "}");
+    print_boot_mount_diagnostics(destination);
+    output::out(destination, ",\"detectedPartitions\":");
     if (print_partitions_json(destination) != 0)
         return 1;
     output::out(destination, ",\"backends\":");
@@ -872,16 +913,10 @@ int print_meta_json(output::Context& destination) {
             fs::is_regular_file(selected / "metamount.sh", ec) && !ec)
             module = selected.filename().string();
     }
-    std::ifstream stage(runtime_data_dir() / "run" / "mount-stage");
-    std::string boot;
-    std::string result;
-    if (!(stage >> boot >> result) || boot != runtime_boot_id())
-        result.clear();
-
     output::out(destination, "{", "\"module_id\":\"kagami_mount_lab\",", "\"metamodule\":true,",
                 "\"version\":", bounded::quoted(KAGAMI_VERSION), ",",
                 "\"selected_metamodule\":", bounded::quoted(module), ",",
-                "\"mount_stage_result\":", bounded::quoted(result), ",",
+                "\"mount_stage_result\":", bounded::quoted(current_mount_stage()), ",",
                 "\"data_dir\":", bounded::quoted(runtime_data_dir().string()), ",",
                 "\"modules_dir\":", bounded::quoted(runtime_modules_dir().string()), ",",
                 "\"config_file\":", bounded::quoted(runtime_config_file().string()), ",",

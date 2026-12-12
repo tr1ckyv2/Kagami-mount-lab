@@ -4,6 +4,7 @@
 // bind-mount + MS_MOVE) over module partition trees. File binds and directory
 // skeletons are tracked by a boot-scoped mount identity journal.
 
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -14,7 +15,8 @@ namespace kagami::mount::magic {
 
 // Mount every module's partition trees over the live filesystem. Must run inside
 // the init mount namespace; records committed mount points to magic_mounts.list.
-bool mount_modules(const std::vector<ModuleEntry>& modules, const Config& config);
+bool mount_modules(const std::vector<ModuleEntry>& modules, const Config& config,
+                   std::size_t* symlinks_created = nullptr);
 
 // Detach Kagami's recorded mounts and clean skeletons. Must run in the init ns.
 bool unmount_all(const Config& config);

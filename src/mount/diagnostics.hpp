@@ -1,0 +1,74 @@
+#pragma once
+
+#include <limits.h>
+#include <sys/stat.h>
+#include <charconv>
+#include <cstddef>
+#include <cstring>
+#include <istream>
+#include <optional>
+#include <string>
+#include <string_view>
+
+namespace kagami::mount::diagnostics {
+
+// Counts entries in the current mount table, not files delivered by a directory
+// mount and not Kasumi mappings. A failed stat is visible as an unknown type.
+struct LiveCounts {
+    std::size_t total = 0;
+    std::size_t files = 0;
+    std::size_t directories = 0;
+    std::size_t unclassified = 0;
+    std::size_t overlay = 0;
+    std::size_t tmpfs = 0;
+
+    void observe(std::string_view target, std::string_view type) noexcept {
+        ++total;
+        if (type == "overlay")
+            ++overlay;
+        if (type == "tmpfs")
+            ++tmpfs;
+        char path[PATH_MAX];
+        if (target.empty() || target.size() >= sizeof(path)) {
+            ++unclassified;
+            return;
+        }
+        std::memcpy(path, target.data(), target.size());
+        path[target.size()] = '\0';
+        struct stat info {};
+        if (lstat(path, &info) != 0) {
+            ++unclassified;
+        } else if (S_ISREG(info.st_mode)) {
+            ++files;
+        } else if (S_ISDIR(info.st_mode)) {
+            ++directories;
+        } else {
+            ++unclassified;
+        }
+    }
+};
+
+struct BackendResult {
+    std::string state;
+    std::size_t symlinks_created = 0;
+};
+
+inline std::optional<BackendResult> read_result(std::istream& input, std::string_view current_boot) {
+    std::string boot;
+    BackendResult result;
+    std::string number;
+    std::string trailing;
+    if (current_boot.empty() || !(input >> boot >> result.state >> number) ||
+        boot != current_boot || (input >> trailing)) {
+        return std::nullopt;
+    }
+    if (result.state != "ok" && result.state != "failed" && result.state != "skipped")
+        return std::nullopt;
+    const auto parsed = std::from_chars(number.data(), number.data() + number.size(),
+                                        result.symlinks_created);
+    if (parsed.ec != std::errc{} || parsed.ptr != number.data() + number.size())
+        return std::nullopt;
+    return result;
+}
+
+}  // namespace kagami::mount::diagnostics

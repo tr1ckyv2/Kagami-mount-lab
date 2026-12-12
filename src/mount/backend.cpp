@@ -116,6 +116,19 @@ std::string current_boot_id() {
     return value;
 }
 
+// Diagnostics are best effort and never change the result of a mount operation.
+void record_mount_diagnostic(const char* backend, const char* state, std::size_t symlinks = 0) {
+    const auto boot = current_boot_id();
+    if (boot.empty())
+        return;
+    const auto path = runtime_data_dir() / "run" / (std::string("mount-result-") + backend);
+    std::string error;
+    if (!write_file_atomic(path.string(), boot + " " + state + " " + std::to_string(symlinks) + "\n",
+                           error)) {
+        fsutil::mlog("mount diagnostics: " + error, logging::Level::Warning);
+    }
+}
+
 bool claim_mount_orchestrator() {
     const std::string boot_id = current_boot_id();
     if (boot_id.empty()) {
@@ -625,6 +638,11 @@ MountReport mount_all_enabled_impl(const Config& config) {
     fsutil::mlog("orchestrator: overlay=" + std::to_string(overlay_set.size()) + " magic=" +
                  std::to_string(magic_set.size()) + " kasumi=" + std::to_string(kasumi_set.size()));
 
+    if (magic_set.empty())
+        record_mount_diagnostic("magic", "skipped");
+    if (overlay_set.empty())
+        record_mount_diagnostic("overlay", "skipped");
+
     bool non_kasumi_mounts_ok = true;
     bool kasumi_rules_ok = true;
     if (!overlay_set.empty() || !magic_set.empty()) {
@@ -632,10 +650,15 @@ MountReport mount_all_enabled_impl(const Config& config) {
             bool r = true;
             // Preserve backend layering: OverlayFS is applied above Magic Mount.
             if (!magic_set.empty()) {
-                r = magic::mount_modules(magic_set, config) && r;
+                std::size_t symlinks_created = 0;
+                const bool mounted = magic::mount_modules(magic_set, config, &symlinks_created);
+                record_mount_diagnostic("magic", mounted ? "ok" : "failed", symlinks_created);
+                r = mounted && r;
             }
             if (!overlay_set.empty()) {
-                r = overlay::mount_modules(overlay_set, config) && r;
+                const bool mounted = overlay::mount_modules(overlay_set, config);
+                record_mount_diagnostic("overlay", mounted ? "ok" : "failed");
+                r = mounted && r;
             }
             return r;
         });
@@ -676,6 +699,10 @@ MountReport mount_all_enabled_impl(const Config& config) {
             (void)kasumi::deactivate(error);
         }
     }
+    if (manage_kasumi)
+        record_mount_diagnostic("kasumi", kasumi_ok ? "ok" : "failed");
+    else
+        record_mount_diagnostic("kasumi", "skipped");
     const bool ok = non_kasumi_mounts_ok && policy_ok && features_ok && kasumi_ok;
 
     report.backend = "hybrid(overlay=" + std::to_string(overlay_set.size()) +
