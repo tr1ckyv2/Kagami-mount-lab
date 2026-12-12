@@ -1,3 +1,4 @@
+import asyncio
 import importlib.util
 import os
 from pathlib import Path
@@ -72,6 +73,76 @@ class TelegramCaptionTest(unittest.TestCase):
             self.assertNotIn("<code>", caption)
             self.assertNotIn(">Commit</a>", caption)
             self.assertIn(">Workflow run</a>", caption)
+
+
+    def test_uses_every_commit_after_last_published_not_last_attempt(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            def git(*args):
+                return subprocess.check_output(["git", "-C", tmp, *args], text=True).strip()
+
+            git("init", "-q")
+            git("config", "user.name", "Test")
+            git("config", "user.email", "test@example.invalid")
+            git("commit", "--allow-empty", "-qm", "already sent")
+            baseline = git("rev-parse", "HEAD")
+            git("commit", "--allow-empty", "-qm", "built but not sent")
+            git("commit", "--allow-empty", "-qm", "second change <&")
+            git("commit", "--allow-empty", "-qm", "current build", "-m", "body is omitted")
+            commits = bot.commit_range(baseline, tmp)
+            subjects = [entry.split(" ", 1)[1] for entry in commits]
+            self.assertEqual(subjects, ["built but not sent", "second change <&", "current build"])
+            caption, file_text = bot.publication(baseline, tmp)
+            self.assertIsNone(file_text)
+            self.assertIn("Commits since last Telegram build: 3", caption)
+            self.assertIn("second change &lt;&amp;", caption)
+            self.assertNotIn("already sent", caption)
+            self.assertNotIn("body is omitted", caption)
+            with self.assertRaisesRegex(ValueError, "no commits"):
+                bot.publication(git("rev-parse", "HEAD"), tmp)
+            with self.assertRaisesRegex(ValueError, "baseline commit SHA"):
+                bot.commit_range("--all", tmp)
+            git("checkout", "--detach", baseline)
+            git("commit", "--allow-empty", "-qm", "an unrelated commit")
+            diverged = git("rev-parse", "HEAD")
+            git("checkout", "-q", "-")
+            with self.assertRaisesRegex(ValueError, "not an ancestor"):
+                bot.commit_range(diverged, tmp)
+
+    def test_attachment_keeps_the_complete_commit_range_and_caption_links(self):
+        lines = [f"{i:07x} change <& {i} " + "🧪" * 50 for i in range(40)]
+        with (
+            patch.object(bot, "commit_range", return_value=lines),
+            patch.multiple(bot, COMMIT_URL="https://example.invalid/commit",
+                           RUN_URL="https://example.invalid/run"),
+        ):
+            caption, changelog = bot.publication("a" * 40)
+        self.assertEqual(changelog, "\n".join(lines) + "\n")
+        self.assertIn("40 · Full list: kagami-commits.txt", caption)
+        self.assertIn(">Commit</a>", caption)
+        self.assertIn(">Workflow run</a>", caption)
+        visible = unescape(re.sub(r"<[^>]+>", "", caption))
+        self.assertLessEqual(bot.units(visible), bot.CAPTION_LIMIT)
+
+        class Client:
+            async def send_file(self, **kwargs):
+                self.posts = kwargs
+                self.log = Path(kwargs["file"][1]).read_text(encoding="utf-8")
+                return [object(), object()]
+
+        client = Client()
+        asyncio.run(bot.send_build(client, ["module.zip"], caption, changelog))
+        self.assertEqual(client.posts["file"][0], "module.zip")
+        self.assertEqual(Path(client.posts["file"][1]).name, "kagami-commits.txt")
+        self.assertEqual(client.posts["caption"], [caption, ""])
+        self.assertEqual(client.log, changelog)
+
+    def test_an_incomplete_telegram_receipt_is_an_error(self):
+        class Client:
+            async def send_file(self, **_kwargs):
+                return [object()]
+
+        with self.assertRaisesRegex(RuntimeError, "did not acknowledge every"):
+            asyncio.run(bot.send_build(Client(), ["module.zip"], "Caption", "full log"))
 
 
 if __name__ == "__main__":

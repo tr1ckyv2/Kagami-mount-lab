@@ -2,8 +2,10 @@ import asyncio
 from html import escape
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 
 API_ID = 611335
 API_HASH = "d524b414d21f4d37f08684c1df41ac9c"
@@ -54,7 +56,25 @@ def shorten(text, limit):
     return text.encode("utf-16-le")[:2 * (limit - 1)].decode("utf-16-le", "ignore").rstrip() + "…"
 
 
-def get_caption():
+def commit_range(previous, cwd=None):
+    """Return every commit reachable from HEAD but not the last published build."""
+    if not re.fullmatch(r"[0-9a-f]{40}", previous):
+        raise ValueError("Invalid Telegram baseline commit SHA")
+    cwd = Path(__file__).resolve().parent.parent if cwd is None else cwd
+    opts = dict(cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                check=True, timeout=15)
+    try:
+        subprocess.run(["git", "merge-base", "--is-ancestor", previous, "HEAD"], **opts)
+    except subprocess.CalledProcessError as exc:
+        raise ValueError("The last Telegram build is not an ancestor of this checkout") from exc
+    log = subprocess.run(
+        ["git", "log", "--reverse", "--topo-order", "--format=%h %s", f"{previous}..HEAD", "--"],
+        **opts,
+    )
+    return log.stdout.splitlines()
+
+
+def get_caption(subject=None, note="", *, allow_truncation=True):
     title = shorten(TITLE or "Kagami Build", 100)
     branch = "Branch: " + shorten(BRANCH or "", 160)
     tag = "#ci_" + shorten(VERSION or "", 80)
@@ -62,14 +82,56 @@ def get_caption():
     caption = [f"<b>{escape(title)}</b>", escape(branch), escape(tag)]
     links = [(label, url) for label, url in (("Commit", COMMIT_URL), ("Workflow run", RUN_URL))
              if url]
-    subject = commit_subject()
+    if note:
+        header.append(note)
+        caption.append(escape(note))
+    if subject is None:
+        subject = commit_subject()
     if subject:
-        # Reserve a newline for the subject and keep both links on long commits.
         fixed = "\n".join(header + [""] + [label for label, _ in links])
-        subject = shorten(subject, CAPTION_LIMIT - units(fixed))
-        caption.append(f"<code>{escape(subject)}</code>")
+        budget = CAPTION_LIMIT - units(fixed)
+        if not allow_truncation and units(subject) > budget:
+            return None
+        markup = "pre" if "\n" in subject else "code"
+        caption.append(f"<{markup}>{escape(shorten(subject, budget))}</{markup}>")
     caption.extend(f'<a href="{escape(url, quote=True)}">{label}</a>' for label, url in links)
     return "\n".join(caption)
+
+
+def publication(previous=None, cwd=None):
+    if not previous:
+        return get_caption(), None
+    commits = commit_range(previous, cwd)
+    if not commits:
+        raise ValueError("The checkout has no commits after the last Telegram build")
+    note = f"Commits since last Telegram build: {len(commits)}"
+    full_log = "\n".join(commits)
+    caption = get_caption(full_log, note, allow_truncation=False)
+    if caption is not None:
+        return caption, None
+    return get_caption("", note + " · Full list: kagami-commits.txt"), full_log + "\n"
+
+
+async def send_build(client, files, caption, changelog):
+    with TemporaryDirectory(prefix="kagami-telegram-") as tmp:
+        files = list(files)
+        if changelog is not None:
+            log = Path(tmp) / "kagami-commits.txt"
+            log.write_text(changelog, encoding="utf-8")
+            files.append(str(log))
+        captions = [caption, *([""] * (len(files) - 1))]
+        print("[+] Caption:", captions)
+        print("[+] Sending")
+        sent = await client.send_file(
+            entity=CHAT_ID,
+            file=files,
+            caption=captions,
+            reply_to=MESSAGE_THREAD_ID,
+            parse_mode="html",
+        )
+        # Telethon returns one message per document when called with a list.
+        if not isinstance(sent, list) or len(sent) != len(files) or any(msg is None for msg in sent):
+            raise RuntimeError("Telegram did not acknowledge every uploaded document")
 
 
 def check_environ():
@@ -147,6 +209,7 @@ async def main():
     if len(files) <= 0:
         print("[-] No files to upload")
         exit(1)
+    caption, changelog = publication(os.environ.get("TELEGRAM_BASE_SHA"))
     session, is_new = load_session()
     client = TelegramClient(session, API_ID, API_HASH)
     try:
@@ -163,20 +226,7 @@ async def main():
         print("[-] Or run once with SESSION_STRING from a machine that already logged in.")
         raise
     try:
-        caption = [""] * len(files)
-        caption[-1] = get_caption()
-        print("[+] Caption: ")
-        print("---")
-        print(caption)
-        print("---")
-        print("[+] Sending")
-        await client.send_file(
-            entity=CHAT_ID,
-            file=files,
-            caption=caption,
-            reply_to=MESSAGE_THREAD_ID,
-            parse_mode="html",
-        )
+        await send_build(client, files, caption, changelog)
         print("[+] Done!")
     finally:
         await client.disconnect()
@@ -186,4 +236,5 @@ if __name__ == "__main__":
     try:
         asyncio.run(main())
     except Exception as e:
-        print(f"[-] An error occurred: {e}")
+        print(f"[-] An error occurred: {e}", file=sys.stderr)
+        sys.exit(1)
