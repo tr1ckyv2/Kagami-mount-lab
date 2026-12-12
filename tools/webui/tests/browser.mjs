@@ -661,21 +661,29 @@ try {
 
     await runCase(project, "native-external-mount-observed", async (page) => {
       assert.equal(await page.locator('[data-key="Kagami backend"] dd').innerText(), "None");
-      assert.equal(await page.locator('[data-key="External mounts"] dd').innerText(), "/system/bin/example");
-      assert.equal(await page.locator('[data-key="Mount namespace"] dd').innerText(), "4:123");
+      const details = page.locator('[data-key="native-diagnostics"]');
+      assert.equal(await details.locator('[data-key="Runtime activation"] dd').innerText(), "Not checked by Kagami");
+      assert.equal(await details.locator('[data-key="External mounts"] dd').innerText(), "Observed · 2");
+      assert.equal(await details.locator('[data-key="External mount target 1"] dd').innerText(), "/system/bin/example");
+      assert.equal(await details.locator('[data-key="External mount target 2"] dd').innerText(), "/system/etc/example");
+      assert.equal(await details.locator('[data-key="Mount namespace"] dd').innerText(), "4:123");
       assert.equal(await page.locator('[data-key="runtime-status"]').innerText(), "Native payload · external mount observed");
     }, {
-      query: "?tab=modules&view=module&id=sample",
+      query: "?tab=modules&view=module&id=zygisk_vector",
       fixture: { modules: [{
-        id: "sample", name: "Native fixture", native_only: true, rules: [],
+        id: "zygisk_vector", name: "Vector", native_only: true, rules: [],
         runtime: { state: "unknown", backend: "native", reason: "managed_by_root_provider",
-          external_mounts: { namespace_id: "4:123", targets: ["/system/bin/example"] } },
+          external_mounts: { namespace_id: "4:123", targets: ["/system/bin/example", "/system/etc/example"] } },
       }] },
     });
 
     await runCase(project, "native-module-options-and-runtime", async (page) => {
       assert.equal(await page.locator('[data-key="Kagami backend"] dd').innerText(), "None");
-      assert.equal(await page.locator('[data-key="External mounts"] dd').innerText(), "Unverified");
+      const details = page.locator('[data-key="native-diagnostics"]');
+      assert.equal(await details.locator('[data-key="Native payload"] dd').innerText(), "Detected in module files");
+      assert.equal(await details.locator('[data-key="Runtime activation"] dd').innerText(), "Not checked by Kagami");
+      assert.equal(await details.locator('[data-key="External mounts"] dd').innerText(), "Unverified");
+      assert.equal(await details.locator('[data-key="External mount target 1"]').count(), 0);
       const status = page.locator('[data-key="runtime-status"]');
       assert.equal(await status.innerText(), "Native payload · mount status unverified");
       assert.equal(await status.getAttribute("data-runtime-state"), "unknown");
@@ -685,12 +693,12 @@ try {
       await page.locator('#editor input[value="none"]').check();
       await page.locator(selector("dialog-save")).click();
       await page.locator("#editor").waitFor({ state: "hidden" });
-      await page.locator('[data-key="save-module:native_payload:mode"]').getByText("Kagami preference saved.", { exact: true }).waitFor();
+      await page.locator('[data-key="save-module:zygisk_lsposed:mode"]').getByText("Kagami preference saved.", { exact: true }).waitFor();
       assert.equal(await status.getAttribute("data-runtime-state"), "unknown");
     }, {
-      query: "?tab=modules&view=module&id=native_payload",
+      query: "?tab=modules&view=module&id=zygisk_lsposed",
       fixture: { modules: [{
-        id: "native_payload", name: "Native fixture", native_only: true, mode: "overlay", rules: [],
+        id: "zygisk_lsposed", name: "LSPosed", native_only: true, mode: "overlay", rules: [],
         runtime: { state: "unknown", backend: "native", reason: "managed_by_root_provider" },
       }] },
     });

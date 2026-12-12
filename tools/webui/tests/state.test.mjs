@@ -346,3 +346,24 @@ test('Status reports live target counts and current boot results independently',
   assert.match(html, /<dt>OverlayFS<\/dt><dd>Failed<\/dd>/);
   assert.match(html, /<dt>Module symlinks created by Magic Mount<\/dt><dd>3<\/dd>/);
 });
+
+test('native diagnostics separates observed targets from activation and hides stale evidence', () => {
+  const { state } = createStore({});
+  state.route = { tab: 'modules', view: 'module', id: 'zygisk_vector' };
+  const module = { id: 'zygisk_vector', name: 'Vector', mode: 'auto', rules: [], nativeOnly: true,
+    runtime: { backend: 'native', state: 'unknown', externalMounts: { namespace_id: '4:123',
+      targets: ['/system/etc/example', '/system/etc/<escaped>'] } } };
+  state.resources.modules = { ready: true, loading: false, error: '', data: [module] };
+  let html = renderPage(state);
+  assert.match(html, /Native module diagnostics/);
+  assert.match(html, /Not checked by Kagami/);
+  assert.match(html, /Observed · 2/);
+  assert.match(html, /\/system\/etc\/&lt;escaped&gt;/);
+  state.resources.modules.error = 'refresh failed';
+  html = renderPage(state);
+  assert.doesNotMatch(html, /Observed · 2|\/system\/etc\/example/);
+  state.resources.modules.error = '';
+  module.nativeOnly = false;
+  module.runtime = { backend: 'kasumi', state: 'mounted' };
+  assert.doesNotMatch(renderPage(state), /Native module diagnostics/);
+});
