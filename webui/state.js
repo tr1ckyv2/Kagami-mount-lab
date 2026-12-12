@@ -39,9 +39,22 @@ export function createStore(api, notify = () => {}) {
     notify();
     return names.every(name => !resources[name].error);
   }
-  const refresh = names => schedule(() => read(names));
+  // Share only consecutive, identical module-list reads, even in the queue.
+  // A different refresh or queued mutation begins a new observation.
+  let moduleRefresh;
+  function refresh(names) {
+    names = [...new Set(names)];
+    const modulesOnly = names.length === 1 && names[0] === 'modules';
+    if (modulesOnly && moduleRefresh) return moduleRefresh;
+    const promise = schedule(() => read(names));
+    moduleRefresh = modulesOnly ? promise : null;
+    const clear = () => { if (moduleRefresh === promise) moduleRefresh = null; };
+    void promise.then(clear, clear);
+    return promise;
+  }
   function mutate(key, operation, { reload = [], success = 'ui.saved', pendingConfig = null } = {}) {
     if (state.mutations[key]?.phase === 'saving') return state.mutations[key].promise;
+    moduleRefresh = null;
     const previous = state.mutations[key];
     // A successful write with a failed read must only retry its readback.
     const unknownOutcome = previous?.phase === 'unknown' && previous.operation === operation;

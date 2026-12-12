@@ -218,3 +218,51 @@ test('about page shows fork branding, banner and upstream credits', () => {
   assert.match(html, /Anatdx/);
   assert.match(html, /KOWX712/);
 });
+
+test('module-only refreshes coalesce only until a different queued operation', async () => {
+  const gate = deferred();
+  let scans = 0;
+  const store = createStore({
+    async scanModules() {
+      scans++;
+      if (scans === 1) await gate.promise;
+      return [{ id: 'm' + scans }];
+    },
+  });
+  const first = store.refresh(['modules']);
+  const duplicate = store.refresh(['modules', 'modules']);
+  assert.equal(first, duplicate);
+  const barrier = store.mutate('test', async () => {}, { reload: ['modules'] });
+  const after = store.refresh(['modules']);
+  assert.notEqual(first, after);
+  gate.resolve();
+  assert.deepEqual(await Promise.all([first, duplicate, barrier, after]), [true, true, true, true]);
+  assert.equal(scans, 3);
+  await store.refresh(['modules']);
+  assert.equal(scans, 4);
+});
+
+test('module search indexes each successful snapshot once and preserves stale errors', () => {
+  const { state } = createStore({});
+  state.route = { tab: 'modules' };
+  state.moduleFilter = 'all';
+  state.moduleSearch = 'FIRST';
+  let descriptionReads = 0;
+  const first = { id: 'first', name: 'First', get description() { descriptionReads++; return 'example'; } };
+  const resource = state.resources.modules;
+  assert.doesNotMatch(renderPage(state), /data-id="first"/);
+  Object.assign(resource, { data: [first], ready: true });
+  assert.match(renderPage(state), /data-id="first"/);
+  state.moduleSearch = 'example';
+  assert.match(renderPage(state), /data-id="first"/);
+  assert.equal(descriptionReads, 1);
+  resource.error = 'scan unavailable';
+  assert.match(renderPage(state), /scan unavailable/);
+  assert.match(renderPage(state), /data-id="first"/);
+  state.moduleFilter = 'active';
+  assert.doesNotMatch(renderPage(state), /data-id="first"/);
+  Object.assign(resource, { error: '', data: [{ id: 'second', name: 'needle & name', description: 'example' }] });
+  state.moduleFilter = 'all';
+  assert.doesNotMatch(renderPage(state), /data-id="first"/);
+  assert.match(renderPage(state), /needle &amp; name/);
+});

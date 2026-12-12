@@ -112,14 +112,27 @@ function status(s) {
     <details class="section disclosure" data-key="system-details"><summary>${e(t('ui.statusDetails'))}${icon('chevron-down')}</summary>${info([[t('status.kernel'), system.kernel, true], [t('status.selinux'), system.selinux], [t('status.mountBase'), system.mountBase, true]])}</details>
     <details class="section disclosure" data-key="partition-details"><summary>${e(t('status.partitions'))}${icon('chevron-down')}</summary>${info((system.detectedPartitions || []).map(part => [part.name, `${part.mount_point} · ${part.fs_type}`, true]))}</details>`;
 }
+// Successful reads replace the array; never reuse search labels across snapshots.
+const moduleSearchIndexes = new WeakMap();
+function moduleSearchIndex(snapshot) {
+  let index = moduleSearchIndexes.get(snapshot);
+  if (!index) {
+    index = snapshot.filter(module => module.id !== 'kagami_mount_lab')
+      .map(module => ({ module, text: `${module.name} ${module.id} ${module.description}`.toLocaleLowerCase() }));
+    moduleSearchIndexes.set(snapshot, index);
+  }
+  return index;
+}
 export function moduleResults(s) {
-  if (s.moduleFilter === 'active' && s.resources.modules.error) return '';
+  const resource = s.resources.modules;
+  if (!resource.ready || (s.moduleFilter === 'active' && resource.error)) return '';
   const needle = s.moduleSearch.toLocaleLowerCase();
-  const modules = data(s, 'modules', [])
-    .filter(module => module.id !== 'kagami_mount_lab')
-    .filter(module => `${module.name} ${module.id} ${module.description}`.toLocaleLowerCase().includes(needle))
-    .filter(module => s.moduleFilter === 'all' || (s.moduleFilter === 'active' ? isMounted(module) : module.mode === s.moduleFilter));
-  if (!s.resources.modules.ready) return '';
+  const modules = [];
+  for (const { module, text } of moduleSearchIndex(resource.data ?? [])) {
+    if (!text.includes(needle)) continue;
+    if (s.moduleFilter !== 'all' && !(s.moduleFilter === 'active' ? isMounted(module) : module.mode === s.moduleFilter)) continue;
+    modules.push(module);
+  }
   if (!modules.length) return empty(t(s.moduleSearch || s.moduleFilter !== 'all' ? 'ui.noResults' : 'modules.noModules'));
   return list(modules.map(module => `<button type="button" class="list-row module-row" data-action="module-detail" data-id="${e(module.id)}" data-key="${e(module.id)}"><span class="row-symbol">${icon('layers')}</span><span class="row-copy"><strong title="${e(module.name)}">${e(module.name)}</strong><small>${e(module.id)}${module.version ? ` · ${e(module.version)}` : ''}</small><span class="module-meta">${moduleBadges(module, Boolean(s.resources.modules.error))}</span></span>${icon('chevron-right', 'chevron')}<md-ripple></md-ripple></button>`).join(''));
 }
