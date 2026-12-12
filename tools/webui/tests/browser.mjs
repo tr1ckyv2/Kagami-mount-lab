@@ -341,7 +341,7 @@ try {
     await runCase(project, "hosts-live-kasumi", async page => {
       await navigate(page, "hosts");
       const card = page.locator('[data-key="hosts-live"]');
-      await page.locator('[data-key="hosts-live"] + [data-key="hosts-downloads"]').waitFor();
+      await page.locator('[data-key="hosts-live"] + [data-key="hosts-blocking"]').waitFor();
       await card.getByText("Hosts loaded", { exact: true }).waitFor();
       await card.getByRole("button", { name: "Unload hosts", exact: true }).click();
       await card.getByText("Hosts not loaded", { exact: true }).waitFor();

@@ -229,12 +229,7 @@ function hostsPage(s) {
     overlay: 'OverlayFS layers your hosts file over the system copy, keeping the original intact.',
     magic: 'Magic Mount uses a bind mount to present your hosts file at the system path.',
   }[status.mode];
-  return (note ? `<p class="hosts-note">${e(note)}</p>` : '') + dnsRouting(s) + error(s, 'hosts') + section('Blocking records', info([['Unique domains in last prepared hosts file', status.count?.toLocaleString()]])) +
-    section('Protocol selection', list([['off', 'Off'], ['kasumi', kasumiReady ? 'Kasumi (Recommended)' : 'Kasumi (Load Kernel Module First)'], ['overlay', 'OverlayFS'], ['magic', 'Magic Mount']].map(([value, label]) =>
-      row({ title: label, action: 'hosts-protocol', data: { 'data-mode': value }, trailing: value === status.mode ? icon('check') : '<span></span>',
-        disabled: !s.resources.hosts.ready || Boolean(s.resources.hosts.error || (status.conflict && value !== 'off') || (value === 'kasumi' && !kasumiReady)) })).join('')) +
-      `<p class="supporting">${status.conflict ? e(`Remove ${status.conflict} to enable hosts.`) : e(t('ui.nextBoot'))}</p>`) +
-    section('Systemless hosts', list(actions.map(([title, subtitle, action]) => row({ title, subtitle, action, symbol: 'list' })).join(''))) +
+  return (note ? `<p class="hosts-note">${e(note)}</p>` : '') + dnsRouting(s) + error(s, 'hosts') +
     section('Live hosts', `<div class="runtime-overview" data-key="hosts-live-status"><span class="runtime-symbol">${icon('activity')}</span><div><h2>${e(runtimeLabel)}</h2><p>${e(mountNames[status.mounted] ?? 'No verified mount')}</p></div></div>` +
       info([['Saved backend', mountNames[status.mode] ?? 'Off'], ['Prepared at boot', mountNames[status.prepared]],
         ['Mount target', status.mounted ? '/system/etc/hosts' : null, true]]) +
@@ -244,6 +239,13 @@ function hostsPage(s) {
         : '<p class="supporting">Live controls reuse this boot’s prepared list. Backend changes apply after reboot.</p>'),
       { key: 'hosts-live', action: button('hosts-live', liveOperation === 'load' ? 'Load hosts' : 'Unload hosts',
         { 'data-operation': liveOperation, disabled: !canToggle }) }) +
+    section('Blocking records', info([['Unique domains in last prepared hosts file', status.count?.toLocaleString()]]),
+      { key: 'hosts-blocking' }) +
+    section('Protocol selection', list([['off', 'Off'], ['kasumi', kasumiReady ? 'Kasumi (Recommended)' : 'Kasumi (Load Kernel Module First)'], ['overlay', 'OverlayFS'], ['magic', 'Magic Mount']].map(([value, label]) =>
+      row({ title: label, action: 'hosts-protocol', data: { 'data-mode': value }, trailing: value === status.mode ? icon('check') : '<span></span>',
+        disabled: !s.resources.hosts.ready || Boolean(s.resources.hosts.error || (status.conflict && value !== 'off') || (value === 'kasumi' && !kasumiReady)) })).join('')) +
+      `<p class="supporting">${status.conflict ? e(`Remove ${status.conflict} to enable hosts.`) : e(t('ui.nextBoot'))}</p>`) +
+    section('Systemless hosts', list(actions.map(([title, subtitle, action]) => row({ title, subtitle, action, symbol: 'list' })).join(''))) +
     section('Last successful download', info((status.feeds || []).map(({ url, stamp }) => [url, stamp ? new Date(stamp * 1000).toLocaleString() : 'Never'])),
       { key: 'hosts-downloads' });
 }
