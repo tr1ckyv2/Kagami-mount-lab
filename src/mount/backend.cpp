@@ -691,7 +691,11 @@ MountReport mount_all_enabled_impl(const Config& config) {
     card << (ok ? "✅ Mount stage complete" : "❌ Mount stage failed · Check logs");
     const auto append_backend = [&](const char* name, std::size_t count, bool active,
                                     bool success) {
-        card << " · " << (!active ? "❌" : success ? "✅" : "⚠️") << ' ' << name << " ×" << count;
+        const char* indicator = "❌";
+        if (active) {
+            indicator = success ? "✅" : "⚠️";
+        }
+        card << " · " << indicator << ' ' << name << " ×" << count;
     };
     append_backend("Kasumi", kasumi_set.size(), manage_kasumi, kasumi_ok);
     append_backend("OverlayFS", overlay_set.size(), !overlay_set.empty(), non_kasumi_mounts_ok);
