@@ -1,8 +1,7 @@
-
 schemaVersion: 1
 id: kagami_mount_lab
 name: Kagami Mount Lab
-summary: An enhanced Android metamodule featuring Kasumi, OverlayFS, Magic Mount, systemless hosts and advanced mount diagnostics.
+summary: An Android metamodule designed for ARM64 GKI devices, featuring Kasumi kernel-level VFS mounting and optional mount visibility controls on compatible kernels, alongside OverlayFS, Magic Mount, systemless hosts and advanced mount diagnostics.
 description: README.md
 license: Apache-2.0
 homepage: https://github.com/tr1ckyv2/Kagami-mount-lab
@@ -17,6 +16,9 @@ authors:
 
 tags:
   - metamodule
+  - gki
+  - kernel
+  - lkm
   - systemless
   - overlayfs
   - magic-mount
