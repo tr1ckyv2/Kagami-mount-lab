@@ -36,7 +36,7 @@ const strings = [
   ['bypass.global', 'Global', '全局生效'],
   ['ui.moduleRulesApplied', 'Saved and applied to Kasumi.', '已保存并应用到 Kasumi。'],
   ['ui.nativePayload', 'Native payload', '原生组件'],
-  ['ui.nativeMountUnverified', 'Native payload · mount status unverified', '原生组件 · 挂载状态未验证'],
+  ['ui.nativeMountUnverified', 'Native payload · Kagami mount not required', '原生组件 · 无需 Kagami 挂载'],
   ['ui.kagamiBackend', 'Kagami backend', 'Kagami 挂载后端'],
   ['ui.nativeExternalObserved', 'Native payload · external mount observed', '原生组件 · 已观察到外部挂载'],
   ['ui.mountNamespace', 'Mount namespace', '挂载命名空间'],

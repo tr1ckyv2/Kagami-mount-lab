@@ -685,7 +685,7 @@ try {
       assert.equal(await details.locator('[data-key="External mounts"] dd').innerText(), "Unverified");
       assert.equal(await details.locator('[data-key="External mount target 1"]').count(), 0);
       const status = page.locator('[data-key="runtime-status"]');
-      assert.equal(await status.innerText(), "Native payload · mount status unverified");
+      assert.equal(await status.innerText(), "Native payload · Kagami mount not required");
       assert.equal(await status.getAttribute("data-runtime-state"), "unknown");
       assert.equal(await page.locator(selector("rule-add")).count(), 0);
       assert.equal(await page.locator(selector("module-mode")).count(), 0);
