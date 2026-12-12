@@ -385,3 +385,26 @@ test('Xposed filter shows Vector and LSPosed without classifying unrelated nativ
   assert.match(html, /data-id="zygisk_lsposed"/);
   assert.doesNotMatch(html, /data-id="other_native"/);
 });
+
+test('Zygisk provider roles match exact IDs independently of observed mounts', () => {
+  const { state } = createStore({});
+  state.route = { tab: 'modules', view: '', id: '' };
+  state.moduleSearch = '';
+  state.moduleFilter = 'zygisk-provider';
+  const providerIds = ['rezygisk', 'zygisksu', 'yukizygisk'];
+  const data = [...providerIds, 'zygisk_vector', 'zygisk_lsposed', 'zygisk_helper']
+    .map(id => ({ id, name: id, mode: 'auto', rules: [], nativeOnly: true,
+      runtime: { state: 'unknown', backend: 'native' } }));
+  state.resources.modules = { ready: true, loading: false, error: '', data };
+  const html = renderPage(state);
+  for (const id of providerIds) assert.match(html, new RegExp(`data-id="${id}"`));
+  for (const id of ['zygisk_vector', 'zygisk_lsposed', 'zygisk_helper']) {
+    assert.doesNotMatch(html, new RegExp(`data-id="${id}"`));
+  }
+  assert.match(html, /Zygisk provider/);
+  assert.doesNotMatch(html, /data-runtime-state="mounted"/);
+  state.route = { tab: 'modules', view: 'module', id: 'yukizygisk' };
+  const detail = renderPage(state);
+  assert.match(detail, /<dt>Module role<\/dt><dd>Zygisk provider<\/dd>/);
+  assert.match(detail, /Not checked by Kagami/);
+});

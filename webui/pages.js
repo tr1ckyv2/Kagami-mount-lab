@@ -63,6 +63,31 @@ const isMounted = module => !module.runtime?.error
   && ['overlay', 'magic', 'kasumi'].includes(module.runtime?.backend)
   && ['mounted', 'partial'].includes(module.runtime?.state);
 const isXposedFramework = module => ['zygisk_vector', 'zygisk_lsposed', 'riru_lsposed'].includes(module.id);
+// These are installed module identities only; they do not prove activation.
+const isZygiskProvider = module => ['rezygisk', 'zygisksu', 'yukizygisk'].includes(module.id);
+function moduleRole(module) {
+  if (isZygiskProvider(module)) return 'ui.zygiskProvider';
+  if (isXposedFramework(module)) return 'ui.xposedFramework';
+  return null;
+}
+function matchesModuleFilter(module, filter) {
+  switch (filter) {
+    case 'all': return true;
+    case 'active': return isMounted(module);
+    case 'xposed': return isXposedFramework(module);
+    case 'zygisk-provider': return isZygiskProvider(module);
+    default: return module.mode === filter;
+  }
+}
+function moduleFilterLabel(filter) {
+  switch (filter) {
+    case 'all': return t('ui.all');
+    case 'active': return t('ui.mounted');
+    case 'xposed': return t('ui.xposedFramework');
+    case 'zygisk-provider': return t('ui.zygiskProvider');
+    default: return modeLabel(filter);
+  }
+}
 function isNativeModule(module) {
   const backend = module.runtime?.backend;
   return backend === 'native' || (module.nativeOnly && (!backend || backend === 'none'));
@@ -75,7 +100,8 @@ function moduleBadges(module, readFailed = false) {
   const label = failed ? t('ui.mountReadFailed') : module.skipMount && state === 'unknown' ? t('ui.skipMount') : native ? t(runtime?.externalMounts ? 'ui.nativeExternalObserved' : 'ui.nativeMountUnverified') : state === 'unknown' ? t('ui.mountUnavailable')
     : `${runtime.backend && runtime.backend !== 'none' ? `${modeLabel(runtime.backend)} ` : ''}${t(state === 'mounted' ? 'ui.mounted' : state === 'partial' ? 'ui.partialMount' : 'ui.unmounted')}`;
   const pending = module.pending && !readFailed ? badge(t('ui.pendingActivation')) : '';
-  const framework = isXposedFramework(module) ? badge(t('ui.xposedFramework')) : '';
+  const role = moduleRole(module);
+  const framework = role ? badge(t(role)) : '';
   return `${pending}${framework}<span data-key="runtime-status" data-runtime-state="${e(state)}">${badge(label, failed ? 'danger' : state === 'mounted' ? 'success' : state === 'partial' ? 'warning' : 'muted')}</span>`;
 }
 function bootErrorCard(s) {
@@ -149,8 +175,7 @@ export function moduleResults(s) {
   const modules = [];
   for (const { module, text } of moduleSearchIndex(resource.data ?? [])) {
     if (!text.includes(needle)) continue;
-    const matchesFilter = s.moduleFilter === 'all' || (s.moduleFilter === 'xposed' ? isXposedFramework(module) : s.moduleFilter === 'active' ? isMounted(module) : module.mode === s.moduleFilter);
-    if (!matchesFilter) continue;
+    if (!matchesModuleFilter(module, s.moduleFilter)) continue;
     modules.push(module);
   }
   if (!modules.length) return empty(t(s.moduleSearch || s.moduleFilter !== 'all' ? 'ui.noResults' : 'modules.noModules'));
@@ -158,7 +183,7 @@ export function moduleResults(s) {
 }
 function modules(s) {
   return `<div class="toolbar" data-key="module-toolbar">${search('module-search', s.moduleSearch, t('modules.search'))}${iconButton('module-filter', 'filter', t('ui.filter'))}</div>
-    <div class="list-heading" data-key="module-heading"><span>${e(s.moduleFilter === 'all' ? t('ui.all') : s.moduleFilter === 'xposed' ? t('ui.xposedFramework') : s.moduleFilter === 'active' ? t('ui.mounted') : modeLabel(s.moduleFilter))}</span>${button('open-view', t('modules.checkConflicts'), { 'data-view': 'conflicts' }, 'text')}</div>
+    <div class="list-heading" data-key="module-heading"><span>${e(moduleFilterLabel(s.moduleFilter))}</span>${button('open-view', t('modules.checkConflicts'), { 'data-view': 'conflicts' }, 'text')}</div>
     ${error(s, 'modules')}<div id="module-results" data-key="module-results">${moduleResults(s)}</div>`;
 }
 function bypassSwitch(s, checked, field, attributes, disabled, compact = false) {
@@ -200,7 +225,7 @@ function moduleDetail(s) {
     ${nativeDiagnostics(module, Boolean(s.resources.modules.error))}
     ${nativeFramework ? '' : section(t('ui.mounting'), `${list(row({ title: t('ui.configMode'), subtitle: modeLabel(module.mode), symbol: 'git-branch', action: 'module-mode', data: { 'data-id': module.id }, disabled }))}${mutation(s, `module:${module.id}:mode`)}${bypassSwitch(s, module.bypass, 'module_bypass', `data-id="${e(module.id)}"`, disabled || module.nativeOnly)}${mutation(s, `module:${module.id}:bypass`)}<p class="supporting">${e(t(module.skipMount ? 'ui.skipMountScope' : module.nativeOnly ? 'ui.nativeMountScope' : 'ui.mountBackendNextBoot'))}</p>${info(mountDetails)}`, { key: 'module-mode' })}
     ${nativeFramework ? '' : section(t('modules.rules'), `${module.rules.length ? `<div class="row-list">${module.rules.map(rule => `<div class="rule-row" data-key="${e(rule.path)}"><button class="rule-content" data-action="rule-edit" data-id="${e(module.id)}" data-path="${e(rule.path)}" ${disabled || module.nativeOnly ? 'disabled' : ''}><code dir="ltr">${e(rule.path)}</code><span>${e(modeLabel(rule.mode))}${module.bypass || rule.bypass ? ` · ${e(t('bypass.title'))}` : ''}</span></button>${iconButton('rule-remove', 'trash-2', t('ui.remove'), { 'data-id': module.id, 'data-path': rule.path, disabled })}</div>`).join('')}</div>` : empty(t('ui.empty'), 'list')}${Object.keys(s.mutations).filter(key => key.startsWith(`module:${module.id}:rule`)).map(key => mutation(s, key)).join('')}`, { key: 'module-rules', action: button('rule-add', t('modules.addRule'), { 'data-id': module.id, disabled: disabled || module.nativeOnly }, 'tonal', 'plus') })}
-    ${section(t('ui.moduleInfo'), info([[t('ui.id'), module.id, true], [t('ui.author'), module.author || '—'], [t('modules.path'), module.path, true]]), { key: 'module-info' })}`;
+    ${section(t('ui.moduleInfo'), info([[t('ui.id'), module.id, true], [t('ui.author'), module.author || '—'], ...(moduleRole(module) ? [[t('ui.moduleRole'), t(moduleRole(module))]] : []), [t('modules.path'), module.path, true]]), { key: 'module-info' })}`;
 }
 function kasumi(s) {
   const system = data(s, 'system'), lkm = data(s, 'lkm');

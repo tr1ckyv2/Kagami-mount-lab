@@ -42,6 +42,8 @@ const strings = [
   ['ui.mountNamespace', 'Mount namespace', '挂载命名空间'],
   ['ui.externalMounts', 'External mounts', '外部挂载'],
   ['ui.xposedFramework', 'Xposed framework', 'Xposed 框架'],
+  ['ui.zygiskProvider', 'Zygisk provider', 'Zygisk 提供组件'],
+  ['ui.moduleRole', 'Module role', '模块角色'],
   ['ui.xposedCompatibility', 'Xposed compatibility', 'Xposed 兼容性'],
   ['ui.xposedInstalledVersion', 'Installed version', '已安装版本'],
   ['ui.xposedMountOwner', 'Mount management', '挂载管理'],
