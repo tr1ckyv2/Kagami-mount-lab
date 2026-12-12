@@ -131,6 +131,27 @@ function normalizeConfig(rawConfig) {
   return normalized;
 }
 
+// The running kernel configuration is immutable for the lifetime of the WebUI.
+let nomountSetting;
+async function readNomountSetting() {
+  if (nomountSetting) return nomountSetting;
+  const result = await exec(`config=$(gzip -dc /proc/config.gz 2>/dev/null) || exit 1
+case "
+$config
+" in
+  *'
+CONFIG_NOMOUNT=y
+'*) echo y ;;
+  *'
+CONFIG_NOMOUNT=m
+'*) echo m ;;
+  *) echo n ;;
+esac`);
+  const value = result.stdout?.trim();
+  if (result.errno === 0 && ['y', 'm', 'n'].includes(value)) nomountSetting = value;
+  return nomountSetting;
+}
+
 async function checkedExec(command) {
   const result = await exec(command);
   if (result.errno !== 0) {
@@ -924,6 +945,17 @@ const realApi = {
   async getLkmStatus() {
     const data = objectResponse(await execJson(`${PATHS.BINARY} api lkm`));
     if (typeof data.loaded !== "boolean" && data.builtin !== true) throw new Error("Invalid LKM status response");
+    if (!data.loaded && (!data.builtin || data.available === false)) {
+      data.nomount = await readNomountSetting();
+      if (!data.last_error) {
+        const log = await exec(`tail -n 800 '${PATHS.DEFAULT_LOG}' 2>/dev/null | awk '
+          /\\[lkm\\] load requested/ { reason="" }
+          /^loader: finit_module/ { reason=$0 }
+          /\\[ERROR\\] \\[lkm\\]/ && !reason { reason=$0 }
+          END { print substr(reason, 1, 400) }'`);
+        data.last_error = log.stdout?.trim();
+      }
+    }
     return { ...data, valid: true };
   },
 

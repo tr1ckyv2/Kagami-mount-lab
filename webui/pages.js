@@ -172,6 +172,15 @@ function kasumi(s) {
   return `${error(s, 'system')}${error(s, 'config')}
     ${system.kasumiMismatch ? notice(t('status.kasumiMismatch'), system.mismatchMessage, 'danger') : ''}
     <div class="runtime-overview ${system.kasumiMismatch ? 'danger' : ''}" data-key="kasumi-status"><span class="runtime-symbol">${icon('cpu')}</span><div><h2>Kasumi</h2><p>${e(s.resources.system.error || !s.resources.system.ready ? t('ui.unknown') : available ? t('ui.available') : t('ui.unavailable'))}${lkm.builtin ? ` · ${e(t('ui.builtin'))}` : ''}</p></div></div>
+    ${s.resources.system.ready && !s.resources.system.error && !available && s.resources.lkm.ready && !s.resources.lkm.error
+      ? info([
+        ['Kasumi status detail', lkm.last_error || (system.kasumiMismatch ? system.mismatchMessage
+          : lkm.loaded || lkm.builtin ? 'Kernel interface unavailable'
+          : !lkm.asset ? 'No matching Kasumi module found'
+          : !lkm.autoload ? 'Automatic module loading is off' : 'Load failure cause unknown')],
+        ['CONFIG_NOMOUNT', lkm.nomount === 'y' ? 'Built into kernel (y)' : lkm.nomount === 'm' ? 'Module (m)'
+          : lkm.nomount === 'n' ? 'Disabled or absent' : 'Unverified'],
+      ]) : ''}
     ${section(t('ui.behavior'), settings(s, ['kasumi_enabled', 'enable_stealth']), { key: 'kasumi-behavior' })}
     ${section(t('ui.protection'), settings(s, ['enable_mount_hide', 'enable_overlay_xattr_hide', 'enable_maps_spoof', 'enable_statfs_spoof', 'enable_selinux_fix']), { key: 'kasumi-visibility' })}
     ${section(t('ui.features'), list(viewRow('lkm', '', lkm.builtin ? t('ui.builtin') : t('ui.external'), 'cpu') + viewRow('hide', '', t('hideRules.subtitle'), 'eye-off') + viewRow('rules', '', '', 'list') + viewRow('diagnostics', '', t('kasumi.hooks.title'), 'terminal')), { key: 'kasumi-links' })}`;
@@ -184,7 +193,9 @@ function dnsRouting(s) {
     [t('dns.boot'), t(`dns.state.${route.state}`)],
     [t('dns.applied'), route.applied ? t(`dns.profile.${route.applied}`) : null],
   ]) : error(s, 'dns');
-  return section(t('dns.title'), status + `<p class="supporting">${e(t('dns.note'))}</p>`,
+  const connected = resource.ready && !resource.error && route.state === 'connected';
+  const card = connected ? `<div class="runtime-overview" data-key="dns-connected"><span class="runtime-symbol">${icon('activity')}</span><div><h2>Connected</h2><p>${e(t(`dns.profile.${route.applied}`))} (IPv4)</p></div></div>` : '';
+  return card + section(t('dns.title'), status + `<p class="supporting">${e(t('dns.note'))}</p>`,
     { key: 'dns-routing', action: button('dns-editor', t('dns.configure'), { disabled: !resource.ready || Boolean(resource.error) }) });
 }
 function hostsPage(s) {
