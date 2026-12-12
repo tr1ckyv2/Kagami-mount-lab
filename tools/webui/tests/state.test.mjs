@@ -280,6 +280,8 @@ test('Hosts renders a single action for verified runtime state and unavailable K
   assert.match(html, /data-mode="kasumi"[^>]*>.*?Kasumi \(Load Kernel Module First\)/s);
   assert.match(html, /<button[^>]*disabled[^>]*data-mode="kasumi"/);
   assert.equal((html.match(/data-action="hosts-live"/g) || []).length, 1);
+  assert.match(html, /<\/section>\s*<section[^>]*data-key="hosts-downloads"/);
+  assert.ok(html.indexOf('data-key="hosts-live"') < html.indexOf('data-key="hosts-downloads"'));
   assert.match(html, /data-operation="unload"[^>]*disabled/);
   state.resources.hosts.data.mounted = 'kasumi';
   state.resources.hosts.data.live = 'unloaded';
