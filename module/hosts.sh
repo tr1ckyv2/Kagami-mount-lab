@@ -52,6 +52,41 @@ case "${1:-}" in
         echo "$2" > "$tmp"
         printf '%s\n' "$3" | entries >> "$tmp" || fail "Enter a domain or an IPv4/::1 address and hostname per line."
         mv -f "$tmp" "$settings" ;;
+    load|unload)
+        other=$(conflict)
+        [ -z "$other" ] || fail "Remove $other before changing live hosts."
+        boot=$(cat /proc/sys/kernel/random/boot_id)
+        [ -r "$run/hosts-ready" ] && read -r prepared mode < "$run/hosts-ready" &&
+            [ "$prepared" = "$boot" ] || fail "Enable a hosts protocol and boot once to prepare live controls."
+        active=$run/hosts-payload/system/etc/hosts
+        original=$run/hosts.original
+        full=$run/hosts.full
+        [ -f "$original" ] && [ -f "$full" ] && [ -f "$active" ] && [ ! -L "$active" ] ||
+            fail "Live snapshots unavailable. Reboot once to prepare them."
+        exec 9>"$run/hosts.live.lock"
+        flock -x 9 || fail "Cannot lock the live hosts file."
+        # Mutate only our private source. Bind mounts may pin its inode.
+        # The original bytes are an exact prefix of the prepared file.
+        target=/proc/1/root/system/etc/hosts
+        cmp -s "$target" "$active" || fail "The active hosts view differs from Kagami's payload."
+        size=$(wc -c < "$original")
+        case "$1" in
+            unload)
+                cmp -s "$active" "$original" && exit 0
+                cmp -s "$active" "$full" || fail "Prepared hosts changed unexpectedly."
+                truncate -s "$size" "$active"
+                if ! cmp -s "$target" "$original"; then
+                    tail -c "+$((size + 1))" "$full" >> "$active"
+                    fail "This backend does not expose live payload changes."
+                fi ;;
+            load)
+                cmp -s "$active" "$full" && exit 0
+                cmp -s "$active" "$original" || fail "Live hosts changed unexpectedly."
+                if ! tail -c "+$((size + 1))" "$full" >> "$active" || ! cmp -s "$target" "$full"; then
+                    truncate -s "$size" "$active"
+                    fail "Could not activate the prepared hosts file."
+                fi ;;
+        esac ;;
     prepare)
         [ -f "$settings" ] || exit 0
         boot=$(cat /proc/sys/kernel/random/boot_id)
@@ -69,7 +104,8 @@ case "${1:-}" in
         mkdir -p "$dir"
         tmp=$(mktemp "$dir/.hosts.XXXXXX")
         trap 'rm -f "$tmp"' EXIT
-        cat "$stock" > "$tmp"
+        cat "$stock" > "$run/hosts.original"
+        cat "$run/hosts.original" > "$tmp"
         printf '\n' >> "$tmp"
         mappings=$(entries <&3) || fail "Invalid saved hosts entries."
         rows=$(mktemp "$run/.rows.XXXXXX")
@@ -95,6 +131,8 @@ case "${1:-}" in
         ' "$rows.manual" "$rows" >> "$tmp"
         chmod 0644 "$tmp"
         if [ -x /system/bin/chcon ]; then /system/bin/chcon u:object_r:system_file:s0 "$tmp"; fi
+        cp "$tmp" "$run/hosts.full"
+        chmod 0600 "$run/hosts.full"
         mv -f "$tmp" "$dir/hosts"
         mv "$rows.count" "$base/hosts.count"
         printf '%s %s\n' "$boot" "$mode" > "$run/hosts-ready" ;;

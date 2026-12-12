@@ -14,7 +14,8 @@ class HostsTest(unittest.TestCase):
             (root / "hosts-sources.txt").write_text("")
             script = root / "hosts.sh"
             script.write_text(source.read_text().replace("/data/adb", tmp)
-                              .replace("/system/etc/hosts\n", str(root / "stock") + "\n", 1))
+                              .replace("/system/etc/hosts\n", str(root / "stock") + "\n", 1)
+                              .replace("/proc/1/root/system/etc/hosts", str(root / "visible")))
             (root / "stock").write_text("127.0.0.1 localhost\n")
             modules = root / "modules"
             modules.mkdir()
@@ -32,6 +33,19 @@ class HostsTest(unittest.TestCase):
                 self.assertEqual((state / "hosts-ready").read_text().split()[1], mode)
                 self.assertEqual((state / "hosts-payload/system/etc/hosts").read_text(),
                                  "127.0.0.1 localhost\n\n0.0.0.0 ads.example\n192.0.2.1 local.example\n")
+                visible = root / "visible"
+                payload = state / "hosts-payload/system/etc/hosts"
+                visible.hardlink_to(payload)
+                expected = payload.read_bytes()
+                for action in ("unload", "unload", "load", "load"):
+                    run(action)
+                    self.assertEqual(visible.read_bytes(), expected if action == "load"
+                                     else (root / "stock").read_bytes())
+                visible.unlink()
+                visible.write_bytes(expected)
+                run("unload", ok=False)
+                self.assertEqual(payload.read_bytes(), expected)
+                visible.unlink()
             def feeds(*args):
                 return subprocess.check_output(["sh", root / "hosts-feeds.sh", *args], text=True)
 
