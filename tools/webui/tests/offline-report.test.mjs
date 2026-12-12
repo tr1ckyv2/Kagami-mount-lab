@@ -82,3 +82,21 @@ test('compares source health by status counts and rejects a different report typ
   assert.equal(compareOfflineReports(first, second).mode, 'counts');
   assert.equal(compareOfflineReports(first, parse(inventory)), null);
 });
+
+test('boot report ignores stale and unrecognized fields', async () => {
+  const { bootReport } = await import('../../../webui/boot-report.js');
+  const recover = { ready: true, data: { mounting_disabled: true, boot_attempts: 3, max_attempts: 3, private: 'private-data' } };
+  const meta = { ready: true, data: { mount_stage_result: '7', path: '/private/path' } };
+  const report = bootReport({ recovery: recover, meta });
+  assert.deepEqual(report.signals, ['protection_paused', 'mount_failed']);
+  assert.equal(report.mount_exit_code, 7);
+  assert.doesNotMatch(JSON.stringify(report), /private/);
+  const stale = bootReport({ recovery: { ...recover, error: 'stale' }, meta: { ...meta, error: 'stale' } });
+  assert.deepEqual(stale.signals, ['snapshot_unavailable']);
+  assert.equal(stale.mount_exit_code, null);
+  assert.equal(stale.unconfirmed_boots, null);
+  const observing = { ...recover, data: { ...recover.data, mounting_disabled: false } };
+  for (const stage of ['running', '0', '256', 'unrecognized']) {
+    assert.deepEqual(bootReport({ recovery: observing, meta: { ready: true, data: { mount_stage_result: stage } } }).signals, []);
+  }
+});

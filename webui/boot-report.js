@@ -1,0 +1,17 @@
+/* SPDX-License-Identifier: MIT */
+const current = resource => resource?.ready && !resource.error ? resource.data : null;
+const count = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
+
+export function bootReport(resources) {
+  const recovery = current(resources.recovery);
+  const stage = current(resources.meta)?.mount_stage_result;
+  const code = typeof stage === 'string' && /^(0|[1-9][0-9]{0,2})$/.test(stage) && Number(stage) <= 255 ? Number(stage) : null;
+  const mountStatus = stage === 'running' ? 'running' : code === null ? 'unknown' : code === 0 ? 'completed' : 'failed';
+  const recoveryStatus = recovery?.mounting_disabled === true ? 'paused' : recovery?.mounting_disabled === false ? 'monitoring' : 'unknown';
+  const signals = [];
+  if (recoveryStatus === 'paused') signals.push('protection_paused');
+  if (mountStatus === 'failed') signals.push('mount_failed');
+  if (resources.recovery?.error || resources.meta?.error) signals.push('snapshot_unavailable');
+  return { schema_version: 1, signals, mount_status: mountStatus, mount_exit_code: code,
+    protection_status: recoveryStatus, unconfirmed_boots: count(recovery?.boot_attempts), threshold: count(recovery?.max_attempts) };
+}

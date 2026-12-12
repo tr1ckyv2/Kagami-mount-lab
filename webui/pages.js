@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { LANGUAGE_OPTIONS } from './i18n.js';
+import { bootReport } from './boot-report.js';
 import { e, t, icon, iconButton, button, row, section, info, badge, empty, notice, resourceState, modeLabel, search } from './ui.js';
 
 export const TABS = [
@@ -71,6 +72,16 @@ function moduleBadges(module, readFailed = false) {
   const pending = module.pending && !readFailed ? badge(t('ui.pendingActivation')) : '';
   return `${pending}<span data-key="runtime-status" data-runtime-state="${e(state)}">${badge(label, failed ? 'danger' : state === 'mounted' ? 'success' : state === 'partial' ? 'warning' : 'muted')}</span>`;
 }
+function bootErrorCard(s) {
+  const report = bootReport(s.resources);
+  if (!report.signals.length) return '';
+  const reasons = `<ul>${report.signals.map(signal => `<li>${e(t(`boot.signal.${signal}`))}</li>`).join('')}</ul>`;
+  const fields = info([[t('ui.bootResult'), t(`boot.mount.${report.mount_status}`)],
+    [t('boot.exit'), report.mount_exit_code], [t('ui.unconfirmedBoots'),
+      report.unconfirmed_boots === null || report.threshold === null ? null : `${report.unconfirmed_boots} / ${report.threshold}`]]);
+  return section(t('boot.title'), `<p class="supporting">${e(t('boot.scope'))}</p>${reasons}${fields}<div class="toolbar" style="flex-wrap:wrap">${button('copy-boot-report', t('boot.copy'))}${button('open-boot-logs', t('boot.openLogs'))}</div>`, { key: 'boot-error' });
+}
+
 function status(s) {
   const system = data(s, 'system'), storage = data(s, 'storage'), lkm = data(s, 'lkm'), recovery = data(s, 'recovery');
   const ready = s.resources.system.ready && !s.resources.system.error;
@@ -92,6 +103,7 @@ function status(s) {
       [t('ui.unconfirmedBoots'), recoveryReady ? `${recovery.boot_attempts} / ${recovery.max_attempts}` : '—']]) +
       (recoveryDisabled ? notice(t('ui.recoveryTitle'), t('ui.recoveryDesc'), 'danger', button('recovery-reset', t('ui.recoveryReset'), { disabled: s.mutations['recovery:reset']?.phase === 'saving' }, 'filled')) : '') +
       mutation(s, 'recovery:reset') + error(s, 'recovery'), { key: 'boot-protection' })}
+    ${bootErrorCard(s)}
     ${error(s, 'system')}${error(s, 'modules')}
     <div class="metrics" data-key="metrics"><div class="metric" data-key="mounted-count"><strong>${mounted}</strong><span>${e(t('ui.moduleCount'))}</span></div><div class="metric" data-key="module-count"><strong>${count('modules')}</strong><span>${e(t('ui.moduleTotal'))}</span></div></div>
     ${section(t('ui.mountDetails'), info([[t('ui.selectedHook'), meta.selected_metamodule || t('ui.unknown'), true], [t('ui.bootResult'), stage], [t('status.totalMounts'), ready ? system.mountStats?.total_mounts : null], ['OverlayFS', ready ? system.mountStats?.overlayfs_mounts : null], ['Kasumi', ready ? t(system.kasumiAvailable ? 'ui.available' : 'ui.unavailable') : null], [t('ui.lkmManagement'), s.resources.lkm.error ? t('ui.unknown') : lkm.builtin ? t('ui.builtin') : lkm.loaded === true ? t('kasumi.lkm.loaded') : lkm.loaded === false ? t('kasumi.lkm.notLoaded') : null]]), { key: 'mounts' })}

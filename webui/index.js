@@ -7,6 +7,7 @@ import { enableEdgeToEdge, hasAsyncExec } from './assets/kernelsu.js';
 import { LANGUAGE_OPTIONS, getNavigatorLanguage } from './i18n.js';
 import { createStore } from './state.js';
 import { createNavigation } from './navigation.js';
+import { bootReport } from './boot-report.js';
 import { compareOfflineReports, MAX_REPORT_LENGTH, parseOfflineReport, redactOfflineComparison, redactOfflineReport } from './offline-report.js';
 import { TABS, FIELDS, configReady, configValue, renderPage, pageTitle, pageResources, moduleResults, logResults } from './pages.js';
 import { e, t, setLanguage, icon, iconButton, button, patchHtml, radioOptions, textField, modeLabel } from './ui.js';
@@ -487,6 +488,8 @@ async function handleAction(target) {
   if (action === 'offline-compare-copy') { if (state.offlineComparison) await copyText(JSON.stringify(redactOfflineComparison(state.offlineComparison), null, 2)); return; }
   if (action === 'offline-toggle') { state.offlineShowPaths = !state.offlineShowPaths; render(); return; }
   if (action === 'offline-copy') { if (state.offlineReport) await copyText(JSON.stringify(redactOfflineReport(state.offlineReport), null, 2)); return; }
+  if (action === 'copy-boot-report') { await copyText(JSON.stringify(bootReport(state.resources), null, 2)); return; }
+  if (action === 'open-boot-logs') { navigation.open('logs'); return; }
   if (action === 'copy-diagnostics') { await copyText(diagnosticSummary()); return; }
   if (action === 'copy-logs') {
     if (state.resources.logs.ready && !state.resources.logs.error) await copyText(state.resources.logs.data);

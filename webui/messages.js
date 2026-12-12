@@ -159,6 +159,18 @@ const strings = [
   ['offline.diff.hide', 'Hide changed paths', '隐藏变化路径'],
   ['offline.diff.previewLimit', 'Showing up to 20 paths per group and 12 module names per list.', '每组最多显示 20 条路径，每个列表最多显示 12 个模块名。'],
   ['offline.diff.copy', 'Copy redacted comparison', '复制脱敏比较结果'],
+  ['boot.title', 'Boot issue details', '启动问题详情'],
+  ['boot.scope', 'These are reported signals, not a confirmed cause of an Android boot failure.', '以下为已报告的信号，并非 Android 启动失败的确定原因。'],
+  ['boot.signal.protection_paused', 'Bootloop protection reports that mounting is paused.', '启动循环保护报告挂载已暂停。'],
+  ['boot.signal.mount_failed', 'The mount command returned a nonzero exit code this boot.', '本次启动的挂载命令返回了非零退出码。'],
+  ['boot.signal.snapshot_unavailable', 'Some status could not be read; its current value is unknown.', '部分状态无法读取，当前值未知。'],
+  ['boot.mount.running', 'Running', '运行中'],
+  ['boot.mount.completed', 'Completed', '已完成'],
+  ['boot.mount.failed', 'Nonzero exit', '非零退出'],
+  ['boot.mount.unknown', 'Unknown', '未知'],
+  ['boot.exit', 'Mount exit code', '挂载退出码'],
+  ['boot.copy', 'Copy redacted boot report', '复制脱敏启动报告'],
+  ['boot.openLogs', 'Open existing logs', '打开现有日志'],
 ];
 export const messages = {
   en: Object.fromEntries(strings.map(([key, en]) => [key, en])),

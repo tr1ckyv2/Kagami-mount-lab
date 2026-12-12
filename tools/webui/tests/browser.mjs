@@ -853,6 +853,30 @@ try {
       }, { fixture });
     }
 
+    await runCase(project, "boot-report-redacted", async page => {
+      const card = page.locator('[data-key="boot-error"]');
+      await card.getByText("The mount command returned a nonzero exit code this boot.", { exact: true }).waitFor();
+      await card.getByText("Bootloop protection reports that mounting is paused.", { exact: true }).waitFor();
+      await page.evaluate(() => Object.defineProperty(navigator, "clipboard", {
+        value: { writeText(value) { window.safeBootReport = JSON.parse(value); } },
+      }));
+      await card.locator(selector("copy-boot-report")).click();
+      const copied = await page.evaluate(() => window.safeBootReport);
+      assert.deepEqual(Object.keys(copied).sort(), ["mount_exit_code", "mount_status", "protection_status", "schema_version", "signals", "threshold", "unconfirmed_boots"]);
+      assert.deepEqual(copied.signals, ["protection_paused", "mount_failed"]);
+      assert.equal(copied.mount_exit_code, 7);
+      assert.equal(copied.protection_status, "paused");
+      assert.equal(copied.threshold, 3);
+      await card.locator(selector("open-boot-logs")).click();
+      await page.waitForFunction(() => new URL(location.href).searchParams.get("view") === "logs");
+    }, { fixture: { stageResult: "7", mountingDisabled: true } });
+
+    await runCase(project, "boot-report-snapshot-unavailable", async page => {
+      const card = page.locator('[data-key="boot-error"]');
+      await card.getByText("Some status could not be read; its current value is unknown.", { exact: true }).waitFor();
+      assert.equal(await card.getByText("Bootloop protection reports that mounting is paused.", { exact: true }).count(), 0);
+    }, { fixture: { failures: { "recovery status": true }, mountingDisabled: true } });
+
     await runCase(project, "boot-result-and-checkpoint-values", async (page) => {
       const mounts = page.locator('[data-key="mounts"]');
       await mounts.getByText("kagami_mount_lab", { exact: true }).waitFor();
