@@ -318,6 +318,7 @@ const mockState = {
     },
     mountStats: {
       total_mounts: 58,
+      kasumi_mapped_paths: 12,
       successful_mounts: 57,
       failed_mounts: 1,
       tmpfs_created: 4,

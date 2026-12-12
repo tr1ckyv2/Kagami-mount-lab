@@ -819,6 +819,18 @@ int print_system_json(output::Context& destination) {
         return true;
     });
 
+    std::optional<std::size_t> kasumi_paths;
+    if (version.status == kasumi::Status::Available) {
+        auto rules = kasumi::read_active_rules();
+        mount::module_runtime::KasumiObservation observation;
+        observation.ok = rules.ok;
+        observation.enabled = rules.enabled;
+        observation.text = std::move(rules.text);
+        kasumi_paths = mount::module_runtime::count_mapped_paths(observation);
+    } else if (version.status == kasumi::Status::NotPresent) {
+        kasumi_paths = 0;
+    }
+
     PreparedInput kernel;
     if (!kernel.prepare_file("/proc/version", error)) {
         output::err(destination, "kernel version read failed: ", std::strerror(error), '\n');
@@ -836,6 +848,7 @@ int print_system_json(output::Context& destination) {
                 ",\"successful_mounts\":", total_mounts,
                 ",\"failed_mounts\":0,\"tmpfs_created\":0,\"files_mounted\":0,\"dirs_mounted\":0,",
                 "\"symlinks_created\":0,\"overlayfs_mounts\":", overlay_mounts,
+                ",\"kasumi_mapped_paths\":", kasumi_paths ? std::to_string(*kasumi_paths) : "null",
                 ",\"success_rate\":", (total_mounts > 0 ? 100 : 0), "},",
                 "\"detectedPartitions\":");
     if (print_partitions_json(destination) != 0)

@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <iosfwd>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 #include "core/directory.hpp"
@@ -116,6 +117,9 @@ struct KasumiObservation {
     std::string error;
     std::string text;  // optional strict client LIST_RULES snapshot
 };
+
+// Count distinct effective ADD/MERGE targets; an unreadable snapshot is not zero.
+std::optional<std::size_t> count_mapped_paths(const KasumiObservation& observation);
 
 struct Summary {
     std::string state = "unknown";

@@ -1154,6 +1154,25 @@ void detail::finish_snapshot(SnapshotContext& context, const KasumiObservation& 
     }
 }
 
+std::optional<std::size_t> count_mapped_paths(const KasumiObservation& observation) {
+    if (!observation.ok)
+        return std::nullopt;
+    if (!observation.enabled)
+        return 0;
+    std::vector<RuleEvidence> decoded;
+    const auto* rules = &observation.rules;
+    if (!observation.text.empty()) {
+        if (!rules_from_text(observation.text, decoded))
+            return std::nullopt;
+        rules = &decoded;
+    }
+    std::set<std::string_view> targets;
+    for (const auto& rule : *rules)
+        if (rule.kind == "ADD" || rule.kind == "MERGE")
+            targets.insert(rule.path);
+    return targets.size();
+}
+
 Snapshot read_snapshot(const KasumiObservation& observation) {
     return read_snapshot_observed([&]() -> const KasumiObservation& { return observation; });
 }

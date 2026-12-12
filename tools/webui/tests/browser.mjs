@@ -318,6 +318,13 @@ try {
       assert.equal(await page.locator("#editor").isVisible(), false);
     }, { fixture: { acknowledged: false } });
 
+    await runCase(project, "status-kasumi-mount-total", async page => {
+      const card = page.locator('[data-key="mounts"]');
+      await card.locator('[data-key="Total mounts + mappings"] dd').getByText('2', { exact: true }).waitFor();
+      await card.locator('[data-key="OverlayFS"] dd').getByText('0', { exact: true }).waitFor();
+      await card.locator('[data-key="Kasumi mapped paths"] dd').getByText('2', { exact: true }).waitFor();
+    }, { fixture: { mountStats: { total_mounts: 0, overlayfs_mounts: 0, kasumi_mapped_paths: 2 } } });
+
     await runCase(project, "hosts-editor", async (page) => {
       await navigate(page, "hosts");
       await page.getByRole("button", { name: "Magic Mount", exact: true }).click();

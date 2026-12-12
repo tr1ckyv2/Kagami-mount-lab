@@ -505,6 +505,25 @@ int test_mounts() {
 }
 }  // namespace
 
+static void test_mapped_paths() {
+    runtime::KasumiObservation observation;
+    if (runtime::count_mapped_paths(observation))
+        throw std::runtime_error("unreadable Kasumi snapshot is not zero");
+    observation.ok = true;
+    observation.text = "add /system/etc/hosts /data/hosts 0\n"
+                       "merge /system/fonts /data/a\n"
+                       "merge /system/fonts /data/b\n"
+                       "hide /data/example\n";
+    if (runtime::count_mapped_paths(observation) != 0)
+        throw std::runtime_error("disabled Kasumi must not contribute mappings");
+    observation.enabled = true;
+    if (runtime::count_mapped_paths(observation) != 2)
+        throw std::runtime_error("count unique mapping targets, not hides or repeated merges");
+    observation.text += "add /broken\n";
+    if (runtime::count_mapped_paths(observation))
+        throw std::runtime_error("malformed snapshots must not publish partial counts");
+}
+
 int main(int argc, char** argv) {
     try {
         if (argc > 1 && std::string(argv[1]) == "--mounts")
@@ -513,6 +532,7 @@ int main(int argc, char** argv) {
         test_alias_capture();
         test_lifecycle();
         test_rules();
+        test_mapped_paths();
         test_failure();
         std::cout << "module runtime fixtures passed\n";
         return 0;

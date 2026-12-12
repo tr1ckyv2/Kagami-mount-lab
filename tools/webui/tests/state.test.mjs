@@ -311,3 +311,19 @@ test('Hosts only plans an OverlayFS fallback for a saved Kasumi selection', () =
   state.resources.lkm.data.builtin = true;
   assert.match(renderPage(state), /data-mode="kasumi" aria-pressed="true"/);
 });
+
+test('Status counts Kasumi paths separately without changing the OverlayFS count', () => {
+  const { state } = createStore({});
+  state.route = { tab: 'status', view: '', id: '' };
+  state.resources.system = { ready: true, loading: false, error: '', data: {
+    kasumiAvailable: true, mountStats: { total_mounts: 0, overlayfs_mounts: 0, kasumi_mapped_paths: 2 },
+  } };
+  let html = renderPage(state);
+  assert.match(html, /<dt>Total mounts \+ mappings<\/dt><dd>2<\/dd>/);
+  assert.match(html, /<dt>OverlayFS<\/dt><dd>0<\/dd>/);
+  assert.match(html, /<dt>Kasumi mapped paths<\/dt><dd>2<\/dd>/);
+  state.resources.system.data.mountStats.kasumi_mapped_paths = null;
+  html = renderPage(state);
+  assert.match(html, /<dt>Total mounts \+ mappings<\/dt><dd>—<\/dd>/);
+  assert.match(html, /<dt>Kernel mounts<\/dt><dd>0<\/dd>/);
+});

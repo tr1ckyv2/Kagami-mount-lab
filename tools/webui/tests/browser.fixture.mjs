@@ -38,7 +38,7 @@ export function installHostFixture(options = {}) {
       kernel: "6.1.99-android14-fixture", selinux: "Enforcing", mount_base: "/dev/kagami_mount_lab/mirror",
       kasumi_available: true, kasumi_status: 0, hooks: "vfs_getattr: ready\niterate_dir: ready",
       features: { names: ["STEALTH", "MOUNT_HIDE", "MAPS_SPOOF", ...(options.noBypass ? [] : ["rule_bypass"])], mask: 7 },
-      mountStats: { total_mounts: 12, successful_mounts: 12, failed_mounts: 0, files_mounted: 0, dirs_mounted: 0, symlinks_created: 0, overlayfs_mounts: 8, success_rate: 100 },
+      mountStats: { total_mounts: 12, successful_mounts: 12, failed_mounts: 0, files_mounted: 0, dirs_mounted: 0, symlinks_created: 0, overlayfs_mounts: 8, success_rate: 100, ...options.mountStats },
       detectedPartitions: [{ name: "system", mount_point: "/system", fs_type: "ext4", is_read_only: true }, { name: "vendor_dlkm", mount_point: "/vendor_dlkm", fs_type: "erofs", is_read_only: true }],
       backends: { overlay: { available: true }, magic: { available: true }, kasumi: { available: true } },
     },
