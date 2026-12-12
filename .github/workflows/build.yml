@@ -31,6 +31,7 @@ jobs:
           python3 tests/module_scripts_test.py
           python3 tests/systemless_hosts_test.py
           python3 tests/hosts_feed_formats_test.py
+          python3 tests/telegram_caption_test.py
       - name: Setup Android NDK
         uses: nttld/setup-ndk@v1
         id: setup-ndk
@@ -255,7 +256,7 @@ jobs:
           SESSION_STRING: ${{ secrets.TELEGRAM_SESSION_STRING }}
           MESSAGE_THREAD_ID: ${{ secrets.MESSAGE_THREAD_ID }}
           COMMIT_URL: ${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}
-          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.id == github.sha && github.event.head_commit.message || '' }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           TITLE: "Kagami Build"
           VERSION: ${{ env.VERSION_NAME }}

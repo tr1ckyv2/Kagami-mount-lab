@@ -1,10 +1,9 @@
 import asyncio
+from html import escape
 import os
-import sys
 from pathlib import Path
-from telethon import TelegramClient
-from telethon.sessions import StringSession
-from telethon import errors
+import subprocess
+import sys
 
 API_ID = 611335
 API_HASH = "d524b414d21f4d37f08684c1df41ac9c"
@@ -16,37 +15,61 @@ BOT_TOKEN = os.environ.get("BOT_TOKEN")
 CHAT_ID = os.environ.get("CHAT_ID")
 MESSAGE_THREAD_ID = os.environ.get("MESSAGE_THREAD_ID")
 COMMIT_URL = os.environ.get("COMMIT_URL")
-COMMIT_MESSAGE = os.environ.get("COMMIT_MESSAGE")
 RUN_URL = os.environ.get("RUN_URL")
 TITLE = os.environ.get("TITLE")
 VERSION = os.environ.get("VERSION")
 BRANCH = os.environ.get("BRANCH")
-MSG_TEMPLATE = """
-**{title}**
-Branch: {branch}
-#ci_{version}
-```
-{commit_message}
-```
-[Commit]({commit_url})
-[Workflow run]({run_url})
-""".strip()
+CAPTION_LIMIT = 1024
+
+
+def commit_subject(cwd=None):
+    """Prefer the commit that was actually checked out and packaged."""
+    if cwd is None:
+        cwd = Path(__file__).resolve().parent.parent
+    try:
+        result = subprocess.run(
+            ["git", "log", "-1", "--format=%s", "HEAD", "--"],
+            cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace",
+            check=True, timeout=5,
+        )
+        if result.stdout.strip():
+            return " ".join(result.stdout.split())
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return next((" ".join(line.split())
+                 for line in os.environ.get("COMMIT_MESSAGE", "").splitlines()
+                 if line.strip()), "")
+
+
+def units(text):
+    # Telegram uses UTF-16 offsets for formatted captions.
+    return len(text.encode("utf-16-le")) // 2
+
+
+def shorten(text, limit):
+    if units(text) <= limit:
+        return text
+    if limit <= 0:
+        return ""
+    return text.encode("utf-16-le")[:2 * (limit - 1)].decode("utf-16-le", "ignore").rstrip() + "…"
 
 
 def get_caption():
-    commit_url = COMMIT_URL or RUN_URL or ""
-    commit_message = (COMMIT_MESSAGE or "").strip() or "(no message)"
-    msg = MSG_TEMPLATE.format(
-        title=TITLE,
-        branch=BRANCH,
-        version=VERSION,
-        commit_message=commit_message,
-        commit_url=commit_url,
-        run_url=RUN_URL,
-    )
-    if len(msg) > 1024:
-        return commit_url
-    return msg
+    title = shorten(TITLE or "Kagami Build", 100)
+    branch = "Branch: " + shorten(BRANCH or "", 160)
+    tag = "#ci_" + shorten(VERSION or "", 80)
+    header = [title, branch, tag]
+    caption = [f"<b>{escape(title)}</b>", escape(branch), escape(tag)]
+    links = [(label, url) for label, url in (("Commit", COMMIT_URL), ("Workflow run", RUN_URL))
+             if url]
+    subject = commit_subject()
+    if subject:
+        # Reserve a newline for the subject and keep both links on long commits.
+        fixed = "\n".join(header + [""] + [label for label, _ in links])
+        subject = shorten(subject, CAPTION_LIMIT - units(fixed))
+        caption.append(f"<code>{escape(subject)}</code>")
+    caption.extend(f'<a href="{escape(url, quote=True)}">{label}</a>' for label, url in links)
+    return "\n".join(caption)
 
 
 def check_environ():
@@ -85,6 +108,8 @@ def check_environ():
 
 def load_session():
     """Load session from SESSION_STRING env or .kagamibot_session file."""
+    from telethon.sessions import StringSession
+
     session_str = os.environ.get("SESSION_STRING")
     if session_str and session_str.strip():
         return StringSession(session_str.strip()), False
@@ -113,6 +138,8 @@ def save_session(client):
 
 
 async def main():
+    from telethon import TelegramClient, errors
+
     print("[+] Uploading to telegram")
     check_environ()
     files = sys.argv[1:]
@@ -148,7 +175,7 @@ async def main():
             file=files,
             caption=caption,
             reply_to=MESSAGE_THREAD_ID,
-            parse_mode="markdown",
+            parse_mode="html",
         )
         print("[+] Done!")
     finally:
