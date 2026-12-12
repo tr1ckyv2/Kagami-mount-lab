@@ -787,6 +787,46 @@ try {
       await page.getByText('This report contains counts only', { exact: false }).waitFor();
     });
 
+    await runCase(project, "offline-report-compare", async page => {
+      await page.getByText("Monitoring", { exact: true }).waitFor();
+      await openView(page, "offline-report");
+      const report = { schema_version: 1, kind: "kagami-module-inventory", elapsed_ms: 1.2,
+        complete: true, details_truncated: false,
+        counts: { modules: 2, files: 2, conflicts: 1, skipped_symlinks: 0, errors: 0 },
+        conflicts: [{ target: "/system/old", modules: ["private-a", "private-b"] }] };
+      await page.locator("#offline-json").fill(JSON.stringify(report));
+      await page.locator(selector("offline-import")).click();
+      const changed = { ...report, conflicts: [{ target: "/system/new", modules: ["private-a", "private-b"] }] };
+      await page.locator("#offline-compare-file").setInputFiles({ name: "newer.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(changed)) });
+      const result = page.locator('[data-key="offline-comparison-result"]');
+      await result.getByText("Resolved overlaps", { exact: true }).waitFor();
+      assert.equal(await result.getByText("/system/new", { exact: true }).count(), 0);
+      await page.locator(selector("offline-compare-toggle")).click();
+      await result.getByText("/system/new", { exact: true }).waitFor();
+      await result.getByText("/system/old", { exact: true }).waitFor();
+      await page.evaluate(() => Object.defineProperty(navigator, "clipboard", {
+        value: { writeText(text) { window.copiedComparison = JSON.parse(text); } }
+      }));
+      await page.locator(selector("offline-compare-copy")).click();
+      const copied = await page.evaluate(() => window.copiedComparison);
+      assert.deepEqual(copied.target_changes, { added: 1, resolved: 1, changed: 0 });
+      assert.doesNotMatch(JSON.stringify(copied), /private-|system/);
+      await page.locator("#offline-compare-json").fill(JSON.stringify({ ...changed, conflicts: [] }));
+      await page.locator(selector("offline-compare-import")).click();
+      await result.getByText("Comparing counts only.", { exact: false }).waitFor();
+      assert.equal(await result.getByText("/system/new", { exact: true }).count(), 0);
+      await page.locator("#offline-compare-json").fill(JSON.stringify({ ...changed, complete: false }));
+      await page.locator(selector("offline-compare-import")).click();
+      await result.getByText("At least one scan is incomplete.", { exact: false }).waitFor();
+      assert.equal(await result.getByText("Resolved overlaps", { exact: true }).count(), 0);
+      await page.locator("#offline-compare-json").fill(JSON.stringify({ schema_version: 1, elapsed_ms: 0, checks: [] }));
+      await page.locator(selector("offline-compare-import")).click();
+      await page.getByText("Report types do not match.", { exact: true }).waitFor();
+      assert.equal(await result.count(), 0);
+      await page.locator(selector("offline-clear")).click();
+      assert.equal(await page.locator("#offline-compare-json").count(), 0);
+    });
+
     await runCase(project, "copy-diagnostic-summary", async page => {
       await page.getByText("Monitoring", { exact: true }).waitFor();
       await page.evaluate(() => Object.defineProperty(navigator, "clipboard", {

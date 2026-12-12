@@ -299,4 +299,11 @@ mount or rule result. If a read fails or the entry limit is reached, the report
 is marked incomplete and the command exits with status 2. With
 `--fail-on-conflict`, complete reports with overlaps exit with status 1.
 
+To compare before and after, open the earlier report first, then load the
+newer report of the same type under **Second report**. Complete inventory
+reports with all conflict details show new and resolved targets as well as
+changes in the modules sharing a target. Redacted/truncated reports produce
+count differences only. Incomplete scans show both totals but no inferred
+changes. The comparison can be copied as a redacted JSON summary.
+
 See the [feature comparison and benchmark](docs/diagnostics-comparison.md).

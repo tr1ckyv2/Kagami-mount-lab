@@ -7,7 +7,7 @@ import { enableEdgeToEdge, hasAsyncExec } from './assets/kernelsu.js';
 import { LANGUAGE_OPTIONS, getNavigatorLanguage } from './i18n.js';
 import { createStore } from './state.js';
 import { createNavigation } from './navigation.js';
-import { MAX_REPORT_LENGTH, parseOfflineReport, redactOfflineReport } from './offline-report.js';
+import { compareOfflineReports, MAX_REPORT_LENGTH, parseOfflineReport, redactOfflineComparison, redactOfflineReport } from './offline-report.js';
 import { TABS, FIELDS, configReady, configValue, renderPage, pageTitle, pageResources, moduleResults, logResults } from './pages.js';
 import { e, t, setLanguage, icon, iconButton, button, patchHtml, radioOptions, textField, modeLabel } from './ui.js';
 
@@ -339,8 +339,29 @@ async function copyText(text) {
   showToast(t('ui.copied'));
 }
 
-function resetOfflineReport() {
+function resetOfflineComparison() {
   state.offlineImportGeneration = (state.offlineImportGeneration || 0) + 1;
+  state.offlineComparison = null;
+  state.offlineComparePaths = false;
+  state.offlineCompareError = '';
+}
+function importOfflineComparison(text) {
+  resetOfflineComparison();
+  try {
+    state.offlineComparison = compareOfflineReports(state.offlineReport, parseOfflineReport(text));
+    if (!state.offlineComparison) state.offlineCompareError = 'offline.diff.different';
+  } catch {
+    state.offlineCompareError = 'offline.invalid';
+  }
+  const field = document.getElementById('offline-compare-json');
+  if (field && !state.offlineCompareError) field.value = '';
+  render();
+}
+
+function resetOfflineReport() {
+  const comparisonInput = document.getElementById('offline-compare-json');
+  if (comparisonInput) comparisonInput.value = '';
+  resetOfflineComparison();
   state.offlineReport = null;
   state.offlineShowPaths = false;
   state.offlineReportError = false;
@@ -459,6 +480,11 @@ async function handleAction(target) {
   if (action === 'offline-import') { importOfflineReport(document.getElementById('offline-json').value); return; }
   if (action === 'offline-file') { document.getElementById('offline-file').click(); return; }
   if (action === 'offline-clear') { resetOfflineReport(); document.getElementById('offline-json').value = ''; render(); return; }
+  if (action === 'offline-compare-import') { importOfflineComparison(document.getElementById('offline-compare-json').value); return; }
+  if (action === 'offline-compare-file') { document.getElementById('offline-compare-file').click(); return; }
+  if (action === 'offline-compare-clear') { resetOfflineComparison(); document.getElementById('offline-compare-json').value = ''; render(); return; }
+  if (action === 'offline-compare-toggle') { state.offlineComparePaths = !state.offlineComparePaths; render(); return; }
+  if (action === 'offline-compare-copy') { if (state.offlineComparison) await copyText(JSON.stringify(redactOfflineComparison(state.offlineComparison), null, 2)); return; }
   if (action === 'offline-toggle') { state.offlineShowPaths = !state.offlineShowPaths; render(); return; }
   if (action === 'offline-copy') { if (state.offlineReport) await copyText(JSON.stringify(redactOfflineReport(state.offlineReport), null, 2)); return; }
   if (action === 'copy-diagnostics') { await copyText(diagnosticSummary()); return; }
@@ -523,15 +549,16 @@ document.addEventListener('input', event => {
   }
 });
 document.addEventListener('change', event => {
-  if (event.target.id === 'offline-file') {
+  if (event.target.id === 'offline-file' || event.target.id === 'offline-compare-file') {
     const input = event.target;
+    const importReport = input.id === 'offline-file' ? importOfflineReport : importOfflineComparison;
     const file = input.files?.[0];
     input.value = '';
     if (!file) return;
-    if (file.size > MAX_REPORT_LENGTH) { importOfflineReport(''); return; }
+    if (file.size > MAX_REPORT_LENGTH) { importReport(''); return; }
     const generation = state.offlineImportGeneration = (state.offlineImportGeneration || 0) + 1;
     const apply = text => {
-      if (state.route.view === 'offline-report' && generation === state.offlineImportGeneration) importOfflineReport(text);
+      if (state.route.view === 'offline-report' && generation === state.offlineImportGeneration) importReport(text);
     };
     void file.text().then(apply, () => apply(''));
     return;

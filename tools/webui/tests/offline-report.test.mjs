@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { MAX_REPORT_LENGTH, parseOfflineReport, redactOfflineReport } from '../../../webui/offline-report.js';
+import { compareOfflineReports, MAX_REPORT_LENGTH, parseOfflineReport, redactOfflineComparison, redactOfflineReport } from '../../../webui/offline-report.js';
 
 const inventory = { schema_version: 1, kind: 'kagami-module-inventory', elapsed_ms: 12.3,
   complete: true, details_truncated: false,
@@ -37,4 +37,48 @@ test('rejects invalid versions, counts, duplicate targets, unsupported shapes an
     assert.throws(() => parse(invalid));
   }
   assert.throws(() => parseOfflineReport(' '.repeat(MAX_REPORT_LENGTH + 1)));
+});
+
+test('compares targets and owner changes without mistaking order for a change', () => {
+  const shared = { target: '/system/shared', modules: ['alpha', 'beta'] };
+  const changed = { target: '/system/changed', modules: ['alpha', 'beta'] };
+  const before = parse({ ...inventory, counts: { ...inventory.counts, modules: 3, conflicts: 3 }, conflicts: [shared, changed, inventory.conflicts[0]] });
+  const after = parse({ ...inventory, counts: { ...inventory.counts, modules: 3, conflicts: 3 }, conflicts: [
+    { ...shared, modules: ['beta', 'alpha'] },
+    { ...changed, modules: ['alpha', 'gamma'] },
+    { target: '/system/new', modules: ['beta', 'gamma'] },
+  ] });
+  const diff = compareOfflineReports(before, after);
+  assert.equal(diff.mode, 'details');
+  assert.equal(diff.counts.conflicts.delta, 0);
+  assert.deepEqual(diff.changes.added.map(entry => entry.target), ['/system/new']);
+  assert.deepEqual(diff.changes.resolved.map(entry => entry.target), ['/system/etc/private']);
+  assert.deepEqual(diff.changes.changed[0], { target: '/system/changed', before: ['alpha', 'beta'], after: ['alpha', 'gamma'] });
+  const summary = redactOfflineComparison(diff);
+  assert.deepEqual(summary.target_changes, { added: 1, resolved: 1, changed: 1 });
+  assert.doesNotMatch(JSON.stringify(summary), /\/system|alpha|beta|gamma/);
+});
+
+test('redacted or truncated comparison omits target claims, incomplete scans omit deltas', () => {
+  const before = parse(inventory);
+  const countsOnly = parse(redactOfflineReport(before));
+  for (const after of [countsOnly, parse({ ...inventory, details_truncated: true })]) {
+    const diff = compareOfflineReports(before, after);
+    assert.equal(diff.mode, 'counts');
+    assert.equal(diff.changes, null);
+    assert.equal(redactOfflineComparison(diff).target_changes, null);
+  }
+  const partial = parse({ ...inventory, complete: false, conflicts: [], counts: { ...inventory.counts, conflicts: 0 } });
+  const diff = compareOfflineReports(before, partial);
+  assert.equal(diff.mode, 'partial');
+  assert.deepEqual(diff.counts.conflicts, { before: 1, after: 0, delta: null });
+  assert.equal(diff.changes, null);
+});
+
+test('compares source health by status counts and rejects a different report type', () => {
+  const first = parse({ schema_version: 1, elapsed_ms: 0, checks: [{ status: 'unmeasured' }] });
+  const second = parse({ schema_version: 1, elapsed_ms: 0, checks: [{ status: 'pass' }] });
+  assert.equal(compareOfflineReports(first, second).counts.unmeasured.delta, -1);
+  assert.equal(compareOfflineReports(first, second).mode, 'counts');
+  assert.equal(compareOfflineReports(first, parse(inventory)), null);
 });

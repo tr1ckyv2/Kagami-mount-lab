@@ -51,3 +51,39 @@ export function redactOfflineReport(report) {
   const summary = { schema_version, kind, counts, elapsed_ms };
   return kind === 'kagami-module-inventory' ? { ...summary, complete, details_truncated, conflicts: [] } : summary;
 }
+
+// Only parsed reports reach this function. A missing target is evidence of a
+// change only when both scans include the whole comparison scope.
+export function compareOfflineReports(before, after) {
+  if (!before || !after || before.kind !== after.kind) return null;
+  const inventory = before.kind === 'kagami-module-inventory';
+  const complete = !inventory || (before.complete && after.complete);
+  const counts = Object.fromEntries(Object.keys(before.counts).map(key => [key, {
+    before: before.counts[key],
+    after: after.counts[key],
+    delta: complete ? after.counts[key] - before.counts[key] : null,
+  }]));
+  const fullDetails = report => !report.details_truncated && report.conflicts.length === report.counts.conflicts;
+  const comparison = { schema_version: 1, report_kind: before.kind, mode: complete ? 'counts' : 'partial', counts, changes: null };
+  if (!complete || !inventory || !fullDetails(before) || !fullDetails(after)) return comparison;
+
+  const oldTargets = new Map(before.conflicts.map(entry => [entry.target, entry.modules]));
+  const newTargets = new Map(after.conflicts.map(entry => [entry.target, entry.modules]));
+  const changes = { added: [], resolved: [], changed: [] };
+  for (const target of [...new Set([...oldTargets.keys(), ...newTargets.keys()])].sort()) {
+    const oldModules = oldTargets.get(target);
+    const newModules = newTargets.get(target);
+    if (!oldModules) changes.added.push({ target, modules: newModules });
+    else if (!newModules) changes.resolved.push({ target, modules: oldModules });
+    else if (oldModules.length !== newModules.length || oldModules.some(name => !newModules.includes(name))) {
+      changes.changed.push({ target, before: oldModules, after: newModules });
+    }
+  }
+  return { ...comparison, mode: 'details', changes };
+}
+
+export function redactOfflineComparison(comparison) {
+  const { schema_version, report_kind, mode, counts, changes } = comparison;
+  const target_changes = changes ? Object.fromEntries(Object.entries(changes).map(([kind, rows]) => [kind, rows.length])) : null;
+  return { schema_version, kind: 'kagami-offline-comparison', report_kind, mode, counts, target_changes };
+}

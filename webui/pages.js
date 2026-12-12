@@ -238,6 +238,32 @@ function aboutPage(s) {
     ${section(t('info.links'), list(links.map(([label, url]) => `<a class="list-row" href="${url}" target="_blank" rel="noopener noreferrer"><span class="row-symbol">${icon('link')}</span><span class="row-copy"><strong>${e(label)}</strong></span>${icon('external-link')}</a>`).join('')), { key: 'project-links' })}
     ${section(t('info.acknowledgments'), `<p class="supporting"><strong>Fork maintainer:</strong> tr1ckyv2</p><p class="supporting"><strong>Original Kagami:</strong> Anatdx and upstream contributors</p><p class="supporting"><strong>WebUI lineage:</strong> KOWX712 · YukiZygisk</p><p class="supporting">KernelSU · WebUI X · Kasumi · YukiSU · Magisk · KernelPatch · susfs4ksu · meta-hybrid_mount · meta-magic_mount</p><p class="supporting">Material Web · Lucide · KOWX712 · Anatdx</p>`, { key: 'credits' })}`;
 }
+function offlineComparison(s) {
+  const controls = `<label class="text-field"><span>${e(t('offline.diff.paste'))}</span><textarea id="offline-compare-json" rows="4" maxlength="1000000" autocomplete="off" spellcheck="false"></textarea></label><input id="offline-compare-file" type="file" accept=".json,application/json" hidden>
+    <div class="toolbar" style="flex-wrap:wrap">${button('offline-compare-import', t('offline.diff.compare'))}${button('offline-compare-file', t('offline.file'))}${button('offline-compare-clear', t('offline.clear'))}</div>`;
+  const errors = s.offlineCompareError ? notice(t(s.offlineCompareError), '', 'danger') : '';
+  const input = section(t('offline.diff.title'), `<p class="supporting">${e(t('offline.diff.description'))}</p>${controls}${errors}`, { key: 'offline-compare' });
+  const diff = s.offlineComparison;
+  if (!diff) return input;
+  const warning = diff.mode === 'partial' ? notice(t('offline.diff.partial'), '', 'danger') :
+    diff.mode === 'counts' ? notice(t('offline.diff.countsOnly')) : '';
+  const totals = info(Object.entries(diff.counts).map(([key, { before, after, delta }]) => [t(`offline.count.${key}`),
+    `${before} → ${after}${delta === null ? '' : ` (${delta > 0 ? '+' : ''}${delta})`}`]));
+  const groups = diff.changes ? Object.entries(diff.changes) : [];
+  const summary = groups.length ? info(groups.map(([key, entries]) => [t(`offline.diff.${key}`), entries.length])) : '';
+  const hasChanges = groups.some(([, entries]) => entries.length);
+  const detailButton = hasChanges ? button('offline-compare-toggle', t(s.offlineComparePaths ? 'offline.diff.hide' : 'offline.diff.show')) : '';
+  const compact = modules => modules.slice(0, 12).join(', ') + (modules.length > 12 ? '…' : '');
+  const details = s.offlineComparePaths && hasChanges ? `<p class="supporting">${e(t('offline.diff.previewLimit'))}</p>` +
+    groups.filter(([, entries]) => entries.length).map(([key, entries]) =>
+      `<h3>${e(t(`offline.diff.${key}`))}</h3>${list(entries.slice(0, 20).map(entry => row({
+        title: entry.target, subtitle: entry.modules ? compact(entry.modules) : `${compact(entry.before)} → ${compact(entry.after)}`,
+      })).join(''))}`).join('') : '';
+  return input + section(t('offline.diff.result'), warning + totals + summary +
+    `<div class="toolbar" style="flex-wrap:wrap">${button('offline-compare-copy', t('offline.diff.copy'))}${detailButton}</div>` + details,
+    { key: 'offline-comparison-result' });
+}
+
 function offlineReport(s) {
   const report = s.offlineReport;
   const controls = `<label class="text-field"><span>${e(t('offline.paste'))}</span><textarea id="offline-json" rows="4" maxlength="1000000" autocomplete="off" spellcheck="false"></textarea></label><input id="offline-file" type="file" accept=".json,application/json" hidden>
@@ -253,7 +279,7 @@ function offlineReport(s) {
   return input + section(t('offline.summary'), warnings +
     info([...Object.entries(report.counts).map(([name, value]) => [t(`offline.count.${name}`), value]), [t('offline.elapsed'), report.elapsed_ms]]) +
     `<div class="toolbar" style="flex-wrap:wrap">${button('offline-copy', t('offline.copy'))}${detail}</div>` +
-    (rows ? `<p class="supporting">${e(t('offline.pathNotice'))}</p>${list(rows)}` : ''), { key: 'offline-summary' });
+    (rows ? `<p class="supporting">${e(t('offline.pathNotice'))}</p>${list(rows)}` : ''), { key: 'offline-summary' }) + offlineComparison(s);
 }
 
 export function renderPage(s) {
