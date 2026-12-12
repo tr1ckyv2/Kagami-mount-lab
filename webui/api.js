@@ -359,7 +359,7 @@ function checkpointStatus(value) {
   }
   return { ...(value.changes && { changes: value.changes }), available: value.available, changed_keys: value.changed_keys, revision: value.revision };
 }
-let previewSources = 'https://adaway.org/hosts.txt\nhttps://raw.githubusercontent.com/r-a-y/mobile-hosts/master/AdguardDNS.txt\nhttps://gitlab.com/andryou/block/raw/master/chibi\nhttps://raw.githubusercontent.com/StevenBlack/hosts/master/hosts';
+let previewSources = 'https://adaway.org/hosts.txt\nhttps://raw.githubusercontent.com/r-a-y/mobile-hosts/master/AdguardDNS.txt\nhttps://raw.githubusercontent.com/StevenBlack/hosts/master/hosts';
 const previewRules = { allow: "", deny: "" };
 let previewHours = 24;
 let previewHosts = { conflict: "", mode: "off", domains: "" };
