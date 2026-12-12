@@ -325,6 +325,34 @@ try {
       await card.locator('[data-key="Kasumi mapped paths"] dd').getByText('2', { exact: true }).waitFor();
     }, { fixture: { mountStats: { total_mounts: 0, overlayfs_mounts: 0, kasumi_mapped_paths: 2 } } });
 
+    await runCase(project, "about-telegram-links", async page => {
+      const section = page.locator('[data-key="telegram-links"]');
+      await section.waitFor();
+      assert.equal(await section.getByRole("link").count(), 2);
+      await section.evaluate(element => {
+        window.__clickedTelegram = [];
+        element.addEventListener("click", event => {
+          const link = event.target.closest("a");
+          if (!link) return;
+          event.preventDefault();
+          window.__clickedTelegram.push(link.href);
+        });
+      });
+      for (const [label, url] of [
+        ["Automated CI builds", "https://t.me/tr1ckyscrappylab"],
+        ["Discussion group", "https://t.me/tr1ckyscrappyworks"],
+      ]) {
+        const link = section.getByRole("link", { name: new RegExp(label) });
+        assert.equal(await link.getAttribute("href"), url);
+        assert.equal(await link.getAttribute("target"), "_blank");
+        await link.click();
+      }
+      assert.deepEqual(await page.evaluate(() => window.__clickedTelegram),
+        ["https://t.me/tr1ckyscrappylab", "https://t.me/tr1ckyscrappyworks"]);
+      assert.equal(await page.getByText(/YukiSU|GitLab/i).count(), 0);
+      await assertNoOverflow(page);
+    }, { query: "?tab=settings&view=about" });
+
     await runCase(project, "hosts-editor", async (page) => {
       await navigate(page, "hosts");
       await page.getByRole("button", { name: "Magic Mount", exact: true }).click();

@@ -69,6 +69,10 @@ md-ripple { position: absolute; inset: 0; border-radius: inherit; pointer-events
 .row-copy { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .row-copy strong { font-size: 16px; font-weight: 500; line-height: 1.4; overflow-wrap: anywhere; }
 .row-copy small { margin-top: 4px; color: var(--md-sys-color-on-surface-variant); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.telegram-link { color: var(--md-sys-color-on-secondary-container); background: var(--md-sys-color-secondary-container); }
+.telegram-link .row-symbol { color: var(--md-sys-color-on-primary); background: var(--md-sys-color-primary); }
+.telegram-link .row-copy small { color: inherit; }
+.telegram-link:focus-visible { outline: 2px solid var(--md-sys-color-primary); outline-offset: -3px; }
 .row-trailing { display: flex; gap: 8px; align-items: center; flex: 0 1 auto; max-width: 40%; }
 .chevron { width: 20px; height: 20px; color: var(--md-sys-color-on-surface-variant); }
 [dir=rtl] .chevron { transform: scaleX(-1); }

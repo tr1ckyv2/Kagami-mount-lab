@@ -217,6 +217,9 @@ test('about page shows fork branding, banner and upstream credits', () => {
   assert.match(html, /tr1ckyv2/);
   assert.match(html, /Anatdx/);
   assert.match(html, /KOWX712/);
+  assert.match(html, /href="https:\/\/t\.me\/tr1ckyscrappylab"[^>]*>.*?Automated CI builds/);
+  assert.match(html, /href="https:\/\/t\.me\/tr1ckyscrappyworks"[^>]*>.*?Discussion group/);
+  assert.doesNotMatch(html, /YukiSU|GitLab/i);
 });
 
 test('module-only refreshes coalesce only until a different queued operation', async () => {
