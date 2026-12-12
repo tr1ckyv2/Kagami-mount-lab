@@ -320,16 +320,10 @@ try {
 
     await runCase(project, "hosts-editor", async (page) => {
       await navigate(page, "hosts");
-      const protocol = page.locator(selector("hosts-editor"));
-      await protocol.click();
-      await page.locator('#editor input[value="magic"]').check();
-      assert.ok(await page.getByLabel("Kasumi (Recommended)").isVisible());
-      await page.locator(selector("dialog-save")).click();
-      await page.locator("#editor").waitFor({ state: "hidden" });
-      await page.locator(selector("hosts-editor")).click();
-      assert.equal(await page.locator('#editor textarea').count(), 0);
-      assert.ok(await page.locator('#editor input[value="magic"]').isChecked());
-      assert.match(await page.locator('.hosts-note').textContent(), /Magic Mount/);
+      await page.getByRole("button", { name: "Magic Mount", exact: true }).click();
+      await page.locator('.hosts-note').filter({ hasText: 'Magic Mount' }).waitFor();
+      assert.ok(await page.getByRole("button", { name: "Kasumi (Recommended)" }).isVisible());
+      assert.ok(await page.getByRole("button", { name: "Unload hosts", exact: true }).isVisible());
       await assertNoOverflow(page);
     }, { fixture: false, query: "?mock=1&tab=status" });
 

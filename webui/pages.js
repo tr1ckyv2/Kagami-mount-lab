@@ -201,7 +201,6 @@ function dnsRouting(s) {
 function hostsPage(s) {
   const status = data(s, 'hosts');
   const actions = [
-    ['Protocol selection', 'Choose the hosts mount backend', 'hosts-editor'],
     ['Hosts sources', 'Manage and download blocklists', 'hosts-sources'],
     ['Automatic updates', status.hours == null ? '—' : status.hours ? `Every ${status.hours} hours` : 'Off', 'hosts-hours'],
     ['Whitelist', 'Allow exact domains', 'hosts-allow'],
@@ -214,6 +213,13 @@ function hostsPage(s) {
     magic: 'Magic Mount uses a bind mount to present your hosts file at the system path.',
   }[status.mode];
   return (note ? `<p class="hosts-note">${e(note)}</p>` : '') + dnsRouting(s) + error(s, 'hosts') + section('Blocking records', info([['Unique domains in last prepared hosts file', status.count?.toLocaleString()]])) +
+    section('Protocol selection', list([['off', 'Off'], ['kasumi', 'Kasumi (Recommended)'], ['overlay', 'OverlayFS'], ['magic', 'Magic Mount']].map(([value, label]) =>
+      row({ title: label, action: 'hosts-protocol', data: { 'data-mode': value }, trailing: value === status.mode ? icon('check') : '<span></span>',
+        disabled: !s.resources.hosts.ready || Boolean(s.resources.hosts.error || (status.conflict && value !== 'off')) })).join('')) +
+      `<p class="supporting">${status.conflict ? e(`Remove ${status.conflict} to enable hosts.`) : e(t('ui.nextBoot'))}</p>`) +
+    section('Live hosts', `<p class="supporting">After the first boot with hosts enabled, unload blocking or reload this boot’s prepared list.</p>` +
+      ['load', 'unload'].map(action => button('hosts-live', action === 'load' ? 'Load hosts' : 'Unload hosts',
+        { 'data-operation': action, disabled: !s.resources.hosts.ready || Boolean(status.conflict || s.resources.hosts.error) })).join('')) +
     section('Systemless hosts', list(actions.map(([title, subtitle, action]) => row({ title, subtitle, action, symbol: 'list' })).join(''))) +
     section('Last successful download', info((status.feeds || []).map(({ url, stamp }) => [url, stamp ? new Date(stamp * 1000).toLocaleString() : 'Never'])));
 }

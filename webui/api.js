@@ -392,7 +392,8 @@ const mockApi = {
     const args = dnsProfileArgs(profile, primary, secondary);
     previewDns = { ...previewDns, profile: args[0], custom: args[0] === 'custom' ? args.slice(1) : previewDns.custom };
   },
-  async hostsStatus() { return { mode: previewHosts.mode, count: null, hours: previewHours, feeds: previewSources.split("\n").filter(Boolean).map(url => ({ url, stamp: 0 })) }; },
+  async liveHosts() {},
+  async hostsStatus() { return { conflict: previewHosts.conflict, mode: previewHosts.mode, count: null, hours: previewHours, feeds: previewSources.split("\n").filter(Boolean).map(url => ({ url, stamp: 0 })) }; },
   async hostsHours(value) { previewHours = Number(value); },
   async hostsRules(kind, value) { if (value !== undefined) previewRules[kind] = value; return previewRules[kind]; },
   async readSources() { return previewSources; },
@@ -602,10 +603,14 @@ const realApi = {
   },
   async hostsStatus() {
     const [count, hours, ...rows] = (await checkedExec(`${feedCommand} status`)).stdout.trim().split("\n");
-    const { mode } = await realApi.readHosts();
-    return { mode, count: /^\d+$/.test(count) ? Number(count) : null, hours: Number(hours), feeds: rows.map(line => {
+    const { mode, conflict } = await realApi.readHosts();
+    return { mode, conflict, count: /^\d+$/.test(count) ? Number(count) : null, hours: Number(hours), feeds: rows.map(line => {
       const [stamp, url] = line.split(" "); return { stamp: Number(stamp), url };
     }) };
+  },
+  async liveHosts(action) {
+    if (!["load", "unload"].includes(action)) throw new Error("Invalid live hosts action");
+    await checkedExec(`${hostsCommand} ${action}`);
   },
   async hostsHours(value) { await checkedExec(`${feedCommand} schedule '${shellEscape(value)}'`); },
   async hostsRules(kind, value) {

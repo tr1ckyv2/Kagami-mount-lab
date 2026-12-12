@@ -436,21 +436,20 @@ async function handleAction(target) {
       } });
     return;
   }
-  if (action === 'hosts-editor') {
+  if (action === 'hosts-protocol') {
     const hosts = await api.readHosts();
-    const options = [['off', 'Off'], ['kasumi', 'Kasumi (Recommended)'], ['overlay', 'OverlayFS'], ['magic', 'Magic Mount']]
-      .map(([value, label]) => ({ value, label, disabled: Boolean(hosts.conflict) && value !== 'off' }));
-    showDialog({ title: 'Protocol selection', body:
-      (hosts.conflict ? `<p>Remove <strong>${e(hosts.conflict)}</strong> before enabling Kagami hosts.</p>` : '') +
-      radioOptions(options, hosts.conflict ? 'off' : hosts.mode) +
-      `<p>${e(t('ui.nextBoot'))}</p>`,
-      async submit(form) {
-        await api.saveHosts(form.get('value'), hosts.domains);
-        await store.refresh(['hosts']);
-        if (hosts.mode === 'off' && form.get('value') !== 'off') await api.refreshSources();
-        showToast(t('ui.nextBoot'));
-        return true;
-      } });
+    const mode = target.dataset.mode;
+    if (mode === hosts.mode) return;
+    await api.saveHosts(mode, hosts.domains);
+    await store.refresh(['hosts']);
+    if (hosts.mode === 'off' && mode !== 'off') await api.refreshSources();
+    showToast(t('ui.nextBoot'));
+    return;
+  }
+  if (action === 'hosts-live') {
+    const operation = target.dataset.operation;
+    await api.liveHosts(operation);
+    showToast(operation === 'load' ? 'Prepared hosts loaded' : 'Hosts blocking unloaded');
     return;
   }
   if (action === 'checkpoint-create') {
