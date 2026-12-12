@@ -70,8 +70,12 @@ export function installHostFixture(options = {}) {
     }
     const args = shellWords(cli);
     const verb = args.slice(0, 2).join(" ");
-    if (args[0] === "/system/bin/sh" && args[2] === "status" &&
-        args[1] === "/data/adb/modules/kagami_mount_lab/hosts-feeds.sh") return ok("0\n0\n");
+    if (args[0] === "/system/bin/sh" && args[1] === "/data/adb/modules/kagami_mount_lab/hosts-feeds.sh") {
+      if (args[2] === "status") return ok("0\n0\n");
+      if (args[2] === "list") return ok(fixture.sources || "");
+      if (args[2] === "save") { fixture.sources = args[3]; return ok(); }
+      if (args[2] === "refresh") return ok();
+    }
     if (args[0] === "/system/bin/sh" && args[1] === "/data/adb/modules/kagami_mount_lab/hosts.sh") {
       const hosts = fixture.hosts;
       if (args[2] === "read") return ok(`provider=\n${hosts.mode}\n${hosts.domains}\n`);

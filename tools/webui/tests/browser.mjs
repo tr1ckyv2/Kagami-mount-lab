@@ -347,6 +347,41 @@ try {
     }, { fixture: { noLkm: true, unavailable: true,
       hosts: { mode: "kasumi", live: "loaded", prepared: "kasumi", mounted: "overlay" } } });
 
+    await runCase(project, "hosts-download-spinner", async page => {
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await navigate(page, "hosts");
+      await page.getByRole("button", { name: "Hosts sources" }).click();
+      const save = page.locator(selector("dialog-save"));
+      const ring = save.locator(".dialog-save-spinner");
+      const appearance = () => save.evaluate(button => {
+        const bg = getComputedStyle(button.shadowRoot.querySelector(".background"));
+        const label = getComputedStyle(button.shadowRoot.querySelector(".label"));
+        return [bg.backgroundColor, bg.opacity, label.color, label.opacity];
+      });
+      const idle = await appearance();
+      await page.evaluate(() => {
+        window.__kagamiFixture.held.push("hosts-feeds.sh refresh");
+        window.__kagamiFixture.failures["hosts-feeds.sh refresh"] = 1;
+      });
+      await save.click();
+      await ring.waitFor();
+      await page.waitForFunction(() => window.__kagamiFixture.pending.length === 1);
+      assert.equal(await page.locator("#editor").getAttribute("aria-busy"), "true");
+      assert.ok(await save.locator("button").isDisabled());
+      assert.deepEqual(await appearance(), idle);
+      assert.equal(await ring.evaluate(node => getComputedStyle(node).animationName), "spin");
+      await page.locator("#editor-form").evaluate(form => form.requestSubmit());
+      assert.equal(await page.evaluate(() => window.__kagamiFixture.commands.filter(command => command.includes("hosts-feeds.sh refresh")).length), 1);
+      await page.evaluate(() => window.__kagamiFixture.release());
+      const error = page.locator("#dialog-error");
+      await error.waitFor();
+      assert.match(await error.textContent(), /Fixture failure/);
+      await ring.waitFor({ state: "detached" });
+      assert.ok(await save.locator("button").isEnabled());
+      await save.click();
+      await page.locator("#editor").waitFor({ state: "hidden" });
+    });
+
     await runCase(project, "hosts-live-kasumi", async page => {
       await navigate(page, "hosts");
       const card = page.locator('[data-key="hosts-live"]');

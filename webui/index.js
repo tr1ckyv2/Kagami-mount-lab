@@ -129,9 +129,9 @@ function showToast(message) {
   stack.innerHTML = `<div class="toast"><span>${e(message)}</span><button class="icon-button" data-action="dismiss-toast" aria-label="${e(t('ui.close'))}">${icon('x')}</button></div>`;
   toastTimer = setTimeout(() => stack.replaceChildren(), 5000);
 }
-function showDialog({ title, body, submit, confirm = t('common.save'), requiredAck = false }) {
+function showDialog({ title, body, submit, confirm = t('common.save'), requiredAck = false, showProgress = false }) {
   if (dialog.open) return;
-  dialogModel = { submit, requiredAck, busy: false, resume: null };
+  dialogModel = { submit, requiredAck, showProgress, busy: false, resume: null };
   document.getElementById('dialog-title').textContent = title;
   document.getElementById('dialog-body').innerHTML = body;
   document.getElementById('dialog-error').hidden = true;
@@ -158,6 +158,18 @@ function setDialogBusy(busy) {
     } else {
       control.disabled = control.dataset.wasDisabled === 'true';
       delete control.dataset.wasDisabled;
+    }
+  }
+  if (dialogModel.showProgress) {
+    const save = dialog.querySelector('[data-action="dialog-save"]');
+    save.toggleAttribute('data-downloading', busy);
+    save.querySelector('.dialog-save-spinner')?.remove();
+    if (busy) {
+      const spinner = document.createElement('span');
+      spinner.className = 'dialog-save-spinner spinning';
+      spinner.slot = 'icon';
+      spinner.setAttribute('aria-hidden', 'true');
+      save.prepend(spinner);
     }
   }
   dialog.setAttribute('aria-busy', String(busy));
@@ -407,7 +419,7 @@ async function handleAction(target) {
   }
   if (action === 'hosts-sources') {
     const sources = await api.readSources();
-    showDialog({ title: 'Hosts sources', confirm: 'Save and download', body:
+    showDialog({ title: 'Hosts sources', confirm: 'Save and download', showProgress: true, body:
       `<label class="text-field">Active HTTPS links · one per line<textarea name="sources" rows="9" spellcheck="false">${e(sources)}</textarea></label><p>Remove a link to disable it. Downloaded lists apply at the next boot with systemless hosts enabled.</p>`,
       async submit(form) {
         await api.saveSources(form.get('sources'));
