@@ -1,0 +1,29 @@
+
+schemaVersion: 1
+id: kagami_mount_lab
+name: Kagami Mount Lab
+summary: An enhanced Android metamodule featuring Kasumi, OverlayFS, Magic Mount, systemless hosts and advanced mount diagnostics.
+description: README.md
+license: Apache-2.0
+homepage: https://github.com/tr1ckyv2/Kagami-mount-lab
+support: https://github.com/tr1ckyv2/Kagami-mount-lab/issues
+metamodule: true
+
+authors:
+  - name: tr1ckyv2
+    url: https://github.com/tr1ckyv2
+  - name: Anatdx
+    url: https://github.com/Anatdx
+
+tags:
+  - metamodule
+  - systemless
+  - overlayfs
+  - magic-mount
+  - kasumi
+  - adblocking
+  - webui
+
+compatibility:
+  architectures:
+    - arm64-v8a
