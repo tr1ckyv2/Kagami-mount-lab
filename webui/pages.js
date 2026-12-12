@@ -65,7 +65,7 @@ function moduleBadges(module, readFailed = false) {
   const failed = readFailed || Boolean(runtime?.error);
   const native = runtime?.backend === 'native' || (module.nativeOnly && (!runtime?.backend || runtime.backend === 'none'));
   const state = failed || native ? 'unknown' : runtime?.state || 'unknown';
-  const label = failed ? t('ui.mountReadFailed') : native ? t(runtime?.externalMounts ? 'ui.nativeExternalObserved' : 'ui.nativeMountUnverified') : state === 'unknown' ? t('ui.mountUnavailable')
+  const label = failed ? t('ui.mountReadFailed') : module.skipMount && state === 'unknown' ? t('ui.skipMount') : native ? t(runtime?.externalMounts ? 'ui.nativeExternalObserved' : 'ui.nativeMountUnverified') : state === 'unknown' ? t('ui.mountUnavailable')
     : `${runtime.backend && runtime.backend !== 'none' ? `${modeLabel(runtime.backend)} ` : ''}${t(state === 'mounted' ? 'ui.mounted' : state === 'partial' ? 'ui.partialMount' : 'ui.unmounted')}`;
   const pending = module.pending && !readFailed ? badge(t('ui.pendingActivation')) : '';
   return `${pending}<span data-key="runtime-status" data-runtime-state="${e(state)}">${badge(label, failed ? 'danger' : state === 'mounted' ? 'success' : state === 'partial' ? 'warning' : 'muted')}</span>`;
@@ -123,7 +123,7 @@ function bypassSwitch(s, checked, field, attributes, disabled, compact = false) 
 function moduleDetail(s) {
   const module = data(s, 'modules', []).find(item => item.id === s.route.id);
   if (!module) return `${error(s, 'modules')}${s.resources.modules.ready ? empty(t('ui.moduleMissing')) : ''}`;
-  const disabled = Boolean(s.resources.modules.error) || Object.entries(s.mutations).some(([key, value]) => key.startsWith(`module:${module.id}:`) && value.phase === 'saving');
+  const disabled = module.skipMount || Boolean(s.resources.modules.error) || Object.entries(s.mutations).some(([key, value]) => key.startsWith(`module:${module.id}:`) && value.phase === 'saving');
   const runtime = module.runtime;
   const backend = s.resources.modules.error || runtime?.error ? t('ui.mountReadFailed') : runtime?.backend === 'none' ? t('ui.none') : modeLabel(runtime?.backend);
   const nativeRuntime = !s.resources.modules.error && !runtime?.error && runtime?.backend === 'native';
@@ -136,7 +136,7 @@ function moduleDetail(s) {
   }
   if (runtime?.error) mountDetails.push([t('ui.lastError'), runtime.error.message]);
   return `${error(s, 'modules')}<div class="module-intro" data-key="module-intro"><span class="large-symbol">${icon('layers')}</span><h2>${e(module.name)}</h2><p>${e(module.description)}</p><div class="badges">${badge(module.version || '—')}${moduleBadges(module, Boolean(s.resources.modules.error))}</div></div>
-    ${section(t('ui.mounting'), `${list(row({ title: t('ui.configMode'), subtitle: modeLabel(module.mode), symbol: 'git-branch', action: 'module-mode', data: { 'data-id': module.id }, disabled }))}${mutation(s, `module:${module.id}:mode`)}${bypassSwitch(s, module.bypass, 'module_bypass', `data-id="${e(module.id)}"`, disabled || module.nativeOnly)}${mutation(s, `module:${module.id}:bypass`)}<p class="supporting">${e(t(module.nativeOnly ? 'ui.nativeMountScope' : 'ui.mountBackendNextBoot'))}</p>${info(mountDetails)}`, { key: 'module-mode' })}
+    ${section(t('ui.mounting'), `${list(row({ title: t('ui.configMode'), subtitle: modeLabel(module.mode), symbol: 'git-branch', action: 'module-mode', data: { 'data-id': module.id }, disabled }))}${mutation(s, `module:${module.id}:mode`)}${bypassSwitch(s, module.bypass, 'module_bypass', `data-id="${e(module.id)}"`, disabled || module.nativeOnly)}${mutation(s, `module:${module.id}:bypass`)}<p class="supporting">${e(t(module.skipMount ? 'ui.skipMountScope' : module.nativeOnly ? 'ui.nativeMountScope' : 'ui.mountBackendNextBoot'))}</p>${info(mountDetails)}`, { key: 'module-mode' })}
     ${section(t('modules.rules'), `${module.rules.length ? `<div class="row-list">${module.rules.map(rule => `<div class="rule-row" data-key="${e(rule.path)}"><button class="rule-content" data-action="rule-edit" data-id="${e(module.id)}" data-path="${e(rule.path)}" ${disabled || module.nativeOnly ? 'disabled' : ''}><code dir="ltr">${e(rule.path)}</code><span>${e(modeLabel(rule.mode))}${module.bypass || rule.bypass ? ` · ${e(t('bypass.title'))}` : ''}</span></button>${iconButton('rule-remove', 'trash-2', t('ui.remove'), { 'data-id': module.id, 'data-path': rule.path, disabled })}</div>`).join('')}</div>` : empty(t('ui.empty'), 'list')}${Object.keys(s.mutations).filter(key => key.startsWith(`module:${module.id}:rule`)).map(key => mutation(s, key)).join('')}`, { key: 'module-rules', action: button('rule-add', t('modules.addRule'), { 'data-id': module.id, disabled: disabled || module.nativeOnly }, 'tonal', 'plus') })}
     ${section(t('ui.moduleInfo'), info([[t('ui.id'), module.id, true], [t('ui.author'), module.author || '—'], [t('modules.path'), module.path, true]]), { key: 'module-info' })}`;
 }

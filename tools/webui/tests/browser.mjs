@@ -544,6 +544,19 @@ try {
       }] },
     });
 
+    await runCase(project, "bindhosts-skip-mount", async page => {
+      await page.evaluate(() => {
+        window.__kagamiFixture.modules.push({ id: "bindhosts", name: "bindhosts", mode: "auto",
+          skip_mount: true, runtime: { state: "unknown", backend: null, reason: "no_record", error: null } });
+      });
+      await navigate(page, "modules");
+      const row = page.locator('[data-action="module-detail"][data-id="bindhosts"]');
+      await row.getByText("Automatic mount skipped").waitFor();
+      await row.click();
+      await page.getByText(/This module declares skip_mount/).waitFor();
+      assert.ok(await page.locator(selector("module-mode")).isDisabled());
+    });
+
     await runCase(project, "modules-exclude-own-id", async page => {
       await page.evaluate(() => {
         const { modules } = window.__kagamiFixture;

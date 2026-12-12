@@ -631,6 +631,7 @@ const realApi = {
         description: item.description || "",
         mode: item.mode || "auto",
         pending: item.pending === true,
+        skipMount: item.skip_mount === true,
         bypass: item.bypass === true,
         strategy: item.strategy || "unknown",
         runtime,
