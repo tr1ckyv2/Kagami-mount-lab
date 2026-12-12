@@ -72,13 +72,15 @@ case "${1:-}" in
         full=$run/hosts.full
         [ -f "$original" ] && [ -f "$full" ] && [ -f "$active" ] && [ ! -L "$active" ] ||
             live_result unverified "Live snapshots unavailable. Reboot once to prepare them."
+        # Android mksh can close saved exec descriptors for external commands.
+        # Pass the same open file as stdin; the shell's fd 9 retains the lock.
         exec 9>"$run/hosts.live.lock"
         if command -v flock >/dev/null 2>&1; then
-            flock -x 9 || live_result unverified "Cannot lock the live hosts file."
+            flock -x 0 <&9 || live_result unverified "Cannot lock the live hosts file."
         else
             locked=false
             for bb in /data/adb/ksu/bin/busybox /data/adb/magisk/busybox /data/adb/ap/bin/busybox; do
-                if [ -x "$bb" ] && "$bb" flock -x 9; then locked=true; break; fi
+                if [ -x "$bb" ] && "$bb" flock -x 0 <&9; then locked=true; break; fi
             done
             "$locked" || live_result unverified "No usable flock command for live hosts."
         fi

@@ -1,5 +1,8 @@
 """Exercise the shipped hosts helper with temporary Android paths."""
+import os
 from pathlib import Path
+import shlex
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -23,9 +26,25 @@ class HostsTest(unittest.TestCase):
             (root / "stock").write_text("127.0.0.1 localhost\n")
             modules = root / "modules"
             modules.mkdir()
+            bin_dir = root / "bin"
+            bin_dir.mkdir()
+            # Model the portable Android invocation: the lock must be open on
+            # stdin, not on a non-standard fd inherited across exec.
+            flock = bin_dir / "flock"
+            flock_path = shutil.which("flock")
+            self.assertIsNotNone(flock_path)
+            real_flock = shlex.quote(flock_path)
+            flock.write_text(
+                '#!/bin/sh\n[ "$*" = "-x 0" ] || exit 9\n'
+                'case "$(readlink /proc/$$/fd/0)" in */hosts.live.lock) ;; *) exit 9;; esac\n'
+                f'exec {real_flock} "$@"\n'
+            )
+            flock.chmod(0o700)
+            env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}")
+            shell = os.environ.get("KAGAMI_TEST_ANDROID_SHELL", "sh")
 
             def run(*args, ok=True):
-                proc = subprocess.run(["sh", script, *args], capture_output=True, text=True)
+                proc = subprocess.run([shell, script, *args], env=env, capture_output=True, text=True)
                 self.assertEqual(proc.returncode == 0, ok, proc.stderr)
                 return proc.stdout
 
