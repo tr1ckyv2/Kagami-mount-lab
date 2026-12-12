@@ -142,7 +142,7 @@ function showDialog({ title, body, submit, confirm = t('common.save'), requiredA
   document.getElementById('dialog-actions').innerHTML = `${requiredAck ? '' : button('dialog-cancel', t('common.cancel'), { type: 'button' }, 'text')}${button('dialog-save', confirm, { type: 'submit' }, 'filled')}`;
   navigation.openDialog();
   dialog.showModal();
-  requestAnimationFrame(() => (dialog.querySelector('input:not([type=radio])') || dialog.querySelector('input:checked') || dialog.querySelector('[data-action="dialog-save"]'))?.focus());
+  requestAnimationFrame(() => (dialog.querySelector('input:not([type=radio]):enabled') || dialog.querySelector('input:checked') || dialog.querySelector('[data-action="dialog-save"]'))?.focus());
 }
 function closeDialog() {
   if (!dialogModel || dialogModel.requiredAck || dialogModel.busy) return;
@@ -423,12 +423,13 @@ async function handleAction(target) {
     if (!current.ready || current.error) return;
     const { profile, custom } = current.data;
     const options = DNS_PROFILES.map(value => ({ value, label: t(`dns.profile.${value}`) }));
-    showDialog({ title: t('dns.title'), body: radioOptions(options, profile) +
+    showDialog({ title: t('dns.title'), body: radioOptions(options, profile, 'dns-profile') +
+      `<fieldset id="custom-dns-fields" ${profile === 'custom' ? '' : 'hidden disabled'}>` +
       textField(t('dns.primary'), custom[0], { name: 'dns-primary', placeholder: '9.9.9.11' }) +
-      textField(t('dns.secondary'), custom[1], { name: 'dns-secondary', placeholder: '149.112.112.11' }) +
-      `<p>${e(t('dns.note'))}</p>`,
+      textField(t('dns.secondary'), custom[1], { name: 'dns-secondary', required: false, placeholder: '149.112.112.11' }) +
+      `</fieldset><p>${e(t('dns.note'))}</p>`,
       async submit(form) {
-        await api.saveDnsProfile(form.get('value'), form.get('dns-primary'), form.get('dns-secondary'));
+        await api.saveDnsProfile(form.get('dns-profile'), form.get('dns-primary'), form.get('dns-secondary'));
         await store.refresh(['dns']);
         showToast(t('ui.nextBoot'));
         return true;
@@ -570,6 +571,11 @@ document.addEventListener('input', event => {
   }
 });
 document.addEventListener('change', event => {
+  if (event.target.name === 'dns-profile') {
+    const fields = dialog.querySelector('#custom-dns-fields');
+    fields.hidden = fields.disabled = event.target.value !== 'custom';
+    return;
+  }
   if (event.target.id === 'offline-file' || event.target.id === 'offline-compare-file') {
     const input = event.target;
     const importReport = input.id === 'offline-file' ? importOfflineReport : importOfflineComparison;

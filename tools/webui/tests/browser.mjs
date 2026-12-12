@@ -351,7 +351,8 @@ try {
       await card.getByText("IPv4 rules installed", { exact: true }).waitFor();
       await card.locator(selector("dns-editor")).click();
       await page.locator('#editor input[value="custom"]').check();
-      await page.locator('#editor input[name="dns-primary"]').fill("1.1.1.1");
+      await page.getByLabel("1. DNS (IPv4)", { exact: true }).fill("1.1.1.1");
+      assert.equal(await page.getByLabel("2. DNS (IPv4, optional)").inputValue(), "");
       await page.locator(selector("dialog-save")).click();
       await page.locator("#editor").waitFor({ state: "hidden" });
       assert.deepEqual(await page.evaluate(() => window.__kagamiFixture.dns.custom), ["1.1.1.1", "1.1.1.1"]);
