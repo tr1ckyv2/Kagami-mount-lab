@@ -7,7 +7,7 @@ int main() {
     namespace diagnostics = kagami::mount::diagnostics;
     diagnostics::LiveCounts counts;
     counts.observe("/proc/self/status", "bind");
-    counts.observe("/proc/self", "proc");   // symlink, not a mounted directory target
+    counts.observe("/proc/self", "proc");  // symlink, not a mounted directory target
     counts.observe("/proc/self/task", "tmpfs");
     counts.observe("/proc", "overlay");
     counts.observe("/proc/self/kagami-diagnostic-nonexistent", "bind");

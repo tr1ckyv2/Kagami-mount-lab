@@ -814,15 +814,16 @@ void print_boot_mount_diagnostics(output::Context& destination) {
             output::out(destination, ",\"module_symlinks_created\":", result->symlinks_created);
         output::out(destination, "}");
     };
-    output::out(destination, ",\"bootMount\":{\"mount_stage_result\":",
-                bounded::quoted(current_mount_stage()), ",\"backends\":{");
+    output::out(destination,
+                ",\"bootMount\":{\"mount_stage_result\":", bounded::quoted(current_mount_stage()),
+                ",\"backends\":{");
     emit("magic");
     output::out(destination, ",");
     emit("overlay");
     output::out(destination, ",");
     emit("kasumi");
-    output::out(destination, "},\"observed_backends\":", observed, ",\"failed_backends\":",
-                observed > 0 ? std::to_string(failed) : "null", "}");
+    output::out(destination, "},\"observed_backends\":", observed,
+                ",\"failed_backends\":", observed > 0 ? std::to_string(failed) : "null", "}");
 }
 
 int print_system_json(output::Context& destination) {
@@ -883,13 +884,12 @@ int print_system_json(output::Context& destination) {
         ",", "\"kasumi_status\":", static_cast<int>(version.status), ",",
         "\"hooks\":", bounded::quoted(hook_text), ",", "\"features\":");
     print_features_json(destination, bitmask);
-    output::out(destination, ",\"mountStats\":{\"total_mounts\":", live.total,
-                ",\"successful_mounts\":", live.total,
-                ",\"files_mounted\":", live.files, ",\"dirs_mounted\":", live.directories,
-                ",\"unclassified_mounts\":", live.unclassified,
-                ",\"tmpfs_mounts\":", live.tmpfs, ",\"overlayfs_mounts\":", live.overlay,
-                ",\"kasumi_mapped_paths\":", kasumi_paths ? std::to_string(*kasumi_paths) : "null",
-                "}");
+    output::out(
+        destination, ",\"mountStats\":{\"total_mounts\":", live.total,
+        ",\"successful_mounts\":", live.total, ",\"files_mounted\":", live.files,
+        ",\"dirs_mounted\":", live.directories, ",\"unclassified_mounts\":", live.unclassified,
+        ",\"tmpfs_mounts\":", live.tmpfs, ",\"overlayfs_mounts\":", live.overlay,
+        ",\"kasumi_mapped_paths\":", kasumi_paths ? std::to_string(*kasumi_paths) : "null", "}");
     print_boot_mount_diagnostics(destination);
     output::out(destination, ",\"detectedPartitions\":");
     if (print_partitions_json(destination) != 0)

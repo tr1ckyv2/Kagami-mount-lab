@@ -123,8 +123,8 @@ void record_mount_diagnostic(const char* backend, const char* state, std::size_t
         return;
     const auto path = runtime_data_dir() / "run" / (std::string("mount-result-") + backend);
     std::string error;
-    if (!write_file_atomic(path.string(), boot + " " + state + " " + std::to_string(symlinks) + "\n",
-                           error)) {
+    if (!write_file_atomic(path.string(),
+                           boot + " " + state + " " + std::to_string(symlinks) + "\n", error)) {
         fsutil::mlog("mount diagnostics: " + error, logging::Level::Warning);
     }
 }

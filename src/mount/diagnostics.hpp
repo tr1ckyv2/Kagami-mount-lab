@@ -35,7 +35,7 @@ struct LiveCounts {
         }
         std::memcpy(path, target.data(), target.size());
         path[target.size()] = '\0';
-        struct stat info {};
+        struct stat info{};
         if (lstat(path, &info) != 0) {
             ++unclassified;
         } else if (S_ISREG(info.st_mode)) {
@@ -53,7 +53,8 @@ struct BackendResult {
     std::size_t symlinks_created = 0;
 };
 
-inline std::optional<BackendResult> read_result(std::istream& input, std::string_view current_boot) {
+inline std::optional<BackendResult> read_result(std::istream& input,
+                                                std::string_view current_boot) {
     std::string boot;
     BackendResult result;
     std::string number;
@@ -64,8 +65,8 @@ inline std::optional<BackendResult> read_result(std::istream& input, std::string
     }
     if (result.state != "ok" && result.state != "failed" && result.state != "skipped")
         return std::nullopt;
-    const auto parsed = std::from_chars(number.data(), number.data() + number.size(),
-                                        result.symlinks_created);
+    const auto parsed =
+        std::from_chars(number.data(), number.data() + number.size(), result.symlinks_created);
     if (parsed.ec != std::errc{} || parsed.ptr != number.data() + number.size())
         return std::nullopt;
     return result;
