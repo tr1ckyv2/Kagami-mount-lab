@@ -92,13 +92,38 @@ function reconcile(oldNode, newNode) {
 }
 function morphChildren(parent, desired) {
   let cursor = parent.firstChild;
+  let keyed = null;
+  let consumed = null;
   for (const next of [...desired.childNodes]) {
     let match = cursor;
     if (!match || !sameKind(match, next)) {
-      match = nodeKey(next) ? [...parent.childNodes].find(child => sameKind(child, next)) : null;
+      const key = nodeKey(next);
+      match = null;
+      if (key && cursor) {
+        // Fast path for unchanged order does not build an index. When rows move,
+        // index only the remaining siblings; already placed nodes are not candidates.
+        if (!keyed) {
+          keyed = new Map();
+          consumed = new WeakSet();
+          for (let child = cursor; child; child = child.nextSibling) {
+            const childKey = nodeKey(child);
+            if (!childKey) continue;
+            const kind = child.nodeName + '\0' + childKey;
+            const bucket = keyed.get(kind);
+            if (bucket) bucket.nodes.push(child);
+            else keyed.set(kind, { nodes: [child], offset: 0 });
+          }
+        }
+        const bucket = keyed.get(next.nodeName + '\0' + key);
+        if (bucket) {
+          while (bucket.offset < bucket.nodes.length && consumed.has(bucket.nodes[bucket.offset])) bucket.offset++;
+          match = bucket.nodes[bucket.offset++] ?? null;
+        }
+      }
       if (match) parent.insertBefore(match, cursor);
       else { match = next.cloneNode(true); parent.insertBefore(match, cursor); }
     }
+    if (consumed) consumed.add(match);
     reconcile(match, next);
     cursor = match.nextSibling;
   }
