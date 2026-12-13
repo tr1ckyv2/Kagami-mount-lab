@@ -183,7 +183,10 @@ export function moduleResults(s) {
 }
 function modules(s) {
   return `<div class="toolbar" data-key="module-toolbar">${search('module-search', s.moduleSearch, t('modules.search'))}${iconButton('module-filter', 'filter', t('ui.filter'))}</div>
-    <div data-key="app-launcher">${button('app-launcher', 'Open Android app')}${button('apk-stage', 'Mount APK')}${button('apk-remove', 'Remove mounted APK')}${button('obscura-settings', 'Obscura settings')}</div>
+    ${section('APK management', list(
+      row({ title: 'Mount as system app', subtitle: 'Choose an APK from Downloads', symbol: 'download', action: 'apk-stage', key: 'apk-stage' }) +
+      row({ title: 'Remove mounted APK', subtitle: 'Applies after reboot', symbol: 'trash-2', action: 'apk-remove', key: 'apk-remove' })
+    ), { key: 'apk-management' })}
     <div class="list-heading" data-key="module-heading"><span>${e(moduleFilterLabel(s.moduleFilter))}</span>${button('open-view', t('modules.checkConflicts'), { 'data-view': 'conflicts' }, 'text')}</div>
     ${error(s, 'modules')}<div id="module-results" data-key="module-results">${moduleResults(s)}</div>`;
 }
