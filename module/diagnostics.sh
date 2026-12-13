@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: MIT
 # Export a bounded, redacted support report without modifying settings.
 umask 077
+ui_events=${1:-}
+ui_frames=${2:-}
 export PATH=/system/bin:/system/xbin
 dest=/sdcard/Download
 [ "$(id -u)" = 0 ] || { echo 'Diagnostic export requires root.' >&2; exit 1; }
@@ -180,6 +182,26 @@ for log in daemon.log daemon.log.old; do
       for (i=(n>160 ? n-160 : 0); i<n; i++) print event[i%160]
     }'
 done
+if [ -n "$ui_frames" ] && [ "${#ui_frames}" -le 80 ]; then
+  printf '%s\n' "$ui_frames" | awk 'NF == 5 && /^[0-9 ]+$/ {
+    print "[WebUI interaction timing — requestAnimationFrame]"
+    print "Sampled intervals=" $1
+    if ($1 > 0) {
+      print "Estimated FPS=" $2
+      print "Intervals >=50ms=" $3
+      print "Intervals >=100ms=" $4
+      print "Worst interval (ms)=" $5
+    }
+  }'
+fi
+if [ -n "$ui_events" ] && [ "${#ui_events}" -le 8192 ]; then
+  printf '\n[WebUI session — last 100 events]\nUTC time | topic | result | duration_ms (render = JS only)\n'
+  printf '%s\n' "$ui_events" | tr '|' '\n' | awk '
+    NR <= 100 && NF == 4 && $1 ~ /^[0-9T:Z.-]+$/ &&
+    $2 ~ /^(start|status|modules|kasumi|hosts|settings|render|config|system|storage|lkm|recovery|userRules|rules|meta|logs|conflicts|kasumiConflicts|dns|write|performance|script|promise|export)$/ &&
+    $3 ~ /^(open|ok|error|saved|unknown|applyFailed|unconfirmed|on|off|started|failed|unverified)$/ &&
+    $4 ~ /^(-|[0-9]+)$/ { print $1, $2, $3, $4 }'
+fi
 printf '\n[Summary]\nCollector errors=%s\nWarnings=%s\nSkipped checks=%s\n' "$err" "$warn" "$skip"
 echo 'Log counts above are historical and not included in current findings.'
 echo 'END_OF_REPORT'
