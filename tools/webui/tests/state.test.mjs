@@ -315,6 +315,8 @@ test('Hosts only plans an OverlayFS fallback for a saved Kasumi selection', () =
   assert.match(renderPage(state), /data-mode="kasumi" aria-pressed="true"/);
 });
 
+const mountSummaryTotal = html => /data-key="mount-summary"[\s\S]*?<strong>([^<]+)<\/strong><small>Total mounts \+ mappings<\/small>/.exec(html)?.[1];
+
 test('Status counts Kasumi paths separately without changing the OverlayFS count', () => {
   const { state } = createStore({});
   state.route = { tab: 'status', view: '', id: '' };
@@ -322,12 +324,13 @@ test('Status counts Kasumi paths separately without changing the OverlayFS count
     kasumiAvailable: true, mountStats: { total_mounts: 0, overlayfs_mounts: 0, kasumi_mapped_paths: 2 },
   } };
   let html = renderPage(state);
-  assert.match(html, /<dt>Total mounts \+ mappings<\/dt><dd>2<\/dd>/);
+  assert.equal(mountSummaryTotal(html), '2');
+  assert.match(html, /<details class="disclosure mount-breakdown" data-key="mount-breakdown">/);
   assert.match(html, /<dt>OverlayFS<\/dt><dd>0<\/dd>/);
   assert.match(html, /<dt>Kasumi mapped paths<\/dt><dd>2<\/dd>/);
   state.resources.system.data.mountStats.kasumi_mapped_paths = null;
   html = renderPage(state);
-  assert.match(html, /<dt>Total mounts \+ mappings<\/dt><dd>—<\/dd>/);
+  assert.equal(mountSummaryTotal(html), '—');
   assert.match(html, /<dt>Kernel mounts<\/dt><dd>0<\/dd>/);
 });
 
@@ -339,7 +342,7 @@ test('Status reports live target counts and current boot results independently',
     bootMount: { backends: { magic: { state: 'ok', module_symlinks_created: 3 }, overlay: { state: 'failed' }, kasumi: null } },
   } };
   const html = renderPage(state);
-  assert.match(html, /<dt>Total mounts \+ mappings<\/dt><dd>12<\/dd>/);
+  assert.equal(mountSummaryTotal(html), '12');
   assert.match(html, /<dt>File mount targets<\/dt><dd>1<\/dd>/);
   assert.match(html, /<dt>Directory mount targets<\/dt><dd>2<\/dd>/);
   assert.match(html, /<dt>Unclassified mount targets<\/dt><dd>1<\/dd>/);
