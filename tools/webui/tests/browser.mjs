@@ -320,16 +320,23 @@ try {
 
     await runCase(project, "status-kasumi-mount-total", async page => {
       const card = page.locator('[data-key="mounts"]');
-      await card.locator('[data-key="Total mounts + mappings"] dd').getByText('2', { exact: true }).waitFor();
-      await card.locator('[data-key="OverlayFS"] dd').getByText('0', { exact: true }).waitFor();
-      await card.locator('[data-key="Kasumi mapped paths"] dd').getByText('2', { exact: true }).waitFor();
+      const summary = card.locator('[data-key="mount-summary"]');
+      const details = card.locator('[data-key="mount-breakdown"]');
+      await summary.locator('.mount-summary-total strong').getByText('2', { exact: true }).waitFor();
+      const mapped = summary.locator('.mount-summary-breakdown > div').filter({ hasText: 'Kasumi mapped paths' });
+      await mapped.locator('dd').getByText('2', { exact: true }).waitFor();
+      assert.equal(await details.locator('[data-key="OverlayFS"] dd').isVisible(), false);
+      await details.locator('summary').click();
+      await details.locator('[data-key="OverlayFS"] dd').getByText('0', { exact: true }).waitFor();
     }, { fixture: { mountStats: { total_mounts: 0, overlayfs_mounts: 0, kasumi_mapped_paths: 2 } } });
 
     await runCase(project, "status-real-mount-diagnostics", async page => {
       const live = page.locator('[data-key="mounts"]');
       const boot = page.locator('[data-key="boot-backends"]');
-      await live.locator('[data-key="File mount targets"] dd').getByText('1', { exact: true }).waitFor();
-      await live.locator('[data-key="Total mounts + mappings"] dd').getByText('12', { exact: true }).waitFor();
+      await live.locator('.mount-summary-total strong').getByText('12', { exact: true }).waitFor();
+      const details = live.locator('[data-key="mount-breakdown"]');
+      await details.locator('summary').click();
+      await details.locator('[data-key="File mount targets"] dd').getByText('1', { exact: true }).waitFor();
       await boot.locator('[data-key="OverlayFS"] dd').getByText('Failed', { exact: true }).waitFor();
       await boot.locator('[data-key="Magic Mount"] dd').getByText('Skipped', { exact: true }).waitFor();
     }, { fixture: {
@@ -1033,8 +1040,10 @@ try {
 
     await runCase(project, "boot-result-and-checkpoint-values", async (page) => {
       const mounts = page.locator('[data-key="mounts"]');
-      await mounts.getByText("kagami_mount_lab", { exact: true }).waitFor();
       await mounts.getByText("Exit 7", { exact: true }).waitFor();
+      const details = mounts.locator('[data-key="mount-breakdown"]');
+      await details.locator('summary').click();
+      await details.getByText("kagami_mount_lab", { exact: true }).waitFor();
       await navigate(page, "settings");
       await page.locator(selector("checkpoint-restore")).click();
       const review = page.locator("#editor");
