@@ -4,6 +4,7 @@ import { translations, isRtlLanguage } from './i18n.js';
 import { messages } from './messages.js';
 
 let language = 'en';
+export function getLanguage() { return language; }
 export function setLanguage(value) {
   language = value;
   document.documentElement.lang = value;
