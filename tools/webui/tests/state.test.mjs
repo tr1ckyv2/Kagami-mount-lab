@@ -617,7 +617,14 @@ test('frame diagnostics counts short hitches without changing the 50 ms threshol
   globalThis.document = { hidden: false };
   globalThis.requestAnimationFrame = fn => { queue.set(++id, fn); return id; };
   globalThis.cancelAnimationFrame = key => queue.delete(key);
-  const { sampleFrames, frameSummary, pauseFrames } = await import('../../../webui/session-log.js?frame-test');
+  const { sampleFrames, frameSummary, pauseFrames, setSessionLogging, sessionLog, trace } = await import('../../../webui/session-log.js?frame-test');
+  trace('start', 'open');
+  sampleFrames();
+  assert.equal(sessionLog(), '');
+  assert.equal(queue.size, 0);
+  setSessionLogging(true);
+  trace('start', 'open');
+  assert.match(sessionLog(), /start open/);
   sampleFrames();
   let now = Math.ceil(performance.now());
   for (const delta of [0, 16, 20, 49.9]) {
@@ -629,6 +636,11 @@ test('frame diagnostics counts short hitches without changing the 50 ms threshol
   pauseFrames();
   assert.equal(frameSummary(), '3 35 0 0 50 2');
   assert.equal(queue.size, 0);
+  sampleFrames();
+  setSessionLogging(false);
+  assert.equal(queue.size, 0);
+  assert.equal(sessionLog(), '');
+  assert.equal(frameSummary(), '0 0 0 0 0 0');
 });
 
 

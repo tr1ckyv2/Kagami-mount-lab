@@ -402,6 +402,7 @@ function hostsLookupDomain(input) {
 }
 
 const mockApi = {
+  async diagnosticLogging() { return false; },
   async inspectHostsDomain(input) { hostsLookupDomain(input); return { status: "not_ready", addresses: [] }; },
   async openObscuraSettings() { throw new Error("Obscura settings require a supported Android ROM."); },
   async apkFiles() { return []; },
@@ -639,6 +640,16 @@ const realApi = {
       throw new Error("Unexpected Hosts lookup result.");
     }
     return { status, addresses };
+  },
+  async diagnosticLogging(enabled) {
+    const command = "/system/bin/sh /data/adb/modules/kagami_mount_lab/diagnostics.sh";
+    if (enabled !== undefined && typeof enabled !== "boolean") throw new Error("Invalid diagnostic logging setting.");
+    const { stdout } = await checkedExec(enabled === undefined
+      ? `${command} --logging-state` : `${command} --set-logging ${enabled ? "enabled" : "disabled"}`);
+    const state = stdout.trim();
+    if (!["enabled", "disabled"].includes(state) || (enabled !== undefined && (state === "enabled") !== enabled))
+      throw new Error("Could not verify diagnostic logging status.");
+    return state === "enabled";
   },
   async exportDiagnostics() {
     const { stdout } = await checkedExec(`/system/bin/sh /data/adb/modules/kagami_mount_lab/diagnostics.sh '${shellEscape(sessionLog())}' '${frameSummary()}'`);

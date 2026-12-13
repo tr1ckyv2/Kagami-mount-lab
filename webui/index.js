@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { trace, sampleFrames, pauseFrames } from './session-log.js';
+import { trace, sampleFrames, pauseFrames, setSessionLogging } from './session-log.js';
 import { checkUpdates } from './updates.js';
 // Kagami interface, adapted from YukiZygisk and KOWX712/ksu-webui-demo.
 // Authors: KOWX712 and Anatdx.
@@ -34,8 +34,9 @@ state.preview = getRuntimeMode() === 'mock';
 const ciWelcomeKey = 'kagami_ci_welcome_seen';
 const ciTelegramChannel = 'tr1ckyscrappylab';
 let ciWelcomeShown = false;
-trace('start', 'open');
-trace('performance', state.blur ? 'off' : 'on');
+state.diagnosticOptIn = false;
+state.diagnosticReady = false;
+state.diagnosticBusy = false;
 window.addEventListener('error', () => trace('script', 'error'));
 window.addEventListener('unhandledrejection', () => trace('promise', 'error'));
 const diagnosticHistoryKey = 'kagami_diagnostic_last_attempt';
@@ -43,6 +44,32 @@ try {
   state.diagnosticLast = JSON.parse(preference(diagnosticHistoryKey, 'null'));
 } catch {
   state.diagnosticLast = null;
+}
+async function refreshDiagnosticLogging(requested) {
+  if (state.preview || state.diagnosticBusy || state.diagnosticExport) return;
+  state.diagnosticBusy = true;
+  if (requested === false) setSessionLogging(false);
+  if (requested !== undefined) render();
+  try {
+    const prior = state.diagnosticOptIn;
+    const enabled = await api.diagnosticLogging(requested);
+    state.diagnosticOptIn = enabled;
+    state.diagnosticReady = true;
+    setSessionLogging(enabled);
+    if (enabled && !prior) {
+      trace('start', 'open');
+      trace('performance', state.blur ? 'off' : 'on');
+    }
+  } catch {
+    state.diagnosticOptIn = false;
+    setSessionLogging(false);
+    // A failed write can be retried without ever assuming logging is enabled.
+    state.diagnosticReady = requested !== undefined;
+    if (requested !== undefined) showToast(t('diag.loggingError'));
+  } finally {
+    state.diagnosticBusy = false;
+    renderUpdates.enqueue();
+  }
 }
 function saveDiagnosticAttempt(result, file = '') {
   trace('export', result);
@@ -656,7 +683,7 @@ async function handleAction(target) {
   if (action === 'copy-boot-report') { await copyText(JSON.stringify(bootReport(state.resources), null, 2)); return; }
   if (action === 'open-boot-logs') { navigation.open('logs'); return; }
   if (action === 'export-diagnostics') {
-    if (state.preview || state.diagnosticExport) return;
+    if (state.preview || !state.diagnosticReady || !state.diagnosticOptIn || state.diagnosticBusy || state.diagnosticExport) return;
     trace('export', 'started');
     state.diagnosticExport = true;
     render();
@@ -806,6 +833,11 @@ document.addEventListener('change', event => {
     void file.text().then(apply, () => apply(''));
     return;
   }
+  if (event.target.matches?.('md-switch[data-ui-diagnostic-pause]')) {
+    if (event.target.disabled || !state.diagnosticReady) return;
+    void refreshDiagnosticLogging(!event.target.selected);
+    return;
+  }
   // Appearance is local to the WebView and must never enter saveConfig().
   if (event.target.matches?.('md-switch[data-ui-blur]')) {
     state.blur = !event.target.selected;
@@ -865,7 +897,7 @@ dialog.addEventListener('click', event => {
 });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { clearTimeout(pollTimer); pauseFrames(); }
-  else { store.invalidate(); if (!dialog.open) void refreshCurrent(); schedulePoll(); }
+  else { store.invalidate(); if (!dialog.open) void refreshCurrent(); void refreshDiagnosticLogging(); schedulePoll(); }
 });
 function updateViewport() { document.documentElement.style.setProperty('--viewport-height', `${window.visualViewport?.height || innerHeight}px`); }
 window.visualViewport?.addEventListener('resize', updateViewport);
@@ -875,6 +907,7 @@ applyPreferences();
 const updateBackground = backgroundController(state, render);
 void updateBackground('read');
 mountApp();
+void refreshDiagnosticLogging();
 navigation.recoverDialog();
 try { void enableEdgeToEdge(true).catch(() => {}); } catch { /* Older hosts omit window controls. */ }
 if (!state.preview) {

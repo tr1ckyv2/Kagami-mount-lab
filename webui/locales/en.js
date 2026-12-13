@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "diag.pauseLogs": "Disable diagnostic logging",
+  "diag.pauseHint": "do not disable if you not gonna Report bugs",
+  "diag.loggingPaused": "Diagnostic logging is off",
+  "diag.loggingError": "Could not verify the diagnostic logging setting.",
   "appearance.blur": "Performance mode",
   "appearance.blurHint": "Recommended for low-end devices or if the WebUI feels laggy.",
   "hosts.inspect.title": "Check domain",

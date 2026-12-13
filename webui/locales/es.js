@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "diag.pauseLogs": "Desactivar los registros de diagnóstico",
+  "diag.pauseHint": "No desactives este interruptor a menos que vayas a informar de un problema.",
+  "diag.loggingPaused": "Registro de diagnóstico desactivado",
+  "diag.loggingError": "No se pudo verificar la configuración del registro de diagnóstico.",
   "hosts.sources": "Fuentes de Hosts",
   "hosts.sourcesHint": "Gestionar y descargar listas de bloqueo",
   "hosts.schedule": "Actualizaciones automáticas",

@@ -71,8 +71,18 @@ export function installHostFixture(options = {}) {
       return { errno: 1, stdout: "", stderr: `Fixture failure: ${fail[0]}` };
     }
     const args = shellWords(cli);
-    if (args[1] === "/data/adb/modules/kagami_mount_lab/diagnostics.sh" && args.length === 4)
-      return ok("/sdcard/Download/kagami-diagnostics-20261213-120000-ABC123.txt");
+    if (args[1] === "/data/adb/modules/kagami_mount_lab/diagnostics.sh") {
+      const marker = "fixture_diagnostic_logging";
+      const state = () => localStorage.getItem(marker) ?? (options.diagnosticLogging ? "enabled" : "disabled");
+      if (args[2] === "--logging-state") return ok(state());
+      if (args[2] === "--set-logging" && ["enabled", "disabled"].includes(args[3])) {
+        localStorage.setItem(marker, args[3]);
+        return ok(state());
+      }
+      if (args.length === 4 && state() === "enabled")
+        return ok("/sdcard/Download/kagami-diagnostics-20261213-120000-ABC123.txt");
+      return { errno: 1, stdout: "", stderr: "Diagnostic logging is disabled." };
+    }
     const verb = args.slice(0, 2).join(" ");
     if (args[0] === "/system/bin/am" && args[1] === "start") {
       const url = args[args.indexOf("-d") + 1];

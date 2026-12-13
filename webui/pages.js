@@ -395,6 +395,13 @@ function diagnosticHistory(record) {
   ]);
 }
 function settingsPage(s) {
+  const diagnosticPause = `<label class="list-row" data-key="diagnostic-pause">
+    <span class="row-symbol">${icon('logs')}</span>
+    <span class="row-copy"><strong id="diag-pause-label">${e(t('diag.pauseLogs'))}</strong>
+      <small id="diag-pause-hint">${e(t('diag.pauseHint'))}</small></span>
+    <md-switch data-ui-diagnostic-pause aria-labelledby="diag-pause-label" aria-describedby="diag-pause-hint"
+      ${!s.diagnosticOptIn ? 'selected' : ''} ${s.preview || !s.diagnosticReady || s.diagnosticBusy || s.diagnosticExport ? 'disabled' : ''}></md-switch>
+  </label>`;
   const blur = `<label class="list-row" data-key="glass-blur">
     <span class="row-symbol">${icon('layers')}</span>
     <span class="row-copy"><strong id="blur-label">${e(t('appearance.blur'))}</strong>
@@ -429,10 +436,10 @@ function settingsPage(s) {
     ${section(t('ui.checkpoint'), `<p class="supporting">${e(t('ui.checkpointScope'))}</p>${list(row({ title: t('ui.checkpointCreate'), symbol: 'save', action: 'checkpoint-create', disabled: !configReady(s) }) + row({ title: t('ui.checkpointRestore'), symbol: 'history', action: 'checkpoint-restore', disabled: !configReady(s) }))}${mutation(s, 'config:checkpoint')}${mutation(s, 'config:restore-checkpoint')}`, { key: 'checkpoint' })}
     ${section(t('ui.diagnostics'), settings(s, ['debug', 'verbose', 'enable_kernel_debug']), { key: 'logging-settings' })}
     ${section(t('info.title'), list(viewRow('about', 'Kagami Mount Lab', data(s, 'meta').version || '—', 'info')), { key: 'about-link' })}
-    ${section(t('diag.title'), `<p class="supporting">${e(t('diag.description'))}</p>${list(row({
-      title: t('diag.export'), subtitle: t(s.diagnosticExport ? 'diag.exporting' : 'diag.downloads'),
+    ${section(t('diag.title'), `<p class="supporting">${e(t('diag.description'))}</p>${list(diagnosticPause + row({
+      title: t('diag.export'), subtitle: t(s.diagnosticExport ? 'diag.exporting' : s.diagnosticOptIn ? 'diag.downloads' : 'diag.loggingPaused'),
       symbol: 'download', action: 'export-diagnostics', key: 'export-diagnostics',
-      disabled: Boolean(s.preview || s.diagnosticExport),
+      disabled: Boolean(s.preview || !s.diagnosticReady || !s.diagnosticOptIn || s.diagnosticBusy || s.diagnosticExport),
     }))}${s.preview ? '' : diagnosticHistory(s.diagnosticLast)}`, { key: 'diagnose-export' })}`;
 }
 function lkmPage(s) {

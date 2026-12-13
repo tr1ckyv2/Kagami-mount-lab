@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "diag.pauseLogs": "진단 로그 기록 끄기",
+  "diag.pauseHint": "버그를 보고할 때만 이 스위치를 끄세요.",
+  "diag.loggingPaused": "진단 로그 기록이 꺼져 있습니다",
+  "diag.loggingError": "진단 로그 설정을 확인할 수 없습니다.",
   "hosts.sources": "Hosts 소스",
   "hosts.sourcesHint": "차단 목록 관리 및 다운로드",
   "hosts.schedule": "자동 업데이트",

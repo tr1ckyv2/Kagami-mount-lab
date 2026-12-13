@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "diag.pauseLogs": "診断ログの記録を無効にする",
+  "diag.pauseHint": "不具合を報告する場合以外はオンのままにしてください。",
+  "diag.loggingPaused": "診断ログの記録はオフです",
+  "diag.loggingError": "診断ログの設定を確認できませんでした。",
   "hosts.sources": "Hosts ソース",
   "hosts.sourcesHint": "ブロックリストの管理とダウンロード",
   "hosts.schedule": "自動更新",

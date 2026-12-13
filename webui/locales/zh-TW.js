@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "diag.pauseLogs": "停用診斷記錄",
+  "diag.pauseHint": "如果不打算回報問題，請保持此開關開啟。",
+  "diag.loggingPaused": "診斷記錄已關閉",
+  "diag.loggingError": "無法驗證診斷記錄設定。",
   "hosts.sources": "Hosts 來源",
   "hosts.sourcesHint": "管理與下載封鎖清單",
   "hosts.schedule": "自動更新",

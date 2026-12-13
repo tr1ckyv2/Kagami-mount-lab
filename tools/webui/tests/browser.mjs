@@ -1262,6 +1262,28 @@ try {
       assert.equal(await card.getByText("private.overlay", { exact: false }).count(), 0);
     });
 
+    await runCase(project, "diagnostic-logging-opt-in", async page => {
+      await navigate(page, "settings");
+      const toggle = page.locator("md-switch[data-ui-diagnostic-pause]");
+      const exportButton = page.locator(selector("export-diagnostics"));
+      await page.locator("md-switch[data-ui-diagnostic-pause]:not([disabled])").waitFor();
+      assert.equal(await toggle.evaluate(el => el.selected), true);
+      assert.equal(await exportButton.isDisabled(), true);
+      await toggle.click();
+      await page.waitForFunction(() => !document.querySelector('[data-action="export-diagnostics"]').disabled);
+      assert.equal(await toggle.evaluate(el => el.selected), false);
+      await page.reload({ waitUntil: "networkidle" });
+      await page.waitForFunction(() => !document.querySelector('[data-action="export-diagnostics"]').disabled);
+      await exportButton.click();
+      await page.getByText("kagami-diagnostics-20261213-120000-ABC123.txt", { exact: true }).waitFor();
+      await toggle.click();
+      await page.waitForFunction(() => localStorage.getItem("fixture_diagnostic_logging") === "disabled");
+      await page.reload({ waitUntil: "networkidle" });
+      await page.locator("md-switch[data-ui-diagnostic-pause]:not([disabled])").waitFor();
+      assert.equal(await toggle.evaluate(el => el.selected), true);
+      assert.equal(await exportButton.isDisabled(), true);
+    });
+
     await runCase(project, "dialog-close-renders-once", async page => {
       await navigate(page, "settings");
       await page.locator('[data-action="preference"][data-key="theme"]').click();
@@ -1277,18 +1299,18 @@ try {
       await page.evaluate(() => window.dispatchEvent(new Event("unhandledrejection")));
       await page.locator(selector("export-diagnostics")).click();
       await page.getByText("kagami-diagnostics-20261213-120000-ABC123.txt", { exact: true }).waitFor();
-      const report = await page.evaluate(() => window.__kagamiFixture.commands.find(c => c.includes("diagnostics.sh")));
+      const report = await page.evaluate(() => window.__kagamiFixture.commands.find(c => c.includes("diagnostics.sh") && !c.includes("--logging-state") && !c.includes("--set-logging")));
       const between = report.match(/script error -\|([^']*?)promise error -/);
       assert.ok(between, "trace covers the dialog dismissal");
       assert.equal((between[1].match(/render ok /g) || []).length, 1);
-    });
+    }, { fixture: { diagnosticLogging: true } });
 
     await runCase(project, "export-session-log", async page => {
       await navigate(page, "settings");
       await page.evaluate(() => window.dispatchEvent(new ErrorEvent("error", { message: "sensitive.example" })));
       await page.locator(selector("export-diagnostics")).click();
       await page.getByText("kagami-diagnostics-20261213-120000-ABC123.txt", { exact: true }).waitFor();
-      const command = await page.evaluate(() => window.__kagamiFixture.commands.find(c => c.includes("diagnostics.sh")));
+      const command = await page.evaluate(() => window.__kagamiFixture.commands.find(c => c.includes("diagnostics.sh") && !c.includes("--logging-state") && !c.includes("--set-logging")));
       assert.match(command, /settings open -/);
       assert.match(command, /render ok [0-9]+/);
       assert.match(command, /script error -/);
@@ -1298,7 +1320,7 @@ try {
       assert.ok(samples >= atLeast20 && atLeast20 >= atLeast50 && atLeast50 >= atLeast100,
         "longer frame thresholds are subsets of the shorter ones");
       assert.doesNotMatch(command, /sensitive|alpha_fonts/);
-    });
+    }, { fixture: { diagnosticLogging: true } });
 
     await runCase(project, "copy-diagnostic-summary", async page => {
       await page.getByText("Monitoring", { exact: true }).waitFor();
