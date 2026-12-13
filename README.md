@@ -54,6 +54,10 @@ If a feature is shown as unavailable for this boot, its saved switch does not me
 
 OverlayFS and applicable Kasumi modules use a shared mirror, normally `/dev/kagami_mirror`. Magic Mount uses its own work filesystem. If every module uses Magic Mount, the shared mirror is not mounted.
 
+## Android QA workspaces
+
+[Create isolated Android test users and stage public Kasumi fixture presets](docs/android-qa-workspaces.md).
+
 ## Build from source
 
 Native packaging requires **CMake 3.22+**, **Ninja**, and **Android NDK r30 (`30.0.16248370`)**. The WebUI bundle also needs **Node.js 22** and npm. Use the build script to configure CMake with the Android toolchain; a plain host CMake configuration is not supported.

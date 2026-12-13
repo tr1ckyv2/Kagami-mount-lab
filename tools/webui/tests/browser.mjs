@@ -566,6 +566,38 @@ try {
       bootMount: { backends: { magic: { state: 'skipped', module_symlinks_created: 0 }, overlay: { state: 'failed' }, kasumi: { state: 'ok' } } },
     } });
 
+    await runCase(project, "android-workspace-creation-and-confirmed-delete", async page => {
+      await navigate(page, "settings");
+      await openView(page, "workspaces");
+      await page.getByText("No workspaces yet", { exact: true }).waitFor();
+      await page.getByRole("button", { name: "Create workspace" }).click();
+      const dialog = page.locator("#editor");
+      await dialog.locator('input[name="alias"]').fill("qa-clean");
+      await dialog.locator('input[name="package"]').fill("com.example.qa");
+      await dialog.getByRole("button", { name: "Save", exact: true }).click();
+      await dialog.waitFor({ state: "hidden" });
+      const card = page.locator('[data-key="workspace-qa-clean"]');
+      await card.getByText(/Android user 12 · Not registered/).waitFor();
+      await card.getByRole("button", { name: "Register app" }).click();
+      await card.getByText(/Android user 12 · Registered/).waitFor();
+      await card.getByRole("button", { name: "Fixture preset" }).click();
+      await dialog.locator('input[type="radio"][value="sample"]').check();
+      await dialog.getByRole("button", { name: "Stage for next boot" }).click();
+      await dialog.waitFor({ state: "hidden" });
+      await card.getByText("Fixture: sample · selected for next boot").waitFor();
+      await waitForCommand(page, "'fixture' 'qa-clean' 'sample'");
+      await page.getByText(/Published this boot: off/).waitFor();
+      await card.getByRole("button", { name: "Remove workspace" }).click();
+      await dialog.getByRole("button", { name: "Delete Android user" }).click();
+      await dialog.getByText("Workspace name does not match.").waitFor();
+      assert.equal(await page.evaluate(() => window.__kagamiFixture.commands.some(c => c.includes("'remove' 'qa-clean'"))), false);
+      await dialog.locator('input[name="confirmation"]').fill("qa-clean");
+      await dialog.getByRole("button", { name: "Delete Android user" }).click();
+      await dialog.waitFor({ state: "hidden" });
+      await page.getByText("No workspaces yet", { exact: true }).waitFor();
+      await waitForCommand(page, "'remove' 'qa-clean' '--confirm-delete-user'");
+    });
+
     await runCase(project, "about-telegram-links", async page => {
       const section = page.locator('[data-key="telegram-links"]');
       await section.waitFor();

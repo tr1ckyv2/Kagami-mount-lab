@@ -511,6 +511,47 @@ function importOfflineReport(text) {
 
 async function handleAction(target) {
   const action = target.dataset.action;
+  if (action === 'workspace-create') {
+    if (!state.resources.workspaces.ready || state.resources.workspaces.error) return;
+    showDialog({ logClass: 'workspace-create', title: 'Create Android workspace',
+      body: '<p>Creates a separate Android user. The owner profile and its data are not changed.</p>' +
+        textField('Workspace name', '', { name: 'alias', placeholder: 'qa-clean' }) +
+        textField('Installed package', '', { name: 'package', placeholder: 'com.example.app' }),
+      submit(form) {
+        return runMutation('workspace:create', () => api.workspaceAction('create', form.get('alias'), form.get('package')), { reload: ['workspaces', 'workspaceFixture'] });
+      } });
+    return;
+  }
+  if (['workspace-register', 'workspace-select', 'workspace-launch', 'workspace-remove', 'workspace-fixture'].includes(action)) {
+    const resource = state.resources.workspaces;
+    if (!resource.ready || resource.error) return;
+    const item = resource.data.find(row => row.alias === target.dataset.workspace);
+    if (!item) return;
+    const alias = item.alias;
+    const verb = action.slice('workspace-'.length);
+    const run = value => runMutation('workspace:' + verb, () => api.workspaceAction(verb, alias, value), { reload: ['workspaces', 'workspaceFixture'] });
+    if (verb === 'fixture') {
+      showDialog({ logClass: 'workspace-fixture', title: 'Stage public fixture',
+        body: '<p>Kasumi publishes the preset at the next boot. This file is not private to the Android user.</p>' +
+          radioOptions([{ value: 'off', label: 'Off' }, { value: 'empty', label: 'Empty test fixture' }, { value: 'sample', label: 'Sample test fixture' }], item.fixture),
+        confirm: 'Stage for next boot', submit(form) { return run(form.get('value')); } });
+      return;
+    }
+    if (verb === 'register') { await run(); return; }
+    const remove = verb === 'remove';
+    showDialog({ logClass: remove ? 'workspace-remove' : 'workspace-launch',
+      title: remove ? 'Delete Android workspace' : verb === 'select' ? 'Switch Android user' : 'Switch Android user and launch',
+      body: remove
+        ? `<p>This deletes Android user ${e(item.user_id)} and all data in that user, not just ${e(item.package)}. The owner profile is not removed.</p><p>Type <strong>${e(alias)}</strong> to confirm.</p>` +
+          textField('Workspace name', '', { name: 'confirmation' })
+        : `<p>Android will switch to user ${e(item.user_id)}${verb === 'launch' ? ' to open ' + e(item.package) : ''}. Use the system user switcher to return to the owner.</p>`,
+      confirm: remove ? 'Delete Android user' : verb === 'select' ? 'Switch user' : 'Switch and launch',
+      submit(form) {
+        if (remove && form.get('confirmation') !== alias) throw new Error('Workspace name does not match.');
+        return run();
+      } });
+    return;
+  }
   if (action === 'check-updates') return checkUpdates(state, render);
   if (action === 'dismiss-toast') { document.getElementById('toast-stack').replaceChildren(); return; }
   if (action === 'dialog-save') return; // The form submit event owns the transaction.

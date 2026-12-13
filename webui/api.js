@@ -1,4 +1,5 @@
 import { dnsProfileArgs, parseDnsStatus } from './dns.js';
+import { fixturePresets, validateWorkspace, workspaceList } from './workspaces.js';
 import { sessionLog, frameSummary, hitchSummary } from './session-log.js';
 import { isAboutLink } from './about-links.js';
 import { exec, hasAsyncExec, hasKernelSU } from "./assets/kernelsu.js";
@@ -407,6 +408,8 @@ const mockApi = {
   async openObscuraSettings() { throw new Error("Obscura settings require a supported Android ROM."); },
   async apkFiles() { return []; },
 
+  async listWorkspaces() { return []; },
+  async workspaceFixtureStatus() { return 'unverified'; },
   async listLaunchablePackages() { return ["com.example.browser"]; },
   async launchPackage() { throw new Error("Opening apps requires an Android device."); },
   async dnsStatus() { return previewDns; },
@@ -610,6 +613,7 @@ const mockApi = {
 
 const hostsCommand = "/system/bin/sh /data/adb/modules/kagami_mount_lab/hosts.sh";
 const feedCommand = "/system/bin/sh /data/adb/modules/kagami_mount_lab/hosts-feeds.sh";
+const workspaceCommand = "/system/bin/sh /data/adb/modules/kagami_mount_lab/workspaces.sh";
 const dnsCommand = "/system/bin/sh /data/adb/modules/kagami_mount_lab/dns.sh";
 const androidPackage = /^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)*$/;
 const launcherIntent = "-a android.intent.action.MAIN -c android.intent.category.LAUNCHER";
@@ -674,6 +678,27 @@ const realApi = {
   },
   async stageApk(name, remove) {
     await checkedExec(`${apkCommand} ${remove ? "remove" : "add"} '${shellEscape(name)}'`);
+  },
+  async listWorkspaces() { return workspaceList(await execJson(workspaceCommand + " list")); },
+  async workspaceFixtureStatus() {
+    const data = await execJson(PATHS.BINARY + " api workspace-fixture");
+    return fixturePresets.includes(data?.published) ? data.published : 'unverified';
+  },
+  async workspaceAction(verb, alias, pkg) {
+    if (!["create", "register", "select", "launch", "remove", "fixture"].includes(verb)) throw new Error("Unknown workspace action.");
+    if (verb === "create" && typeof pkg !== "string") throw new Error("Enter the installed package name.");
+    validateWorkspace(alias, verb === "create" ? pkg : undefined);
+    const args = [verb, alias];
+    if (verb === "create") args.push(pkg);
+    if (verb === "remove") args.push("--confirm-delete-user");
+    if (verb === "fixture") {
+      if (!fixturePresets.includes(pkg)) throw new Error("Unknown fixture preset.");
+      args.push(pkg);
+    }
+    if (!hasAsyncExec()) throw new Error("Workspace changes require a WebUI host with asynchronous execution.");
+    const result = await exec(workspaceCommand + " " + args.map(arg => "'" + shellEscape(arg) + "'").join(" "), {}, 45000);
+    if (result.errno !== 0) throw new Error(apiOutput(result) || "Android could not apply the workspace change.");
+    return objectResponse(JSON.parse(result.stdout));
   },
   async listLaunchablePackages() {
     const { stdout } = await checkedExec(`cmd package query-activities --components --user current ${launcherIntent}`);

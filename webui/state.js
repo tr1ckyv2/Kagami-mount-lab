@@ -22,7 +22,7 @@ export function createFrameNotifier(callback, request = requestAnimationFrame, c
 }
 // All reads and writes share a queue so a late read cannot undo a newer edit.
 export function createStore(api, notify = () => {}) {
-  const resources = Object.fromEntries(['config', 'system', 'modules', 'storage', 'lkm', 'recovery', 'userRules', 'rules', 'meta', 'logs', 'conflicts', 'kasumiConflicts', 'hosts', 'dns']
+  const resources = Object.fromEntries(['config', 'system', 'modules', 'storage', 'lkm', 'recovery', 'userRules', 'rules', 'meta', 'logs', 'conflicts', 'kasumiConflicts', 'hosts', 'dns', 'workspaces', 'workspaceFixture']
     .map(name => [name, { data: null, ready: false, loading: false, error: '' }]));
   const state = { resources, mutations: {}, pendingConfig: {}, logType: 'system', updated: '' };
   let queue = Promise.resolve();
@@ -31,7 +31,8 @@ export function createStore(api, notify = () => {}) {
     storage: () => api.getStorageUsage(), lkm: () => api.getLkmStatus(), recovery: () => api.getRecoveryStatus(),
     userRules: () => api.getUserHideRules(true),
     rules: () => api.getAllRules(), meta: () => api.getMeta(), logs: () => api.readLogs(state.logType),
-    hosts: () => api.hostsStatus(), dns: () => api.dnsStatus(),
+    hosts: () => api.hostsStatus(), dns: () => api.dnsStatus(), workspaces: () => api.listWorkspaces(),
+    workspaceFixture: () => api.workspaceFixtureStatus(),
     conflicts: () => api.checkConflicts(),
     kasumiConflicts: () => api.getKasumiConflicts(),
   };

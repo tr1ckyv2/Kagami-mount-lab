@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { workspacesPage } from "./workspaces.js";
 import { projectLinks as links, releaseLink } from './about-links.js';
 import { buildNumber } from './updates.js';
 import { gallery } from './background.js';
@@ -36,8 +37,8 @@ export const FIELDS = {
   overlayfs_enabled: { title: 'ui.overlayEnabled', type: 'switch', icon: 'layers' },
   magic_mount_enabled: { title: 'ui.magicEnabled', type: 'switch', icon: 'layers' },
 };
-export const VIEW_LABELS = { 'offline-report': 'offline.title', module: 'ui.moduleInfo', logs: 'nav.logs', lkm: 'ui.lkmManagement', hide: 'ui.hiddenPaths', rules: 'ui.effectiveRules', diagnostics: 'ui.diagnostics', storage: 'ui.storage', partitions: 'config.partitions', about: 'info.title', conflicts: 'ui.conflicts' };
-export const VIEW_PARENTS = { 'offline-report': 'status', module: 'modules', conflicts: 'modules', logs: 'status', lkm: 'kasumi', hide: 'kasumi', rules: 'kasumi', diagnostics: 'kasumi', storage: 'settings', partitions: 'settings', about: 'settings' };
+export const VIEW_LABELS = { workspaces: 'QA workspaces', 'offline-report': 'offline.title', module: 'ui.moduleInfo', logs: 'nav.logs', lkm: 'ui.lkmManagement', hide: 'ui.hiddenPaths', rules: 'ui.effectiveRules', diagnostics: 'ui.diagnostics', storage: 'ui.storage', partitions: 'config.partitions', about: 'info.title', conflicts: 'ui.conflicts' };
+export const VIEW_PARENTS = { workspaces: 'settings', 'offline-report': 'status', module: 'modules', conflicts: 'modules', logs: 'status', lkm: 'kasumi', hide: 'kasumi', rules: 'kasumi', diagnostics: 'kasumi', storage: 'settings', partitions: 'settings', about: 'settings' };
 const list = content => `<div class="row-list">${content}</div>`;
 const data = (s, name, fallback = {}) => s.resources[name].data ?? fallback;
 const error = (s, name) => resourceState(s.resources[name], name);
@@ -435,6 +436,7 @@ function settingsPage(s) {
 
     ${section(t('ui.checkpoint'), `<p class="supporting">${e(t('ui.checkpointScope'))}</p>${list(row({ title: t('ui.checkpointCreate'), symbol: 'save', action: 'checkpoint-create', disabled: !configReady(s) }) + row({ title: t('ui.checkpointRestore'), symbol: 'history', action: 'checkpoint-restore', disabled: !configReady(s) }))}${mutation(s, 'config:checkpoint')}${mutation(s, 'config:restore-checkpoint')}`, { key: 'checkpoint' })}
     ${section(t('ui.diagnostics'), settings(s, ['debug', 'verbose', 'enable_kernel_debug']), { key: 'logging-settings' })}
+    ${section('QA workspaces', list(viewRow('workspaces', 'Android workspaces', 'Separate app data for testing', 'layers')), { key: 'workspaces-link' })}
     ${section(t('info.title'), list(viewRow('about', 'Kagami Mount Lab', data(s, 'meta').version || '—', 'info')), { key: 'about-link' })}
     ${section(t('diag.title'), `<p class="supporting">${e(t('diag.description'))}</p>${list(diagnosticPause + row({
       title: t('diag.export'), subtitle: t(s.diagnosticExport ? 'diag.exporting' : s.diagnosticOptIn ? 'diag.downloads' : 'diag.loggingPaused'),
@@ -572,7 +574,7 @@ function offlineReport(s) {
 }
 
 export function renderPage(s) {
-  const pages = { 'offline-report': offlineReport, status, modules, kasumi, hosts: hostsPage, settings: settingsPage, module: moduleDetail, lkm: lkmPage, hide: hidePage, rules: rulesPage, diagnostics, storage: storagePage, partitions: partitionsPage, logs: logsPage, conflicts: conflictsPage, about: aboutPage };
+  const pages = { workspaces: workspacesPage, 'offline-report': offlineReport, status, modules, kasumi, hosts: hostsPage, settings: settingsPage, module: moduleDetail, lkm: lkmPage, hide: hidePage, rules: rulesPage, diagnostics, storage: storagePage, partitions: partitionsPage, logs: logsPage, conflicts: conflictsPage, about: aboutPage };
   return pages[s.route.view || s.route.tab](s);
 }
 export function pageTitle(s) {
@@ -580,6 +582,6 @@ export function pageTitle(s) {
   return t(s.route.view ? VIEW_LABELS[s.route.view] : TABS.find(tab => tab.id === s.route.tab).label);
 }
 export function pageResources(route) {
-  const byView = { 'offline-report': [], module: ['modules'], lkm: ['lkm'], hide: ['userRules', 'rules'], rules: ['rules'], diagnostics: ['system'], storage: ['config', 'storage'], partitions: ['config', 'system'], logs: ['logs'], conflicts: ['conflicts'], about: ['meta'] };
+  const byView = { workspaces: ['workspaces', 'workspaceFixture'], 'offline-report': [], module: ['modules'], lkm: ['lkm'], hide: ['userRules', 'rules'], rules: ['rules'], diagnostics: ['system'], storage: ['config', 'storage'], partitions: ['config', 'system'], logs: ['logs'], conflicts: ['conflicts'], about: ['meta'] };
   return byView[route.view] || ({ status: ['meta', 'system', 'modules', 'storage', 'lkm', 'recovery'], modules: ['modules'], hosts: ['hosts', 'dns', 'config', 'system', 'lkm'], kasumi: ['config', 'system', 'lkm'], settings: ['config', 'meta'] })[route.tab];
 }

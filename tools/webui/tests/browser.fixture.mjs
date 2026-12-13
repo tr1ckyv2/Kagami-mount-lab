@@ -71,6 +71,26 @@ export function installHostFixture(options = {}) {
       return { errno: 1, stdout: "", stderr: `Fixture failure: ${fail[0]}` };
     }
     const args = shellWords(cli);
+    if (args[1] === "/data/adb/modules/kagami_mount_lab/workspaces.sh") {
+      if (args[2] === "list") return json(fixture.workspaces || []);
+      const rows = fixture.workspaces ??= [];
+      const alias = args[3];
+      if (args[2] === "create") {
+        const entry = { alias, package: args[4], user_id: 12, state: "created" };
+        rows.push(entry);
+        return json(entry);
+      }
+      const row = rows.find(item => item.alias === alias);
+      if (!row) return { errno: 1, stdout: "", stderr: "Workspace not found." };
+      if (args[2] === "register") { row.state = "registered"; return json(row); }
+      if (args[2] === "launch" || args[2] === "select") { row.state = "active"; return json(row); }
+      if (args[2] === "fixture") { row.fixture = args[4]; row.selected = true; return json(row); }
+      if (args[2] === "remove" && args[4] === "--confirm-delete-user" && row.state !== "active") {
+        rows.splice(rows.indexOf(row), 1);
+        return json({ removed: true });
+      }
+      return { errno: 1, stdout: "", stderr: "Return to the owner before removing a workspace." };
+    }
     if (args[1] === "/data/adb/modules/kagami_mount_lab/diagnostics.sh") {
       const marker = "fixture_diagnostic_logging";
       const state = () => localStorage.getItem(marker) ?? (options.diagnosticLogging ? "enabled" : "disabled");
@@ -84,6 +104,7 @@ export function installHostFixture(options = {}) {
       return { errno: 1, stdout: "", stderr: "Diagnostic logging is disabled." };
     }
     const verb = args.slice(0, 2).join(" ");
+    if (verb === "api workspace-fixture") return json({ published: "off" });
     if (args[0] === "/system/bin/am" && args[1] === "start") {
       const url = args[args.indexOf("-d") + 1];
       if (url?.startsWith("https://github.com/") || url?.startsWith("https://git.anatdx.com/")) return ok("Starting: Intent");
