@@ -101,7 +101,7 @@ function moduleBadges(module, readFailed = false) {
     : `${runtime.backend && runtime.backend !== 'none' ? `${modeLabel(runtime.backend)} ` : ''}${t(state === 'mounted' ? 'ui.mounted' : state === 'partial' ? 'ui.partialMount' : 'ui.unmounted')}`;
   const pending = module.pending && !readFailed ? badge(t('ui.pendingActivation')) : '';
   const role = moduleRole(module);
-  const framework = role ? badge(t(role)) : '';
+  const framework = role ? badge(t(role), role === 'ui.zygiskProvider' ? 'role-zygisk' : 'role-xposed') : '';
   return `${pending}${framework}<span data-key="runtime-status" data-runtime-state="${e(state)}">${badge(label, failed ? 'danger' : state === 'mounted' ? 'success' : state === 'partial' ? 'warning' : 'muted')}</span>`;
 }
 function bootErrorCard(s) {
