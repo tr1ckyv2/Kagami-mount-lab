@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Existing translations and language selection remain in i18n.js.
 const strings = [
+  ['diag.lastAttempt', 'Last export attempt', '上次导出时间'],
+  ['diag.lastResult', 'Result', '结果'],
+  ['diag.lastFile', 'Report file', '报告文件'],
+  ['diag.result.saved', 'Saved to Downloads', '已保存到下载目录'],
+  ['diag.result.failed', 'Export failed', '导出失败'],
+  ['diag.result.unverified', 'Export not confirmed', '未确认是否已导出'],
   ['diag.title', 'Diagnose', '诊断'],
   ['diag.description', 'Exports Kagami and Kasumi status and grouped log events. No raw system logs, app names or DNS queries are included.', '导出 Kagami 和 Kasumi 状态及分类日志统计，不包含原始系统日志、应用名称或 DNS 查询。'],
   ['diag.export', 'Get full log', '获取完整诊断报告'],
