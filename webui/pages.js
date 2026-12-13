@@ -498,18 +498,20 @@ function conflictsPage(s) {
 function aboutPage(s) {
   const meta = data(s, 'meta');
 
+  const ciChannel = 'tr1ckyscrappylab';
+  const ciBuild = s.updateResults?.build;
   const telegram = [
-    [t('info.ciBuilds'), 'tr1ckyscrappylab', 'download'],
+    [t('info.ciBuilds'), ciChannel, 'download'],
     [t('info.discussionGroup'), 'tr1ckyscrappyworks', 'link'],
   ];
-  return `<div class="module-intro" data-key="brand"><button type="button" class="update-banner" data-action="check-updates" ${s.checkingUpdates ? 'disabled' : ''}><img class="project-banner" src="./banner.jpg" alt="Kagami Mount Lab" width="1280" height="640"><span>${e(t(s.checkingUpdates ? 'updates.checking' : 'updates.check'))}</span></button>
+  return `<div class="module-intro" data-key="brand"><button type="button" class="update-banner" data-action="check-updates" ${s.checkingUpdates ? 'disabled' : ''}><img class="project-banner" src="./banner.jpg" alt="Kagami Mount Lab" width="1280" height="640"><span class="update-banner-footer" dir="ltr"><span class="update-banner-credit" aria-hidden="true">tr1ckyv2</span><span dir="auto" class="update-banner-label">${e(t(s.checkingUpdates ? 'updates.checking' : 'updates.check'))}</span></span></button>
     <div role="status" class="update-results">${s.updateResults ? `
       <div class="build-pair">
         <span>${e(t('updates.installedBuild'))}<strong>${e(buildNumber)}</strong></span>
         <span>${e(t('updates.latestBuild'))}<strong>${s.updateResults.build.number ? '#' + s.updateResults.build.number : e(t('updates.unavailable'))}</strong></span>
       </div>
       <a data-action="open-about" href="${releaseLink}" target="_blank" rel="noopener noreferrer">${e(s.updateResults.release)}</a>
-      <a data-action="open-about" href="${buildLink(s.updateResults.build.id)}" target="_blank" rel="noopener noreferrer">${e(s.updateResults.build.text || s.updateResults.build)}</a>` : ''}</div><h2>Kagami Mount Lab</h2><p>${e(t('ui.aboutDescription'))}</p></div>${error(s, 'meta')}${info([[t('ui.version'), meta.version], [t('updates.buildNumber'), buildNumber], [t('ui.author'), meta.author || 'Anatdx & tr1ckyv2']])}
+      <a ${ciBuild.newer ? `data-action="open-telegram" data-telegram="${ciChannel}" href="https://t.me/${ciChannel}"` : `data-action="open-about" href="${buildLink(ciBuild.id)}"`} target="_blank" rel="noopener noreferrer">${e(ciBuild.text || ciBuild)}</a>` : ''}</div><h2>Kagami Mount Lab</h2><p>${e(t('ui.aboutDescription'))}</p></div>${error(s, 'meta')}${info([[t('ui.version'), meta.version], [t('updates.buildNumber'), buildNumber], [t('ui.author'), meta.author || 'Anatdx & tr1ckyv2']])}
     ${section('Telegram', list(telegram.map(([label, username, symbol]) =>
       `<a class="list-row telegram-link" data-action="open-telegram" data-telegram="${username}" href="https://t.me/${username}" target="_blank" rel="noopener noreferrer"><span class="row-symbol">${icon(symbol)}</span><span class="row-copy"><strong>${e(label)}</strong><small>@${username}</small></span>${icon('external-link')}</a>`).join('')), { key: 'telegram-links' })}
     ${section(t('info.links'), list(links.map(([label, url]) => `<a class="list-row" data-action="open-about" href="${url}" target="_blank" rel="noopener noreferrer"><span class="row-symbol">${icon('link')}</span><span class="row-copy"><strong>${e(label)}</strong></span>${icon('external-link')}</a>`).join('')), { key: 'project-links' })}

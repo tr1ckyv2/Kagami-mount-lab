@@ -37,10 +37,11 @@ async function actions() {
   if (!run) return 'No successful main build found';
   const { run_number: number, id, head_sha: sha } = run;
   if (!Number.isSafeInteger(number) || !Number.isSafeInteger(id) || !/^[a-f0-9]{40}$/.test(sha)) throw new Error();
+  const newer = installedRun > 0 && number > installedRun;
   const label = !installedRun ? 'Local build · CI comparison unavailable' :
-    number > installedRun ? 'A new CI build is available' :
+    newer ? 'A new CI build is available' :
     number === installedRun ? 'You’re using the latest CI build' : 'No newer CI build available';
-  return { text: label, number, id };
+  return { text: label, number, id, newer };
 }
 
 export async function checkUpdates(state, render) {
