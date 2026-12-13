@@ -602,6 +602,13 @@ const androidPackage = /^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)*$/;
 const launcherIntent = "-a android.intent.action.MAIN -c android.intent.category.LAUNCHER";
 const apkCommand = "/system/bin/sh /data/adb/modules/kagami_mount_lab/apks.sh";
 const realApi = {
+  async exportDiagnostics() {
+    const { stdout } = await checkedExec("/system/bin/sh /data/adb/modules/kagami_mount_lab/diagnostics.sh");
+    const path = stdout.trim();
+    const match = /^\/sdcard\/Download\/(kagami-diagnostics-\d{8}-\d{6}-[A-Za-z0-9]{6}\.txt)$/.exec(path);
+    if (!match) throw new Error("The saved diagnostics file could not be verified.");
+    return match[1];
+  },
   async openObscuraSettings() {
     const service = await checkedExec("/system/bin/service check obscura");
     if (!/^Service obscura: found$/m.test(service.stdout.trim())) {
