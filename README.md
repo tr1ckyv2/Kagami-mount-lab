@@ -17,12 +17,14 @@ Install the ZIP through your metamodule-capable manager, reboot, and open Kagami
 
 ## What’s new in v0.1.9 — Crystal Glass
 
-- Explore the new Night Sky interface with translucent cards and floating navigation.
-- Choose a local photo or tap a Crystal Glass wallpaper to download it from GitHub. The selected image stays available offline.
-- Enable Performance mode in Settings to reduce GPU usage.
-- Keep the wallpaper fixed during edge scrolling and avoid dimming when switching tabs.
+- **Crystal Glass WebUI:** Night Sky brings translucent cards and a floating navigation dock. Pick a local photo or download a wallpaper from the gallery; the selected image stays available offline. The background stays fixed during edge scrolling, and Performance Mode disables backdrop blur without changing the layout.
+- **Faster navigation and nine languages:** Fewer redundant redraws during tab switches, scrolling, and dialog dismissal. The offline WebUI loads and caches only the selected language.
+- **Android QA workspaces (experimental):** Register and launch an existing APK in a separate Android user from Settings or the CLI. Android isolates app data without touching the owner’s private storage. Kasumi can publish a built-in, read-only sample file on the next boot. [Setup and limitations](./docs/android-qa-workspaces.md).
+- **Opt-in diagnostics:** Logging is off by default. Enable it to export Kagami and Kasumi status plus WebUI interaction and slow-frame timings as a TXT file in Downloads. Bootloop protection works independently of diagnostic logging.
+- **Hosts and recovery:** The automatic-update dialog opens without an extra status request, and compatible managers read independent Hosts status data in parallel. Uninstall cleans up Kagami DNS rules and preserves manual configuration checkpoints.
+- **Stable releases and CI builds:** About checks stable and CI updates separately. Stable links open GitHub Releases, while CI links open the Telegram channel through Android.
 
-[Release notes](./release-notes/v0.1.9.md)
+[Full release notes](./release-notes/v0.1.9.md)
 
 ## Hosts and DNS
 
