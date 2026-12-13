@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Material layout primitives adapted from YukiZygisk / KOWX712/ksu-webui-demo.
-import { translations, isRtlLanguage } from './i18n.js';
-import { messages } from './messages.js';
+import { getTranslations, isRtlLanguage } from './i18n.js';
+import { getMessages } from './messages.js';
 
 let language = 'en';
 export function getLanguage() { return language; }
@@ -12,9 +12,10 @@ export function setLanguage(value) {
 }
 const lookup = (dictionary, key) => key.split('.').reduce((value, part) => value?.[part], dictionary);
 export function t(key, values = {}) {
-  const result = messages[language]?.[key] ?? lookup(translations[language], key)
-    ?? messages.en[key] ?? lookup(translations.en, key) ?? key;
-  return String(result).replace(/\{(\w+)\}/g, (_, name) => String(values[name] ?? `{${name}}`));
+  const result = String(getMessages(language)?.[key] ?? lookup(getTranslations(language), key)
+    ?? getMessages('en')[key] ?? lookup(getTranslations('en'), key) ?? key);
+  // Most labels contain no placeholders.
+  return result.includes('{') ? result.replace(/\{(\w+)\}/g, (_, name) => String(values[name] ?? `{${name}}`)) : result;
 }
 export function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);

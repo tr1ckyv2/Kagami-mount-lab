@@ -345,11 +345,11 @@ function hostsPage(s) {
     s.mutations['hosts:live']?.phase !== 'saving';
   const hours = hostsScheduleHours(s);
   const actions = [
-    ['Hosts sources', 'Manage and download blocklists', 'hosts-sources'],
+    [t('hosts.sources'), t('hosts.sourcesHint'), 'hosts-sources'],
     [t('hosts.inspect.title'), t('hosts.inspect.hint'), 'hosts-inspect-domain'],
-    ['Automatic updates', hours == null ? '—' : hours ? `Every ${hours} hours` : 'Off', 'hosts-hours'],
-    ['Whitelist', 'Allow exact domains', 'hosts-allow'],
-    ['Blacklist', 'Block exact domains', 'hosts-deny'],
+    [t('hosts.schedule'), hours == null ? '—' : hours ? t('hosts.scheduleHours', { hours }) : t('hosts.scheduleOff'), 'hosts-hours'],
+    [t('hosts.allow'), t('hosts.allowHint'), 'hosts-allow'],
+    [t('hosts.deny'), t('hosts.denyHint'), 'hosts-deny'],
   ];
   const kasumiNote = 'Kasumi is recommended on supported kernels because it redirects hosts lookups directly in the kernel.';
   const note = {
@@ -379,7 +379,7 @@ function hostsPage(s) {
         : automaticFallback && !bootFallback ? 'OverlayFS will be used at boot if Kasumi is unavailable.'
           : t('ui.nextBoot'))}</p>`) +
     section('Systemless hosts', list(actions.map(([title, subtitle, action]) => row({ title, subtitle, action, symbol: 'list', disabled: action === 'hosts-hours' && hours == null })).join(''))) +
-    section('Last successful download', info((status.feeds || []).map(({ url, stamp }) => [url, stamp ? new Date(stamp * 1000).toLocaleString() : 'Never'])),
+    section(t('hosts.lastDownload'), info((status.feeds || []).map(({ url, stamp }) => [url, stamp ? new Date(stamp * 1000).toLocaleString() : t('hosts.never')])),
       { key: 'hosts-downloads' });
 }
 function diagnosticHistory(record) {

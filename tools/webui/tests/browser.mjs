@@ -462,6 +462,10 @@ try {
       await back(page);
       await selectPreference(page, "theme", "dark");
       assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
+      await selectPreference(page, "language", "ar");
+      assert.equal(await page.locator("html").getAttribute("dir"), "rtl");
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await page.locator('#bottom-links [data-tab="status"]').getByText("الحالة", { exact: true }).waitFor();
       await assertNoOverflow(page);
     }, { fixture: false, offlineFile: true });
 
@@ -778,6 +782,46 @@ try {
       await openView(page, "logs");
       await page.goBack();
       await page.waitForFunction(() => !new URL(location.href).searchParams.has("view"));
+    });
+
+    await runCase(project, "all-languages-save-reopen-and-cancel", async (page) => {
+      const labels = [
+        ["zh-CN", "状态", "自动更新"], ["zh-TW", "狀態", "自動更新"],
+        ["fr", "État", "Mises à jour automatiques"], ["es", "Estado", "Actualizaciones automáticas"],
+        ["ja", "ステータス", "自動更新"], ["ko", "상태", "자동 업데이트"],
+        ["ru", "Статус", "Автоматические обновления"], ["ar", "الحالة", "التحديثات التلقائية"],
+        ["en", "Status", "Automatic updates"],
+      ];
+      await page.setViewportSize({ width: 320, height: 740 });
+      await navigate(page, "settings");
+      const status = page.locator('#bottom-links [data-tab="status"]');
+      const check = async (locale, label) => {
+        await status.getByText(label, { exact: true }).waitFor();
+        assert.equal(await page.locator("html").getAttribute("lang"), locale);
+        assert.equal(await page.locator("html").getAttribute("dir"), locale === "ar" ? "rtl" : "ltr");
+        assert.equal(await page.evaluate(() => localStorage.getItem("kagami_static_language")), locale);
+        await assertNoOverflow(page);
+      };
+      for (const [locale, label, schedule] of labels) {
+        await selectPreference(page, "language", locale);
+        await check(locale, label);
+        await page.reload({ waitUntil: "domcontentloaded" });
+        await check(locale, label);
+        await navigate(page, "hosts");
+        const action = page.locator(selector("hosts-hours"));
+        await action.getByText(schedule, { exact: true }).waitFor();
+        await action.click();
+        await page.locator("#editor[open]").getByText(schedule, { exact: true }).waitFor();
+        await page.keyboard.press("Escape");
+        await page.locator("#editor").waitFor({ state: "hidden" });
+        await assertNoOverflow(page);
+        await navigate(page, "settings");
+      }
+      await page.locator('[data-action="preference"][data-key="language"]').click();
+      await page.locator('#editor input[name="value"][value="fr"]').check();
+      await page.keyboard.press("Escape");
+      await page.locator("#editor").waitFor({ state: "hidden" });
+      await check("en", "Status");
     });
 
     await runCase(project, "preferences-rtl-narrow", async (page) => {

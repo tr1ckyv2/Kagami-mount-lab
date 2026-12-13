@@ -630,3 +630,23 @@ test('frame diagnostics counts short hitches without changing the 50 ms threshol
   assert.equal(frameSummary(), '3 35 0 0 50 2');
   assert.equal(queue.size, 0);
 });
+
+
+test('locale loaders allocate only the requested locale and retain a lazy English fallback', async () => {
+  const { createLocaleLoader } = await import('../../../webui/locale-cache.js');
+  const calls = [];
+  const load = createLocaleLoader(Object.fromEntries(['en', 'es', 'ar', 'fr'].map(key => [key, () => {
+    calls.push(key);
+    return { label: key };
+  }])));
+  assert.deepEqual(calls, []);
+  assert.equal(load('es').label, 'es');
+  assert.equal(load('es').label, 'es');
+  assert.deepEqual(calls, ['es']);
+  assert.equal(load('en').label, 'en');
+  assert.equal(load('ar').label, 'ar');
+  assert.equal(load('en').label, 'en');
+  assert.equal(load('constructor'), undefined);
+  assert.equal(load('es').label, 'es');
+  assert.deepEqual(calls, ['es', 'en', 'ar', 'es']);
+});

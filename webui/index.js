@@ -515,8 +515,8 @@ async function handleAction(target) {
     const hours = hostsScheduleHours(state);
     if (hours == null) return;
     const intervals = [...new Set([0, 6, 12, 24, 48, 168, hours])].sort((a, b) => a - b);
-    const options = intervals.map(value => ({ value, label: value ? `Every ${value} hours` : 'Off' }));
-    showDialog({ title: 'Automatic updates', body: radioOptions(options, hours), async submit(form) {
+    const options = intervals.map(value => ({ value, label: value ? t('hosts.scheduleHours', { hours: value }) : t('hosts.scheduleOff') }));
+    showDialog({ title: t('hosts.schedule'), body: radioOptions(options, hours), async submit(form) {
       const value = form.get('value');
       if (value === String(hours)) return true;
       await api.hostsHours(value);
@@ -542,14 +542,14 @@ async function handleAction(target) {
   if (action === 'hosts-allow' || action === 'hosts-deny') {
     const kind = action.slice(6);
     const domains = await api.hostsRules(kind);
-    showDialog({ title: kind === 'allow' ? 'Whitelist' : 'Blacklist', body:
+    showDialog({ title: t(kind === 'allow' ? 'hosts.allow' : 'hosts.deny'), body:
       `<label class="text-field">One exact domain per line<textarea name="domains" rows="8" maxlength="16384" spellcheck="false">${e(domains)}</textarea></label><p>Whitelist takes priority. Changes apply at the next boot.</p>`,
       async submit(form) { await api.hostsRules(kind, form.get('domains')); return true; } });
     return;
   }
   if (action === 'hosts-sources') {
     const sources = await api.readSources();
-    showDialog({ title: 'Hosts sources', confirm: 'Save and download', showProgress: true, body:
+    showDialog({ title: t('hosts.sources'), confirm: 'Save and download', showProgress: true, body:
       `<label class="text-field">Active HTTPS links · one per line<textarea name="sources" rows="9" spellcheck="false">${e(sources)}</textarea></label><p>Remove a link to disable it. Downloaded lists apply at the next boot with systemless hosts enabled.</p>`,
       async submit(form) {
         await api.saveSources(form.get('sources'));

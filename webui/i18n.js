@@ -1,3 +1,4 @@
+import { createLocaleLoader } from './locale-cache.js';
 export const LANGUAGE_OPTIONS = [
   {
     "value": "en",
@@ -48,8 +49,9 @@ export const LANGUAGE_OPTIONS = [
 
 const RTL_LANGUAGES = new Set(["ar"]);
 
-export const translations = {
-  "en": {
+// Dictionary factories do not allocate data until called by the selected locale.
+const factories = {
+  "en": () => ({
     "common": {
       "save": "Save",
       "cancel": "Cancel",
@@ -384,8 +386,8 @@ export const translations = {
         "partitionsAdded": "{count} candidate partitions added"
       }
     }
-  },
-  "zh-CN": {
+  }),
+  "zh-CN": () => ({
     "common": {
       "save": "保存",
       "cancel": "取消",
@@ -720,8 +722,8 @@ export const translations = {
         "partitionsAdded": "新增 {count} 个候选分区"
       }
     }
-  },
-  "zh-TW": {
+  }),
+  "zh-TW": () => ({
     "common": {
       "save": "儲存",
       "cancel": "取消",
@@ -1056,8 +1058,8 @@ export const translations = {
         "partitionsAdded": "新增 {count} 個候選分區"
       }
     }
-  },
-  "fr": {
+  }),
+  "fr": () => ({
     "common": {
       "save": "Enregistrer",
       "cancel": "Annuler",
@@ -1387,8 +1389,8 @@ export const translations = {
         "partitionsAdded": "{count} candidate partitions added"
       }
     }
-  },
-  "es": {
+  }),
+  "es": () => ({
     "common": {
       "save": "Guardar",
       "cancel": "Cancelar",
@@ -1713,8 +1715,8 @@ export const translations = {
         "partitionsAdded": "{count} candidate partitions added"
       }
     }
-  },
-  "ru": {
+  }),
+  "ru": () => ({
     "common": {
       "save": "Сохранить",
       "cancel": "Отмена",
@@ -2039,8 +2041,8 @@ export const translations = {
         "partitionsAdded": "{count} candidate partitions added"
       }
     }
-  },
-  "ja": {
+  }),
+  "ja": () => ({
     "common": {
       "save": "保存",
       "cancel": "キャンセル",
@@ -2365,8 +2367,8 @@ export const translations = {
         "partitionsAdded": "{count} candidate partitions added"
       }
     }
-  },
-  "ko": {
+  }),
+  "ko": () => ({
     "common": {
       "save": "저장",
       "cancel": "취소",
@@ -2691,8 +2693,8 @@ export const translations = {
         "partitionsAdded": "{count} candidate partitions added"
       }
     }
-  },
-  "ar": {
+  }),
+  "ar": () => ({
     "common": {
       "save": "حفظ",
       "cancel": "إلغاء",
@@ -3017,8 +3019,9 @@ export const translations = {
         "partitionsAdded": "{count} candidate partitions added"
       }
     }
-  }
+  })
 };
+export const getTranslations = createLocaleLoader(factories);
 
 export function getNavigatorLanguage() {
   const lang = String(navigator.language || "en").toLowerCase();
