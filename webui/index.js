@@ -8,7 +8,7 @@ import { backgroundController } from './background.js';
 import { api, BUILTIN_PARTITIONS, getRuntimeMode } from './api.js';
 import { enableEdgeToEdge, hasAsyncExec } from './assets/kernelsu.js';
 import { LANGUAGE_OPTIONS } from './i18n.js';
-import { createStore } from './state.js';
+import { createFrameNotifier, createStore } from './state.js';
 import { DNS_PROFILES } from './dns.js';
 import { createNavigation, installEdgeStretch } from './navigation.js';
 import { bootReport } from './boot-report.js';
@@ -22,7 +22,8 @@ function preference(key, fallback) {
 function storePreference(key, value) {
   try { localStorage.setItem(key, value); } catch { /* Host storage may be disabled. */ }
 }
-const store = createStore(api, () => render());
+const renderUpdates = createFrameNotifier(render);
+const store = createStore(api, renderUpdates.enqueue);
 const state = store.state;
 state.language = preference('kagami_static_language', 'en');
 if (!LANGUAGE_OPTIONS.some(option => option.value === state.language)) state.language = 'en';
@@ -95,6 +96,7 @@ function mountApp() {
 }
 function render() {
   if (!mounted) return;
+  renderUpdates.cancel();
   const renderStart = performance.now();
   const title = pageTitle(state);
   const documentTitle = `${title} · Kagami Mount Lab`;

@@ -183,11 +183,12 @@ for log in daemon.log daemon.log.old; do
     }'
 done
 if [ -n "$ui_frames" ] && [ "${#ui_frames}" -le 80 ]; then
-  printf '%s\n' "$ui_frames" | awk 'NF == 5 && /^[0-9 ]+$/ {
+  printf '%s\n' "$ui_frames" | awk '(NF == 5 || NF == 6) && /^[0-9 ]+$/ {
     print "[WebUI interaction timing — requestAnimationFrame]"
     print "Sampled intervals=" $1
     if ($1 > 0) {
       print "Estimated FPS=" $2
+      if (NF == 6) print "Intervals >=20ms=" $6
       print "Intervals >=50ms=" $3
       print "Intervals >=100ms=" $4
       print "Worst interval (ms)=" $5

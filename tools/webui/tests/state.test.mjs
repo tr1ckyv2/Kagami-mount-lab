@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createStore } from '../../../webui/state.js';
+import { createFrameNotifier, createStore } from '../../../webui/state.js';
 import { renderPage } from '../../../webui/pages.js';
 import { patchHtml, setLanguage } from '../../../webui/ui.js';
 
@@ -573,4 +573,60 @@ test('route cache shares queued hosts reads but retries errors and respects writ
   store.invalidate();
   await visit();
   assert.equal(calls, 5);
+});
+
+test('store repaint requests share one frame and an immediate paint cancels pending work', () => {
+  const queue = new Map();
+  let cursor = 0, paints = 0;
+  const updates = createFrameNotifier(() => paints++, callback => {
+    const id = cursor++;
+    queue.set(id, callback);
+    return id;
+  }, id => queue.delete(id));
+  const flush = () => {
+    for (const [id, callback] of queue) {
+      queue.delete(id);
+      callback();
+    }
+  };
+  updates.enqueue();
+  updates.enqueue();
+  assert.equal(queue.size, 1);
+  assert.equal(paints, 0);
+  flush();
+  assert.equal(paints, 1);
+  updates.enqueue();
+  updates.cancel();
+  flush();
+  assert.equal(paints, 1);
+  updates.enqueue();
+  flush();
+  assert.equal(paints, 2);
+});
+
+test('frame diagnostics counts short hitches without changing the 50 ms threshold', async t => {
+  const previous = new Map(['document', 'requestAnimationFrame', 'cancelAnimationFrame'].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
+  t.after(() => {
+    for (const [key, descriptor] of previous) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else delete globalThis[key];
+    }
+  });
+  const queue = new Map();
+  let id = 0;
+  globalThis.document = { hidden: false };
+  globalThis.requestAnimationFrame = fn => { queue.set(++id, fn); return id; };
+  globalThis.cancelAnimationFrame = key => queue.delete(key);
+  const { sampleFrames, frameSummary, pauseFrames } = await import('../../../webui/session-log.js?frame-test');
+  sampleFrames();
+  let now = Math.ceil(performance.now());
+  for (const delta of [0, 16, 20, 49.9]) {
+    now += delta;
+    const [key, callback] = queue.entries().next().value;
+    queue.delete(key);
+    callback(now);
+  }
+  pauseFrames();
+  assert.equal(frameSummary(), '3 35 0 0 50 2');
+  assert.equal(queue.size, 0);
 });

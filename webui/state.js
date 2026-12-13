@@ -1,5 +1,25 @@
 // SPDX-License-Identifier: MIT
 import { trace } from './session-log.js';
+
+// Store updates can arrive several times before the next paint. Direct UI
+// actions still render immediately and consume any pending store update.
+export function createFrameNotifier(callback, request = requestAnimationFrame, cancel = cancelAnimationFrame) {
+  let pending = null;
+  return {
+    enqueue() {
+      if (pending !== null) return;
+      pending = request(() => {
+        pending = null;
+        callback();
+      });
+    },
+    cancel() {
+      if (pending === null) return;
+      cancel(pending);
+      pending = null;
+    },
+  };
+}
 // All reads and writes share a queue so a late read cannot undo a newer edit.
 export function createStore(api, notify = () => {}) {
   const resources = Object.fromEntries(['config', 'system', 'modules', 'storage', 'lkm', 'recovery', 'userRules', 'rules', 'meta', 'logs', 'conflicts', 'kasumiConflicts', 'hosts', 'dns']

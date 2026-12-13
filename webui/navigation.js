@@ -34,7 +34,10 @@ export function createNavigation({ onRoute, onDialogBack }) {
     scroll.set(routeKey(previous), document.querySelector(".workspace")?.scrollTop || 0);
     current = route;
     onRoute(route, routeKey(previous) !== routeKey(route));
-    requestAnimationFrame(() => document.querySelector(".workspace")?.scrollTo({ top: scroll.get(routeKey(route)) || 0, behavior: 'instant' }));
+    requestAnimationFrame(() => {
+      if (current !== route) return;
+      document.querySelector(".workspace")?.scrollTo({ top: scroll.get(routeKey(route)) || 0, behavior: 'instant' });
+    });
   }
   window.addEventListener('popstate', () => {
     backing = false;

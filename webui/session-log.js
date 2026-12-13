@@ -16,7 +16,7 @@ export function sessionLog() {
 }
 
 // Sample only during interactions. rAF cadence is a WebView proxy, not GPU timing.
-const frames = { count: 0, elapsed: 0, long: 0, stalls: 0, worst: 0 };
+const frames = { count: 0, elapsed: 0, uneven: 0, long: 0, stalls: 0, worst: 0 };
 let until = 0;
 let previous = null;
 let pending = null;
@@ -28,6 +28,7 @@ function frame(now) {
     frames.count++;
     frames.elapsed += delta;
     frames.worst = Math.max(frames.worst, delta);
+    if (delta >= 20) frames.uneven++;
     if (delta >= 50) frames.long++;
     if (delta >= 100) frames.stalls++;
   }
@@ -47,6 +48,6 @@ export function pauseFrames() {
 }
 
 export function frameSummary() {
-  const { count, elapsed, long, stalls, worst } = frames;
-  return [count, elapsed ? Math.round(1000 * count / elapsed) : 0, long, stalls, Math.round(worst)].join(' ');
+  const { count, elapsed, long, stalls, worst, uneven } = frames;
+  return [count, elapsed ? Math.round(1000 * count / elapsed) : 0, long, stalls, Math.round(worst), uneven].join(' ');
 }
