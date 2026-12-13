@@ -39,13 +39,93 @@ normalize() {
       }
     } END {if(!found) exit 1}'
 }
+# Only store response validators safe to use in a later request header.
+response_validator() {
+    LC_ALL=C awk '
+        /^HTTP\// { etag=""; modified=""; next }
+        {
+            line=$0
+            sub(/\r$/, "", line)
+            separator=index(line, ":")
+            if (!separator) next
+            name=tolower(substr(line, 1, separator-1))
+            value=substr(line, separator+1)
+            sub(/^[ \t]+/, "", value)
+            sub(/[ \t]+$/, "", value)
+            if (name=="etag" && length(value)<=512 && value ~ /^(W\/)?"[!#-~]*"$/)
+                etag=value
+            if (name=="last-modified" && value ~ /^[A-Z][a-z][a-z], [0-9][0-9] [A-Z][a-z][a-z] [0-9][0-9][0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9] GMT$/)
+                modified=value
+        }
+        END {
+            if (etag!="") print "ETag: " etag
+            else if (modified!="") print "Last-Modified: " modified
+        }'
+}
+cache_identity() { stat -c '%i:%s:%Y' "$1" 2>/dev/null; }
 fetch() {
+    url=$1; destination=$2; headers=$3
+    shift 3
     if command -v curl >/dev/null 2>&1; then
-        curl -q -gfLsS --proto '=https' --proto-redir '=https' --connect-timeout 8 --max-time 60 --max-filesize 33554432 -o "$2" -- "$1"
+        curl -q -gfsS --proto '=https' --proto-redir '=https' --connect-timeout 8 --max-time 60 \
+            --max-filesize 33554432 -D "$headers" -w '%{http_code}:%{num_redirects}' \
+            -o "$destination" "$@" -- "$url"
     else
         echo "HTTPS downloads require curl on this device." >&2
         return 1
     fi
+}
+refresh_source() {
+    source_url=$1; cached=$2; work=$3
+    meta=$cached.validator
+    validator=''
+    identity=''
+    if [ -s "$cached" ] && [ -r "$meta" ] && identity=$(cache_identity "$cached"); then
+        {
+            IFS= read -r saved_identity || saved_identity=''
+            if [ "$identity" = "$saved_identity" ]; then
+                validator=$(response_validator) || validator=''
+            fi
+        } < "$meta"
+    fi
+    case "$validator" in
+        'ETag: '*) condition="If-None-Match: ${validator#ETag: }" ;;
+        'Last-Modified: '*) condition="If-Modified-Since: ${validator#Last-Modified: }" ;;
+        *) condition='' ;;
+    esac
+    rm -f "$work/raw" "$work/headers" || return 1
+    result=''
+    if [ -n "$condition" ]; then
+        # Do not forward a validator to any redirect destination. If the
+        # source now redirects, retry the download without that header.
+        result=$(ulimit -f 65536; fetch "$source_url" "$work/raw" "$work/headers" -H "$condition") || return 1
+        case "$result" in
+            304:0)
+                if [ -s "$cached" ] && [ "$(cache_identity "$cached")" = "$identity" ]; then return 0; fi
+                result='' ;;
+            3*:0) result='' ;;
+        esac
+    fi
+    if [ -z "$result" ]; then
+        rm -f "$work/raw" "$work/headers" || return 1
+        result=$(ulimit -f 65536; fetch "$source_url" "$work/raw" "$work/headers" -L) || return 1
+    fi
+    case "$result" in 200:*) ;; *) return 1 ;; esac
+    normalize < "$work/raw" > "$work/rows" || return 1
+    identity=$(cache_identity "$work/rows") || identity=''
+    validator=''
+    # The payload/validator identity stays paired even if refreshes overlap.
+    if [ "$result" = 200:0 ] && [ -n "$identity" ]; then
+        validator=$(response_validator < "$work/headers") || validator=''
+    fi
+    mv -f "$work/rows" "$cached" || return 1
+    if [ -n "$validator" ]; then
+        (printf '%s\n%s\n' "$identity" "$validator" > "$work/validator" &&
+            mv -f "$work/validator" "$meta") || :
+    else
+        rm -f "$meta" || :
+    fi
+    return 0
 }
 case "${1:-}" in
     status)
@@ -104,9 +184,7 @@ case "${1:-}" in
         failed=0
         while IFS= read -r url; do
             file=$cache/$(key "$url")
-            if (ulimit -f 65536; fetch "$url" "$tmp/raw") && normalize < "$tmp/raw" > "$tmp/rows"; then
-                mv -f "$tmp/rows" "$file"
-            else
+            if ! refresh_source "$url" "$file" "$tmp"; then
                 echo "Could not refresh $url" >&2
                 failed=1
             fi
