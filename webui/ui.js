@@ -129,8 +129,12 @@ function morphChildren(parent, desired) {
   }
   while (cursor) { const next = cursor.nextSibling; cursor.remove(); cursor = next; }
 }
-export function patchHtml(element, markup) {
+const renderedMarkup = new WeakMap();
+export function patchHtml(element, markup, skipUnchanged = false) {
+  if (skipUnchanged && renderedMarkup.get(element) === markup) return;
   const template = document.createElement('template');
   template.innerHTML = markup;
   morphChildren(element, template.content);
+  if (skipUnchanged) renderedMarkup.set(element, markup);
+  else renderedMarkup.delete(element);
 }
