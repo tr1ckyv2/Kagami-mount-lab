@@ -71,9 +71,12 @@ export function installHostFixture(options = {}) {
       return { errno: 1, stdout: "", stderr: `Fixture failure: ${fail[0]}` };
     }
     const args = shellWords(cli);
+    if (args[1] === "/data/adb/modules/kagami_mount_lab/diagnostics.sh" && args.length === 4)
+      return ok("/sdcard/Download/kagami-diagnostics-20261213-120000-ABC123.txt");
     const verb = args.slice(0, 2).join(" ");
     if (args[0] === "/system/bin/am" && args[1] === "start") {
       const url = args[args.indexOf("-d") + 1];
+      if (url?.startsWith("https://github.com/") || url?.startsWith("https://git.anatdx.com/")) return ok("Starting: Intent");
       if (url === "tg://resolve?domain=tr1ckyscrappyworks")
         return ok("Error: Activity not started, unable to resolve Intent");
       if (["tg://resolve?domain=tr1ckyscrappylab", "https://t.me/tr1ckyscrappyworks"].includes(url))

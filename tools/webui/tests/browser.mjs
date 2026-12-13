@@ -94,7 +94,7 @@ async function selectPreference(page, key, value) {
 
 async function runCase(project, name, fn, options = {}) {
   if (process.env.KAGAMI_BROWSER_TEST_FILTER && !new RegExp(process.env.KAGAMI_BROWSER_TEST_FILTER).test(name)) return;
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, colorScheme: "light", locale: "en-US", reducedMotion: "reduce", ...(options.touch ? { hasTouch: true, isMobile: true } : {}) });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, colorScheme: "light", locale: options.locale || "en-US", reducedMotion: "reduce", ...(options.touch ? { hasTouch: true, isMobile: true } : {}) });
   context.setDefaultTimeout(8000);
   const page = await context.newPage();
   if (options.clock) await page.clock.install();
@@ -158,6 +158,192 @@ try {
   const { chromium } = await loadPlaywright();
   browser = await chromium.launch({ headless: true, ...(process.env.KAGAMI_BROWSER_EXECUTABLE_PATH ? { executablePath: process.env.KAGAMI_BROWSER_EXECUTABLE_PATH } : {}) });
   for (const project of projects) {
+    await runCase(project, "local-background", async (page) => {
+      await navigate(page, "settings");
+      const input = page.locator("#background-file");
+      const choose = page.locator(selector("choose-background"));
+      const reset = page.locator(selector("reset-background"));
+      const filter = locator => locator.evaluate(el => getComputedStyle(el).backdropFilter);
+      const glass = page.locator('[data-key="preferences"] .row-list');
+      const canvas = page.locator("#wallpaper");
+      const custom = page.locator("html[data-wallpaper]");
+      const picker = page.waitForEvent("filechooser");
+      await choose.click();
+      await (await picker).setFiles(path.join(root, "webui/banner.jpg"));
+      await custom.waitFor();
+      assert.equal(await filter(canvas), "none");
+      assert.equal(await canvas.evaluate(el => getComputedStyle(el).filter), "none");
+      assert.match(await filter(glass), /blur/);
+      assert.equal(await filter(page.locator('[data-key="glass-blur"]')), "none");
+      await page.reload({ waitUntil: "networkidle" });
+      await custom.waitFor();
+      const photo = () => canvas.evaluate(el => getComputedStyle(el).backgroundImage);
+      const original = await photo();
+      assert.match(original, /blob:/);
+      await input.setInputFiles({ name: "bad.png", mimeType: "image/png", buffer: Buffer.from("bad") });
+      await page.getByText(/Choose a valid JPEG/).waitFor();
+      assert.equal(await photo(), original);
+      const huge = Buffer.alloc(32);
+      huge.writeUInt32BE(0x89504e47);
+      huge.write("IHDR", 12);
+      huge.writeUInt32BE(8000, 16);
+      huge.writeUInt32BE(8000, 20);
+      await input.setInputFiles({ name: "large.png", mimeType: "image/png", buffer: huge });
+      await page.getByText(/16 megapixels/).waitFor();
+      assert.equal(await photo(), original);
+      await page.locator("md-switch[data-ui-blur]").click();
+      assert.equal(await filter(glass), "none");
+      assert.equal(await photo(), original);
+      await reset.click();
+      await custom.waitFor({ state: "detached" });
+      await page.reload({ waitUntil: "networkidle" });
+      await page.getByText(/JPEG, PNG or WebP ·/).waitFor();
+      assert.equal(await custom.count(), 0);
+      assert.doesNotMatch(await photo(), /blob:/);
+      assert.match(await photo(), /night-sky\.webp|data:image\/webp/);
+      await assertNoOverflow(page);
+    });
+
+    await runCase(project, "background-storage-unavailable", async (page) => {
+      await page.addInitScript(() => Object.defineProperty(window, "indexedDB", {
+        get() { throw new DOMException("Storage disabled", "SecurityError"); }
+      }));
+      await page.reload({ waitUntil: "networkidle" });
+      await navigate(page, "settings");
+      await page.getByText(/Could not access background storage/).waitFor();
+      await page.locator("#background-file").setInputFiles(path.join(root, "webui/banner.jpg"));
+      await page.getByText(/Could not access background storage/).waitFor();
+      assert.equal(await page.locator("html[data-wallpaper]").count(), 0);
+      await navigate(page, "status");
+      await page.locator('[data-key="overview"]').waitFor();
+    });
+
+    await runCase(project, "dock-during-scroll", async page => {
+      const client = await page.context().newCDPSession(page);
+      const send = (type, x, y) => client.send("Input.dispatchTouchEvent", {
+        type, touchPoints: type === "touchEnd" ? [] : [{ x, y }]
+      });
+      const tab = page.locator('.bottom-nav [data-tab="status"]');
+      const box = await tab.boundingBox();
+      const x = box.x + box.width / 2, y = box.y + box.height / 2;
+      await page.evaluate(() => {
+        window.dockClicks = 0;
+        document.querySelector(".bottom-nav").addEventListener("click", () => window.dockClicks++);
+      });
+      await send("touchStart", x, y);
+      await send("touchMove", x + 36, y);
+      await send("touchEnd");
+      assert.equal(await page.evaluate(() => window.dockClicks), 0);
+      await send("touchStart", 180, 610);
+      for (const top of [560, 500, 420, 320]) await send("touchMove", 180, top);
+      await send("touchEnd");
+      await page.waitForFunction(() => document.querySelector(".workspace").scrollTop > 0);
+      await page.touchscreen.tap(x, y);
+      await page.locator('.bottom-nav [data-tab="status"][aria-current="page"]').waitFor();
+      assert.equal(await page.evaluate(() => window.dockClicks), 1);
+      await page.locator('.bottom-nav [data-tab="settings"]').tap();
+      await page.locator('.bottom-nav [data-tab="settings"][aria-current="page"]').waitFor();
+      assert.equal(await page.evaluate(() => window.dockClicks), 2);
+    }, { query: "?tab=settings", touch: true });
+
+    await runCase(project, "glass-tab-frame-stability", async page => {
+      await page.emulateMedia({ reducedMotion: "no-preference", colorScheme: "dark" });
+      // Sample from the click itself. Waiting for navigation to settle misses the flash.
+      const failures = await page.evaluate(async () => {
+        const main = document.getElementById("page-content");
+        const errors = [];
+        for (const tab of ["modules", "kasumi", "hosts", "settings", "status"]) {
+          document.querySelector(`.bottom-nav [data-tab="${tab}"]`).click();
+          const start = performance.now();
+          do {
+            const style = getComputedStyle(main);
+            if (style.opacity !== "1" || style.transform !== "none") {
+              errors.push([tab, style.opacity, style.transform]);
+              break;
+            }
+            await new Promise(requestAnimationFrame);
+          } while (performance.now() - start < 320);
+        }
+        return errors;
+      });
+      assert.deepEqual(failures, []);
+    });
+
+    await runCase(project, "rendered-glass-surfaces", async (page) => {
+      async function checkGlass(selector) {
+        const style = await page.locator(selector).first().evaluate(el => {
+          const css = getComputedStyle(el);
+          // Resolve either rgba() or color() serialization to a pixel.
+          const ctx = document.createElement("canvas").getContext("2d");
+          ctx.fillStyle = css.backgroundColor;
+          ctx.fillRect(0, 0, 1, 1);
+          return { alpha: ctx.getImageData(0, 0, 1, 1).data[3] / 255,
+            filter: css.backdropFilter, shadow: css.boxShadow };
+        });
+        assert.ok(style.alpha > 0.25 && style.alpha <= 0.60, selector + " alpha " + style.alpha);
+        assert.match(style.filter, /blur\(.+\) saturate\(/, selector);
+        assert.match(style.shadow, /inset/, selector);
+      }
+      for (const colorScheme of ["light", "dark"]) {
+        await page.emulateMedia({ colorScheme });
+        for (const selector of [".metric", ".mount-summary", ".bottom-nav"]) await checkGlass(selector);
+        await navigate(page, "modules");
+        await checkGlass(".module-row");
+        assert.equal(await page.locator("#module-results .row-list").evaluate(el => getComputedStyle(el).backdropFilter), "none");
+        await navigate(page, "settings");
+        await checkGlass(".setting-list");
+        await checkGlass(".row-list");
+        await page.locator('[data-action="preference"][data-key="theme"]').click();
+        await checkGlass("#editor[open]");
+        await page.keyboard.press("Escape");
+        await page.locator("#editor").waitFor({ state: "hidden" });
+        await navigate(page, "status");
+      }
+    });
+
+    await runCase(project, "glass-blur-preference", async (page) => {
+      const control = page.locator("md-switch[data-ui-blur]");
+      const filter = selector => page.locator(selector).evaluate(el => getComputedStyle(el).backdropFilter);
+      assert.match(await filter(".bottom-nav"), /blur/);
+      assert.match(await filter('[data-key="overview"]'), /blur/);
+      await navigate(page, "settings");
+      assert.equal(await page.locator("#blur-label").textContent(), "Performance mode");
+      assert.equal(await control.evaluate(el => el.selected), false);
+      await page.locator("#blur-label").click();
+      assert.equal(await filter(".bottom-nav"), "none");
+      await page.reload({ waitUntil: "networkidle" });
+      assert.equal(await control.evaluate(el => el.selected), true);
+      await navigate(page, "status");
+      assert.equal(await filter('[data-key="overview"]'), "none");
+      await page.setViewportSize({ width: 960, height: 760 });
+      assert.equal(await filter(".side-nav"), "none");
+      await navigate(page, "settings");
+      await control.click();
+      assert.match(await filter(".side-nav"), /blur/);
+      assert.equal(await page.evaluate(() => localStorage.getItem("kagami_static_blur")), "on");
+      await page.setViewportSize({ width: 320, height: 740 });
+      await assertNoOverflow(page);
+    });
+
+    await runCase(project, "responsive-status-english", async (page) => {
+      await page.locator('[data-key="overview"]').waitFor();
+      assert.equal(await page.locator("html").getAttribute("lang"), "en");
+      await page.addStyleTag({ content: ":root { --window-inset-left: 26px; --window-inset-bottom: 20px; }" });
+      const nav = page.locator(".bottom-nav");
+      const box = await nav.boundingBox();
+      assert.ok(box.x >= 26 && box.y + box.height <= page.viewportSize().height - 20);
+      assert.equal(await nav.locator("button").first().evaluate(el => getComputedStyle(el).transitionDuration), "0s");
+      const sky = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--sky"));
+      const light = await sky();
+      await page.emulateMedia({ colorScheme: "dark" });
+      assert.notEqual(await sky(), light);
+      for (const width of [320, 720, 840, 1100]) {
+        await page.setViewportSize({ width, height: 820 });
+        await assertNoOverflow(page);
+        if (width >= 840) assert.ok((await page.locator(".side-nav").boundingBox()).x >= 26);
+      }
+    }, { fixture: false, query: "?mock=1&tab=status", locale: "tr-TR" });
+
     await runCase(project, "bypass-module-rule-hide-roundtrip", async (page) => {
       await navigate(page, "modules");
       await page.locator('[data-action="module-detail"][data-id="beta_audio"]').click();
@@ -401,6 +587,11 @@ try {
       const projectLinks = page.locator('[data-key="project-links"] a');
       assert.equal(await projectLinks.nth(3).getAttribute("href"), "https://github.com/tr1ckyv2");
       assert.equal(await projectLinks.nth(4).getAttribute("href"), "https://git.anatdx.com/Anatdx/kagami");
+      const original = page.url();
+      const urls = await projectLinks.evaluateAll(nodes => nodes.map(node => node.href));
+      for (const link of await projectLinks.all()) await link.click();
+      assert.deepEqual((await page.evaluate(nativeUrls)).slice(3), urls);
+      assert.equal(page.url(), original);
       assert.equal(await page.getByText(/YukiSU|GitLab/i).count(), 0);
       await assertNoOverflow(page);
     }, { query: "?tab=settings&view=about" });
@@ -681,6 +872,8 @@ try {
         const expectedLabel = module.runtime?.error ? "Could not read mount status" : expectedState === "unknown" ? "Mount status unavailable"
           : `${module.runtime.backend === "none" ? "" : `${backend} `}${{ mounted: "Mounted", unmounted: "Not mounted", partial: "Partially mounted" }[expectedState]}`;
         const item = page.locator(`${selector("module-detail")}[data-id="${module.id}"]`);
+        // Offscreen rows use content-visibility: auto. Render before reading innerText.
+        await item.scrollIntoViewIfNeeded();
         assert.equal(await item.locator("[data-runtime-state]").getAttribute("data-runtime-state"), expectedState);
         assert.equal(await item.locator("[data-runtime-state]").innerText(), expectedLabel);
         await item.click();
@@ -1015,6 +1208,19 @@ try {
       await card.getByText("Not verified", { exact: true }).waitFor();
       assert.equal(await page.locator("#offline-compare-json").count(), 0);
       assert.equal(await card.getByText("private.overlay", { exact: false }).count(), 0);
+    });
+
+    await runCase(project, "export-session-log", async page => {
+      await navigate(page, "settings");
+      await page.evaluate(() => window.dispatchEvent(new ErrorEvent("error", { message: "sensitive.example" })));
+      await page.locator(selector("export-diagnostics")).click();
+      await page.getByText("kagami-diagnostics-20261213-120000-ABC123.txt", { exact: true }).waitFor();
+      const command = await page.evaluate(() => window.__kagamiFixture.commands.find(c => c.includes("diagnostics.sh")));
+      assert.match(command, /settings open -/);
+      assert.match(command, /render ok [0-9]+/);
+      assert.match(command, /script error -/);
+      assert.match(command, /'[1-9][0-9]* [0-9]+ [0-9]+ [0-9]+ [0-9]+'$/);
+      assert.doesNotMatch(command, /sensitive|alpha_fonts/);
     });
 
     await runCase(project, "copy-diagnostic-summary", async page => {
