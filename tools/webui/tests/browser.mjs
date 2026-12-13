@@ -1223,7 +1223,11 @@ try {
       assert.match(command, /settings open -/);
       assert.match(command, /render ok [0-9]+/);
       assert.match(command, /script error -/);
-      assert.match(command, /'[1-9][0-9]* [0-9]+ [0-9]+ [0-9]+ [0-9]+'$/);
+      const frameFields = command.match(/'([1-9]\d*(?: \d+){5})'$/);
+      assert.ok(frameFields, "diagnostic export includes all six frame fields");
+      const [samples, , atLeast50, atLeast100, , atLeast20] = frameFields[1].split(" ").map(Number);
+      assert.ok(samples >= atLeast20 && atLeast20 >= atLeast50 && atLeast50 >= atLeast100,
+        "longer frame thresholds are subsets of the shorter ones");
       assert.doesNotMatch(command, /sensitive|alpha_fonts/);
     });
 
