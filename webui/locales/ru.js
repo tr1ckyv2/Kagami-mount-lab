@@ -2,7 +2,7 @@
 // Initialized only when this WebUI locale is selected.
 export default () => ({
   "diag.pauseLogs": "Отключить журналы диагностики",
-  "diag.pauseHint": "Оставьте переключатель включённым, если не собираетесь сообщать об ошибке.",
+  "diag.pauseHint": "Только для отладки. Не трогать.",
   "diag.loggingPaused": "Запись диагностических журналов отключена",
   "diag.loggingError": "Не удалось проверить настройку журналов диагностики.",
   "hosts.sources": "Источники Hosts",

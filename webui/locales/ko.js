@@ -2,7 +2,7 @@
 // Initialized only when this WebUI locale is selected.
 export default () => ({
   "diag.pauseLogs": "진단 로그 기록 끄기",
-  "diag.pauseHint": "버그를 보고할 때만 이 스위치를 끄세요.",
+  "diag.pauseHint": "디버깅 전용. 변경하지 마세요.",
   "diag.loggingPaused": "진단 로그 기록이 꺼져 있습니다",
   "diag.loggingError": "진단 로그 설정을 확인할 수 없습니다.",
   "hosts.sources": "Hosts 소스",

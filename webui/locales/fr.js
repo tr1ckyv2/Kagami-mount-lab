@@ -2,7 +2,7 @@
 // Initialized only when this WebUI locale is selected.
 export default () => ({
   "diag.pauseLogs": "Désactiver les journaux de diagnostic",
-  "diag.pauseHint": "Laissez cet interrupteur activé sauf pour signaler un problème.",
+  "diag.pauseHint": "Débogage uniquement. Ne pas toucher.",
   "diag.loggingPaused": "Enregistrement des diagnostics désactivé",
   "diag.loggingError": "Impossible de vérifier le réglage des journaux de diagnostic.",
   "hosts.sources": "Sources Hosts",

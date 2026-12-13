@@ -2,7 +2,7 @@
 // Initialized only when this WebUI locale is selected.
 export default () => ({
   "diag.pauseLogs": "停用诊断日志",
-  "diag.pauseHint": "如果不打算报告问题，请保持此开关开启。",
+  "diag.pauseHint": "仅用于调试，请勿更改。",
   "diag.loggingPaused": "诊断日志已关闭",
   "diag.loggingError": "无法验证诊断日志设置。",
   "appearance.blur": "性能模式",

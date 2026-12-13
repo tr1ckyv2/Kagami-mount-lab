@@ -2,7 +2,7 @@
 // Initialized only when this WebUI locale is selected.
 export default () => ({
   "diag.pauseLogs": "Disable diagnostic logging",
-  "diag.pauseHint": "do not disable if you not gonna Report bugs",
+  "diag.pauseHint": "debug only do not touch",
   "diag.loggingPaused": "Diagnostic logging is off",
   "diag.loggingError": "Could not verify the diagnostic logging setting.",
   "appearance.blur": "Performance mode",

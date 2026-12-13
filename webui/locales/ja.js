@@ -2,7 +2,7 @@
 // Initialized only when this WebUI locale is selected.
 export default () => ({
   "diag.pauseLogs": "診断ログの記録を無効にする",
-  "diag.pauseHint": "不具合を報告する場合以外はオンのままにしてください。",
+  "diag.pauseHint": "デバッグ専用。変更しないでください。",
   "diag.loggingPaused": "診断ログの記録はオフです",
   "diag.loggingError": "診断ログの設定を確認できませんでした。",
   "hosts.sources": "Hosts ソース",
