@@ -785,6 +785,29 @@ try {
       await page.waitForFunction(() => !new URL(location.href).searchParams.has("view"));
     });
 
+    await runCase(project, "language-focus-and-active-tab-noop", async page => {
+      await navigate(page, "settings");
+      await page.evaluate(() => {
+        window.languageFocus = [];
+        document.querySelector("#editor").addEventListener("focusin", event => {
+          window.languageFocus.push(event.target.name || event.target.getAttribute("data-action"));
+        });
+        window.sameTabHistoryWrites = 0;
+        const replace = history.replaceState.bind(history);
+        history.replaceState = (...args) => { window.sameTabHistoryWrites++; return replace(...args); };
+      });
+      await page.locator('[data-tab="settings"]:visible').click();
+      assert.equal(await page.evaluate(() => window.sameTabHistoryWrites), 0, "active root tab must not rewrite history");
+      await page.locator('[data-action="preference"][data-key="language"]').click();
+      const dialog = page.locator("#editor");
+      await dialog.waitFor({ state: "visible" });
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.deepEqual(await page.evaluate(() => window.languageFocus), ["value"]);
+      assert.ok(await dialog.locator('input[name="value"]:checked').evaluate(el => document.activeElement === el));
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "hidden" });
+    });
+
     await runCase(project, "all-languages-save-reopen-and-cancel", async (page) => {
       const labels = [
         ["zh-CN", "状态", "自动更新"], ["zh-TW", "狀態", "自動更新"],

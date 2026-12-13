@@ -60,6 +60,7 @@ export function createNavigation({ onRoute, onDialogBack }) {
     tab(next) {
       if (backing || !TABS.some(item => item.id === next)) return;
       const depth = history.state?.depth || 0;
+      if (!depth && !current.view && current.tab === next) return;
       if (depth) { backing = true; pendingTab = next; history.go(-depth); return; }
       const route = { tab: next, view: '', id: '' };
       history.replaceState(entry(route, 0), '', url(route));
@@ -103,8 +104,11 @@ export function installEdgeStretch(scroller) {
     const y = event.touches[0].clientY;
     const delta = y - lastY;
     lastY = y;
-    const top = scroller.scrollTop <= 0 && delta > 0;
-    const bottom = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1 && delta < 0;
+    if (!delta) return;
+    const scrollTop = scroller.scrollTop;
+    const top = delta > 0 && scrollTop <= 0;
+    // The bottom dimensions can trigger layout. Only read them while pulling up.
+    const bottom = delta < 0 && scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1;
     if (!top && !bottom) {
       if (pull) release();
       return;

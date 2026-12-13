@@ -787,3 +787,36 @@ test('diagnostic classes never emit user data and mirror the export allowlist', 
     assert.ok(!allow.test(label));
   }
 });
+
+test('edge stretch uses native scrolling and skips irrelevant geometry reads', async t => {
+  const { installEdgeStretch } = await import('../../../webui/navigation.js');
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'matchMedia');
+  t.after(() => { if (descriptor) Object.defineProperty(globalThis, 'matchMedia', descriptor); else delete globalThis.matchMedia; });
+  globalThis.matchMedia = () => ({ matches: false });
+  const handlers = new Map(), counts = { top: 0, client: 0, height: 0 };
+  let scrollTop = 0;
+  const page = { style: {}, offsetHeight: 700 };
+  const scroller = {
+    querySelector: () => page,
+    addEventListener: (type, apply) => handlers.set(type, apply),
+    get scrollTop() { counts.top++; return scrollTop; },
+    get clientHeight() { counts.client++; return 300; },
+    get scrollHeight() { counts.height++; return 700; },
+  };
+  installEdgeStretch(scroller);
+  const gesture = (type, y) => handlers.get(type)({ touches: [{ clientY: y }], target: { closest: () => false } });
+  gesture('touchstart', 0);
+  gesture('touchmove', 0);
+  assert.deepEqual(counts, { top: 0, client: 0, height: 0 });
+  gesture('touchmove', 10);
+  assert.deepEqual(counts, { top: 1, client: 0, height: 0 });
+  assert.equal(page.style.transformOrigin, 'center bottom');
+  assert.match(page.style.transform, /^scaleY\(/);
+  gesture('touchend', 10);
+  assert.equal(page.style.transform, '');
+  scrollTop = 400;
+  gesture('touchstart', 10);
+  gesture('touchmove', 0);
+  assert.deepEqual(counts, { top: 2, client: 1, height: 1 });
+  assert.equal(page.style.transformOrigin, 'center top');
+});

@@ -256,9 +256,13 @@ function showDialog({ logClass, title, body, submit, confirm = t('common.save'),
   close.setAttribute('aria-label', t('ui.close'));
   close.hidden = requiredAck;
   document.getElementById('dialog-actions').innerHTML = `${requiredAck ? '' : button('dialog-cancel', cancel, { type: 'button' }, 'text')}${button('dialog-save', confirm, { type: 'submit' }, 'filled')}`;
+  // A native autofocus target avoids a second focus/layout pass after the
+  // language picker enters the top layer. Other editors keep their own behavior.
+  const languageRadio = logClass === 'language' ? dialog.querySelector('input[type="radio"]:checked') : null;
+  if (languageRadio) languageRadio.autofocus = true;
   navigation.openDialog();
   dialog.showModal();
-  requestAnimationFrame(() => (dialog.querySelector('input:not([type=radio]):enabled') || dialog.querySelector('input:checked') || dialog.querySelector('[data-action="dialog-save"]'))?.focus());
+  if (!languageRadio) requestAnimationFrame(() => (dialog.querySelector('input:not([type=radio]):enabled') || dialog.querySelector('input:checked') || dialog.querySelector('[data-action="dialog-save"]'))?.focus());
 }
 function closeDialog() {
   if (!dialogModel || dialogModel.requiredAck || dialogModel.busy) return;
