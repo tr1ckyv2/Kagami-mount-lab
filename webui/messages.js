@@ -1,6 +1,16 @@
 // SPDX-License-Identifier: MIT
 // Existing translations and language selection remain in i18n.js.
 const strings = [
+  ["hosts.inspect.title","Check domain","检查域名"],
+  ["hosts.inspect.hint","Look up a domain in the prepared Hosts file","在已准备的 Hosts 文件中查找域名"],
+  ["hosts.inspect.check","Check","检查"],
+  ["hosts.inspect.domain","Domain","域名"],
+  ["hosts.inspect.scope","Checks this boot’s prepared file only. No DNS query is sent, and this does not verify blocking in apps.","仅检查本次启动准备的文件，不发送 DNS 查询，也不验证应用中的拦截效果。"],
+  ["hosts.inspect.not_ready","No Hosts file was prepared for this boot.","本次启动未准备 Hosts 文件。"],
+  ["hosts.inspect.not_listed","Not listed in the prepared Hosts file.","未列于已准备的 Hosts 文件。"],
+  ["hosts.inspect.blocked","Block entry in the prepared Hosts file","已准备的 Hosts 文件包含拦截条目"],
+  ["hosts.inspect.redirected","Redirect entry in the prepared Hosts file","已准备的 Hosts 文件包含重定向条目"],
+  ["hosts.inspect.mixed","Both block and redirect entries are present","同时存在拦截和重定向条目"],
   ['diag.lastAttempt', 'Last export attempt', '上次导出时间'],
   ['diag.lastResult', 'Result', '结果'],
   ['diag.lastFile', 'Report file', '报告文件'],

@@ -143,9 +143,9 @@ function showToast(message) {
   stack.innerHTML = `<div class="toast"><span>${e(message)}</span><button class="icon-button" data-action="dismiss-toast" aria-label="${e(t('ui.close'))}">${icon('x')}</button></div>`;
   toastTimer = setTimeout(() => stack.replaceChildren(), 5000);
 }
-function showDialog({ title, body, submit, confirm = t('common.save'), requiredAck = false, showProgress = false }) {
+function showDialog({ title, body, submit, confirm = t('common.save'), requiredAck = false, showProgress = false, keepOpen = false }) {
   if (dialog.open) return;
-  dialogModel = { submit, requiredAck, showProgress, busy: false, resume: null };
+  dialogModel = { submit, requiredAck, showProgress, keepOpen, busy: false, resume: null };
   document.getElementById('dialog-title').textContent = title;
   document.getElementById('dialog-body').innerHTML = body;
   document.getElementById('dialog-error').hidden = true;
@@ -443,6 +443,20 @@ async function handleAction(target) {
     } });
     return;
   }
+  if (action === 'hosts-inspect-domain') {
+    showDialog({
+      title: t('hosts.inspect.title'), confirm: t('hosts.inspect.check'), keepOpen: true,
+      body: `<label class="text-field"><span>${e(t('hosts.inspect.domain'))}</span><input name="domain" maxlength="254" placeholder="example.com" autocomplete="off" autocapitalize="off" spellcheck="false" dir="ltr" required></label><p>${e(t('hosts.inspect.scope'))}</p><output id="hosts-domain-result" role="status"></output>`,
+      async submit(form) {
+        const result = document.getElementById('hosts-domain-result');
+        result.textContent = '';
+        const { status, addresses } = await api.inspectHostsDomain(form.get('domain'));
+        result.textContent = t('hosts.inspect.' + status) + (addresses.length ? ' · ' + addresses.join(', ') : '');
+        return true;
+      },
+    });
+    return;
+  }
   if (action === 'hosts-allow' || action === 'hosts-deny') {
     const kind = action.slice(6);
     const domains = await api.hostsRules(kind);
@@ -693,7 +707,7 @@ document.getElementById('editor-form').addEventListener('submit', async event =>
       model.resume = activeMutation ? state.mutations[activeMutation]?.retry : model.resume;
       if (activeMutation) model.mutationKey = activeMutation;
       dialogError(t(state.mutations[model.mutationKey]?.label || 'ui.unconfirmed'));
-    } else {
+    } else if (!model.keepOpen) {
       model.requiredAck = false;
       setDialogBusy(false);
       navigation.back();

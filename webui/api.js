@@ -390,7 +390,17 @@ const previewRules = { allow: "", deny: "" };
 let previewHours = 24;
 let previewDns = { profile: 'off', custom: ['', ''], applied: null, state: 'inactive' };
 let previewHosts = { conflict: "", mode: "off", domains: "" };
+function hostsLookupDomain(input) {
+  const domain = String(input ?? "").trim().toLowerCase().replace(/\.$/, "");
+  if (domain.length > 253 || !domain.includes(".") || /^[.0-9]+$/.test(domain) ||
+      !domain.split(".").every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))) {
+    throw new Error("Enter a valid domain.");
+  }
+  return domain;
+}
+
 const mockApi = {
+  async inspectHostsDomain(input) { hostsLookupDomain(input); return { status: "not_ready", addresses: [] }; },
   async openObscuraSettings() { throw new Error("Obscura settings require a supported Android ROM."); },
   async apkFiles() { return []; },
 
@@ -602,6 +612,16 @@ const androidPackage = /^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)*$/;
 const launcherIntent = "-a android.intent.action.MAIN -c android.intent.category.LAUNCHER";
 const apkCommand = "/system/bin/sh /data/adb/modules/kagami_mount_lab/apks.sh";
 const realApi = {
+  async inspectHostsDomain(input) {
+    const domain = hostsLookupDomain(input);
+    const { stdout } = await checkedExec(`${hostsCommand} inspect-domain '${domain}'`);
+    const [status, ...addresses] = stdout.trim().split(/\r?\n/);
+    if (!["not_ready", "not_listed", "blocked", "redirected", "mixed"].includes(status) ||
+        addresses.length > 8 || addresses.some(ip => !/^[0-9a-f:.]{1,45}$/i.test(ip))) {
+      throw new Error("Unexpected Hosts lookup result.");
+    }
+    return { status, addresses };
+  },
   async exportDiagnostics() {
     const { stdout } = await checkedExec("/system/bin/sh /data/adb/modules/kagami_mount_lab/diagnostics.sh");
     const path = stdout.trim();
