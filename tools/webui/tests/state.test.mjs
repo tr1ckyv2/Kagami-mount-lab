@@ -554,3 +554,23 @@ test('cached module cards refresh on data, locale and read-failure changes', () 
     else globalThis.document = previous;
   }
 });
+
+test('route cache shares queued hosts reads but retries errors and respects writes and manual refresh', async () => {
+  let calls = 0;
+  const store = createStore({ hostsStatus: async () => {
+    if (++calls === 2) throw new Error('offline');
+    return calls;
+  } });
+  const visit = () => store.refresh(['hosts'], true);
+  await Promise.all([visit(), visit(), visit()]);
+  assert.equal(calls, 1);
+  assert.equal(await store.refresh(['hosts']), false);
+  await visit();
+  assert.equal(calls, 3);
+  await store.mutate('test', async () => {});
+  await visit();
+  assert.equal(calls, 4);
+  store.invalidate();
+  await visit();
+  assert.equal(calls, 5);
+});

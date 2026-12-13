@@ -89,6 +89,8 @@ function reconcile(oldNode, newNode) {
   }
   if (oldNode.tagName === 'INPUT' && !activeInput && oldNode.value !== newNode.value) oldNode.value = newNode.value;
   if (oldNode.tagName === 'MD-SWITCH') oldNode.selected = newNode.hasAttribute('selected');
+  // A parent refresh can replace independently patched search results.
+  renderedMarkup.delete(oldNode);
   morphChildren(oldNode, newNode);
 }
 function morphChildren(parent, desired) {

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { trace } from './session-log.js';
 // All reads and writes share a queue so a late read cannot undo a newer edit.
 export function createStore(api, notify = () => {}) {
   const resources = Object.fromEntries(['config', 'system', 'modules', 'storage', 'lkm', 'recovery', 'userRules', 'rules', 'meta', 'logs', 'conflicts', 'kasumiConflicts', 'hosts', 'dns']
@@ -19,18 +20,27 @@ export function createStore(api, notify = () => {}) {
     queue = next;
     return next;
   };
+  // Only automatic route changes can reuse recent successful reads.
+  const lifetime = new Map([['hosts', 5000], ['storage', 5000], ['meta', 10000],
+    ['system', 2000], ['config', 2000], ['lkm', 2000], ['kasumiConflicts', 1000]]);
+  const expires = new Map();
   async function read(names) {
     names = [...new Set(names)];
     for (const name of names) resources[name].loading = true;
     notify();
     await Promise.all(names.map(async name => {
       const resource = resources[name];
+      const started = performance.now();
       const requestedLogType = name === 'logs' ? state.logType : null;
       try {
         const value = await reads[name]();
+        trace(name, 'ok', started);
         if (name === 'logs' && requestedLogType !== state.logType) return;
+        if (lifetime.has(name)) expires.set(name, performance.now() + lifetime.get(name));
         resource.data = value; resource.ready = true; resource.error = '';
       } catch (error) {
+        expires.delete(name);
+        trace(name, 'error', started);
         if (name !== 'logs' || requestedLogType === state.logType) resource.error = error.message || String(error);
       }
       finally { resource.loading = false; }
@@ -42,11 +52,15 @@ export function createStore(api, notify = () => {}) {
   // Share only consecutive, identical module-list reads, even in the queue.
   // A different refresh or queued mutation begins a new observation.
   let moduleRefresh;
-  function refresh(names) {
+  function refresh(names, reuse = false) {
     names = [...new Set(names)];
     const modulesOnly = names.length === 1 && names[0] === 'modules';
     if (modulesOnly && moduleRefresh) return moduleRefresh;
-    const promise = schedule(() => read(names));
+    const promise = schedule(() => {
+      const now = performance.now();
+      const needed = reuse ? names.filter(name => !(expires.get(name) > now)) : names;
+      return needed.length ? read(needed) : true;
+    });
     moduleRefresh = modulesOnly ? promise : null;
     const clear = () => { if (moduleRefresh === promise) moduleRefresh = null; };
     void promise.then(clear, clear);
@@ -64,6 +78,8 @@ export function createStore(api, notify = () => {}) {
     if (pendingConfig) Object.assign(state.pendingConfig, pendingConfig);
     record.retry = () => mutate(key, operation, { reload, success, pendingConfig });
     const promise = schedule(async () => {
+      const started = performance.now();
+      expires.clear();
       let outcome;
       try {
         if (!retryRead) outcome = await operation();
@@ -80,6 +96,7 @@ export function createStore(api, notify = () => {}) {
         await read(reload);
         throw error;
       } finally {
+        trace('write', record.phase, started);
         if (pendingConfig) for (const field of Object.keys(pendingConfig)) delete state.pendingConfig[field];
         notify();
       }
@@ -88,5 +105,5 @@ export function createStore(api, notify = () => {}) {
     notify();
     return promise;
   }
-  return { state, refresh, mutate, settled: () => queue.catch(() => {}), read };
+  return { state, refresh, invalidate: () => expires.clear(), mutate, settled: () => queue.catch(() => {}), read };
 }
