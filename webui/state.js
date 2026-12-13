@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { trace } from './session-log.js';
+import { trace, noteRead } from './session-log.js';
 
 // Store updates can arrive several times before the next paint. Direct UI
 // actions still render immediately and consume any pending store update.
@@ -63,7 +63,7 @@ export function createStore(api, notify = () => {}) {
         trace(name, 'error', started);
         if (name !== 'logs' || requestedLogType === state.logType) resource.error = error.message || String(error);
       }
-      finally { resource.loading = false; }
+      finally { noteRead(name); resource.loading = false; }
     }));
     state.updated = new Date().toLocaleTimeString();
     notify();

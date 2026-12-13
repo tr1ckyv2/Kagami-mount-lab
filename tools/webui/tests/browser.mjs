@@ -1268,6 +1268,7 @@ try {
       const exportButton = page.locator(selector("export-diagnostics"));
       await page.locator("md-switch[data-ui-diagnostic-pause]:not([disabled])").waitFor();
       assert.equal(await toggle.evaluate(el => el.selected), true);
+      await page.getByText("debug only do not touch", { exact: true }).waitFor();
       assert.equal(await exportButton.isDisabled(), true);
       await toggle.click();
       await page.waitForFunction(() => !document.querySelector('[data-action="export-diagnostics"]').disabled);
@@ -1307,18 +1308,28 @@ try {
 
     await runCase(project, "export-session-log", async page => {
       await navigate(page, "settings");
-      await page.evaluate(() => window.dispatchEvent(new ErrorEvent("error", { message: "sensitive.example" })));
+      await page.evaluate(async () => {
+        window.dispatchEvent(new ErrorEvent("error", { message: "sensitive.example" }));
+        document.querySelector(".workspace").dispatchEvent(new Event("scroll"));
+        // Stall between callbacks to exercise the real WebUI export path.
+        await new Promise(resolve => requestAnimationFrame(() => {
+          const end = performance.now() + 85;
+          while (performance.now() < end) { /* synthetic UI stall */ }
+          requestAnimationFrame(resolve);
+        }));
+      });
       await page.locator(selector("export-diagnostics")).click();
       await page.getByText("kagami-diagnostics-20261213-120000-ABC123.txt", { exact: true }).waitFor();
       const command = await page.evaluate(() => window.__kagamiFixture.commands.find(c => c.includes("diagnostics.sh") && !c.includes("--logging-state") && !c.includes("--set-logging")));
       assert.match(command, /settings open -/);
       assert.match(command, /render ok [0-9]+/);
       assert.match(command, /script error -/);
-      const frameFields = command.match(/'([1-9]\d*(?: \d+){5})'$/);
+      const frameFields = command.match(/'([1-9]\d*(?: \d+){5})' '[^']*'$/);
       assert.ok(frameFields, "diagnostic export includes all six frame fields");
       const [samples, , atLeast50, atLeast100, , atLeast20] = frameFields[1].split(" ").map(Number);
       assert.ok(samples >= atLeast20 && atLeast20 >= atLeast50 && atLeast50 >= atLeast100,
         "longer frame thresholds are subsets of the shorter ones");
+      assert.match(command, /\d+ \d{2,} settings scroll [-a-zA-Z,]+ (?:-|\d+) (?:-|\d+)/);
       assert.doesNotMatch(command, /sensitive|alpha_fonts/);
     }, { fixture: { diagnosticLogging: true } });
 

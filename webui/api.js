@@ -1,5 +1,5 @@
 import { dnsProfileArgs, parseDnsStatus } from './dns.js';
-import { sessionLog, frameSummary } from './session-log.js';
+import { sessionLog, frameSummary, hitchSummary } from './session-log.js';
 import { isAboutLink } from './about-links.js';
 import { exec, hasAsyncExec, hasKernelSU } from "./assets/kernelsu.js";
 
@@ -652,7 +652,7 @@ const realApi = {
     return state === "enabled";
   },
   async exportDiagnostics() {
-    const { stdout } = await checkedExec(`/system/bin/sh /data/adb/modules/kagami_mount_lab/diagnostics.sh '${shellEscape(sessionLog())}' '${frameSummary()}'`);
+    const { stdout } = await checkedExec(`/system/bin/sh /data/adb/modules/kagami_mount_lab/diagnostics.sh '${shellEscape(sessionLog())}' '${frameSummary()}' '${shellEscape(hitchSummary())}'`);
     const path = stdout.trim();
     const match = /^\/sdcard\/Download\/(kagami-diagnostics-\d{8}-\d{6}-[A-Za-z0-9]{6}\.txt)$/.exec(path);
     if (!match) throw new Error("The saved diagnostics file could not be verified.");

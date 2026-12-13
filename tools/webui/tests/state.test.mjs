@@ -702,3 +702,61 @@ test('resolved labels never leak across languages or cache interpolated values',
     else globalThis.document = saved;
   }
 });
+
+test('slow-frame trace is opt-in, bounded, visibility-aware and only exports fixed fields', async t => {
+  const globals = ['document', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance', 'PerformanceObserver'];
+  const originals = globals.map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]);
+  t.after(() => { for (const [key, desc] of originals) if (desc) Object.defineProperty(globalThis, key, desc); else delete globalThis[key]; });
+  let now = 0, id = 0, deliver, disconnected = 0;
+  const pending = new Map();
+  Object.defineProperty(globalThis, 'performance', { configurable: true, value: { now: () => now } });
+  globalThis.document = { hidden: false };
+  globalThis.requestAnimationFrame = callback => { pending.set(++id, callback); return id; };
+  globalThis.cancelAnimationFrame = key => pending.delete(key);
+  globalThis.PerformanceObserver = class {
+    static supportedEntryTypes = ['long-animation-frame'];
+    constructor(callback) { deliver = entries => callback({ getEntries: () => entries }); }
+    observe(options) { assert.deepEqual(options, { type: 'long-animation-frame' }); }
+    disconnect() { disconnected++; }
+  };
+  const log = await import('../../../webui/session-log.js?slow-test');
+  const tick = time => {
+    now = time;
+    const [key, callback] = pending.entries().next().value;
+    pending.delete(key);
+    callback(now);
+  };
+  log.observeFrames('hosts');
+  log.noteInteraction('scroll');
+  assert.equal(deliver, undefined);
+  assert.equal(pending.size, 0);
+  log.setSessionLogging(true);
+  log.observeFrames('hosts');
+  log.noteInteraction('dialog-open');
+  tick(10);
+  now = 60;
+  log.noteRead('hosts');
+  log.noteRead('secret.example');
+  tick(93);
+  assert.equal(log.hitchSummary(), '93 83 hosts dialog-open hosts - -');
+  deliver([{ startTime: 15, duration: 71, blockingDuration: 29, scripts: ['secret.example'] }]);
+  assert.equal(log.hitchSummary(), '93 83 hosts dialog-open hosts 71 29');
+  for (let i = 1; i <= 34; i++) {
+    log.noteInteraction('scroll');
+    tick(93 + i * 52);
+  }
+  const rows = log.hitchSummary().split('|');
+  assert.equal(rows.length, 30);
+  assert.match(rows.at(-1), /52 hosts scroll - - -$/);
+  document.hidden = true;
+  log.suspendTrace();
+  log.noteInteraction('tab', 'modules');
+  assert.equal(disconnected, 1);
+  assert.equal(pending.size, 0);
+  assert.equal(log.hitchSummary(), '');
+  document.hidden = false;
+  log.setSessionLogging(false);
+  log.setSessionLogging(true);
+  log.observeFrames('modules');
+  assert.equal(log.hitchSummary(), '');
+});

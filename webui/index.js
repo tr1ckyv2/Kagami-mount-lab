@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { trace, sampleFrames, pauseFrames, setSessionLogging } from './session-log.js';
+import { trace, noteInteraction, observeFrames, suspendTrace, setSessionLogging } from './session-log.js';
 import { checkUpdates } from './updates.js';
 // Kagami interface, adapted from YukiZygisk and KOWX712/ksu-webui-demo.
 // Authors: KOWX712 and Anatdx.
@@ -56,6 +56,7 @@ async function refreshDiagnosticLogging(requested) {
     state.diagnosticOptIn = enabled;
     state.diagnosticReady = true;
     setSessionLogging(enabled);
+    if (enabled) observeFrames(state.route.tab);
     if (enabled && !prior) {
       trace('start', 'open');
       trace('performance', state.blur ? 'off' : 'on');
@@ -115,7 +116,7 @@ function navButtons() {
 function mountApp() {
   document.getElementById('app').className = '';
   document.getElementById('app').innerHTML = `<nav class="side-nav" aria-label="Kagami Mount Lab"><div class="side-brand"><span class="brand-mark" aria-hidden="true"></span><span class="side-brand-name">Kagami Mount Lab</span></div><div id="side-links"></div></nav><div class="workspace"><div class="page"><header class="page-heading" id="page-heading"></header><main id="page-content" tabindex="-1"></main></div></div><nav class="bottom-nav" id="bottom-links" aria-label="Kagami Mount Lab"></nav>`;
-  document.querySelector('.workspace').addEventListener('scroll', sampleFrames, { passive: true });
+  document.querySelector('.workspace').addEventListener('scroll', () => noteInteraction('scroll'), { passive: true });
   installEdgeStretch(document.querySelector(".workspace"));
   installDockTaps(document.getElementById('bottom-links'));
   mounted = true;
@@ -151,7 +152,7 @@ function render() {
 const navigation = createNavigation({
   onRoute(route, changed) {
     if (changed && state.route.view === 'offline-report') resetOfflineReport();
-    if (changed) { sampleFrames(); trace(route.tab, 'open'); }
+    if (changed) { noteInteraction('tab', route.tab); trace(route.tab, 'open'); }
     state.route = route;
     if (!mounted) return;
     if (changed) document.getElementById('page-content').replaceChildren();
@@ -165,7 +166,7 @@ const navigation = createNavigation({
   },
   onDialogBack() {
     if (dialog.open && (dialogModel?.requiredAck || dialogModel?.busy)) return false;
-    if (dialog.open) dialog.close();
+    if (dialog.open) { noteInteraction('dialog-close'); dialog.close(); }
     dialogModel = null;
     // Navigation publishes the resulting route and renders it once.
   },
@@ -254,6 +255,7 @@ function showDialog({ title, body, submit, confirm = t('common.save'), cancel = 
   close.hidden = requiredAck;
   document.getElementById('dialog-actions').innerHTML = `${requiredAck ? '' : button('dialog-cancel', cancel, { type: 'button' }, 'text')}${button('dialog-save', confirm, { type: 'submit' }, 'filled')}`;
   navigation.openDialog();
+  noteInteraction('dialog-open');
   dialog.showModal();
   requestAnimationFrame(() => (dialog.querySelector('input:not([type=radio]):enabled') || dialog.querySelector('input:checked') || dialog.querySelector('[data-action="dialog-save"]'))?.focus());
 }
@@ -896,7 +898,7 @@ dialog.addEventListener('click', event => {
   if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) closeDialog();
 });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { clearTimeout(pollTimer); pauseFrames(); }
+  if (document.hidden) { clearTimeout(pollTimer); suspendTrace(); }
   else { store.invalidate(); if (!dialog.open) void refreshCurrent(); void refreshDiagnosticLogging(); schedulePoll(); }
 });
 function updateViewport() { document.documentElement.style.setProperty('--viewport-height', `${window.visualViewport?.height || innerHeight}px`); }

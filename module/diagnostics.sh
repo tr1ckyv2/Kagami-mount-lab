@@ -4,6 +4,7 @@
 umask 077
 ui_events=${1:-}
 ui_frames=${2:-}
+ui_hitches=${3:-}
 export PATH=/system/bin:/system/xbin
 dest=/sdcard/Download
 privacy_base=/data/adb/kagami_mount_lab
@@ -215,6 +216,19 @@ if [ -n "$ui_frames" ] && [ "${#ui_frames}" -le 80 ]; then
       print "Worst interval (ms)=" $5
     }
   }'
+fi
+if [ -n "$ui_hitches" ] && [ "${#ui_hitches}" -le 4096 ]; then
+  printf '%s\n' "$ui_hitches" | tr '|' '\n' | awk '
+    NR <= 30 && NF == 7 && $1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ && $2 >= 50 &&
+    $3 ~ /^(status|modules|kasumi|hosts|settings)$/ &&
+    $4 ~ /^(-|scroll|tab|dialog-open|dialog-close)$/ &&
+    $6 ~ /^(-|[0-9]+)$/ && $7 ~ /^(-|[0-9]+)$/ {
+      n=split($5, names, ",")
+      if (n>14) next
+      for (i=1;i<=n;i++) if (names[i] !~ /^(-|config|system|modules|storage|lkm|recovery|userRules|rules|meta|logs|conflicts|kasumiConflicts|hosts|dns)$/) next
+      if (!header++) print "\n[WebUI slow frames — last 30 visible intervals >=50ms]\nWebView time ms | interval ms | tab | last action | reads completed | LoAF duration ms | LoAF blocking ms"
+      print $1, $2, $3, $4, $5, $6, $7
+    }'
 fi
 if [ -n "$ui_events" ] && [ "${#ui_events}" -le 8192 ]; then
   printf '\n[WebUI session — last 100 events]\nUTC time | topic | result | duration_ms (render = JS only)\n'
