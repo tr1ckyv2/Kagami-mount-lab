@@ -728,7 +728,11 @@ async function handleAction(target) {
   if (action === 'offline-compare-copy') { if (state.offlineComparison) await copyText(JSON.stringify(redactOfflineComparison(state.offlineComparison), null, 2)); return; }
   if (action === 'offline-toggle') { state.offlineShowPaths = !state.offlineShowPaths; render(); return; }
   if (action === 'offline-copy') { if (state.offlineReport) await copyText(JSON.stringify(redactOfflineReport(state.offlineReport), null, 2)); return; }
-  if (action === 'copy-boot-report') { await copyText(JSON.stringify(bootReport(state.resources), null, 2)); return; }
+  if (action === 'copy-boot-report') {
+    const canIncludePhase = state.diagnosticReady && state.diagnosticOptIn && !state.diagnosticBusy && !state.preview;
+    await copyText(JSON.stringify(bootReport(state.resources, canIncludePhase), null, 2));
+    return;
+  }
   if (action === 'open-boot-logs') { navigation.open('logs'); return; }
   if (action === 'export-diagnostics') {
     if (state.preview || !state.diagnosticReady || !state.diagnosticOptIn || state.diagnosticBusy || state.diagnosticExport) return;

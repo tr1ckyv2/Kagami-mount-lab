@@ -29,25 +29,35 @@ chmod 0755 "$MODDIR/kagamid" 2>/dev/null || true
 boot_id=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)
 record_result() {
     [ -n "$boot_id" ] || return
+    local tmp phase=""
+    if [ -f "$BASE_DIR/diagnostic-logging.enabled" ]; then phase=${2:-}; fi
     tmp=$(mktemp "$BASE_DIR/run/mount-stage.XXXXXX") || return
-    if printf '%s %s\n' "$boot_id" "$1" >"$tmp" && mv -f "$tmp" "$BASE_DIR/run/mount-stage"; then
+    if { if [ -n "$phase" ]; then printf '%s %s %s\n' "$boot_id" "$1" "$phase"
+         else printf '%s %s\n' "$boot_id" "$1"; fi; } >"$tmp" &&
+        mv -f "$tmp" "$BASE_DIR/run/mount-stage"; then
         return
     fi
     rm -f "$tmp"
 }
-record_result running
+record_phase() {
+    [ ! -f "$BASE_DIR/diagnostic-logging.enabled" ] || record_result running "$1"
+}
+record_result running start
 if [ -x "$MODDIR/kagamid" ]; then
     set --
     if [ "${KSU_LATE_LOAD:-0}" = "1" ]; then
         set -- --late-load
     fi
+    record_phase prepare-apks
     prepare_component apks.sh 'APK preparation failed'
+    record_phase prepare-hosts
     prepare_component hosts.sh 'Built-in hosts preparation skipped'
 
+    record_phase mount-all
     KAGAMI_ALLOW_DAEMON_START=1 "$MODDIR/kagamid" module mount-all "$@" >/dev/null 2>&1
-    record_result "$?"
+    record_result "$?" mount-finished
 else
-    record_result 127
+    record_result 127 controller-missing
 fi
 
 # Best-effort: notify KernelSU that module mounting has completed (matches

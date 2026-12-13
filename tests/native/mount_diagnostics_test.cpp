@@ -13,6 +13,26 @@ int main() {
     counts.observe("/proc/self/kagami-diagnostic-nonexistent", "bind");
     assert(counts.total == 5 && counts.files == 1 && counts.directories == 2);
     assert(counts.unclassified == 2 && counts.overlay == 1 && counts.tmpfs == 1);
+    std::istringstream preparing("current running prepare-hosts");
+    auto phase = diagnostics::read_mount_stage(preparing, "current");
+    assert(phase.result == "running" && phase.phase == "prepare-hosts");
+    std::istringstream missing("current 127 controller-missing");
+    phase = diagnostics::read_mount_stage(missing, "current");
+    assert(phase.result == "127" && phase.phase == "controller-missing");
+    std::istringstream legacy("current 0");
+    phase = diagnostics::read_mount_stage(legacy, "current");
+    assert(phase.result == "0" && phase.phase.empty());
+    for (const auto* value : {"prior running prepare-hosts", "current 256 mount-finished",
+                              "current 00 mount-finished", "current not-a-code"}) {
+        std::istringstream input(value);
+        assert(diagnostics::read_mount_stage(input, "current").result.empty());
+    }
+    for (const auto* value : {"current running user-input", "current running mount-all extra",
+                              "current running mount-finished"}) {
+        std::istringstream input(value);
+        phase = diagnostics::read_mount_stage(input, "current");
+        assert(phase.result == "running" && phase.phase.empty());
+    }
     std::istringstream ok("current ok 9\n");
     const auto result = diagnostics::read_result(ok, "current");
     assert(result && result->state == "ok" && result->symlinks_created == 9);

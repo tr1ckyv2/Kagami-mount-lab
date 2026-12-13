@@ -31,3 +31,10 @@ operation**. Both are reported without running mount, unmount, Hosts or DNS acti
 The Status page shows the same live counts and the independent backend results.
 An update needs a fresh boot to capture results the previous version did not
 record.
+
+With diagnostic logging enabled, the current boot’s mount phase is available in the
+copied boot report and the full diagnostic export. It distinguishes APK
+preparation, Hosts preparation, and the mount command. It is the last observed
+checkpoint, not proof of what caused a boot failure. No phase is captured or
+exposed while diagnostic logging is disabled. This does not change bootloop
+counting, reset behavior, or recovery decisions.

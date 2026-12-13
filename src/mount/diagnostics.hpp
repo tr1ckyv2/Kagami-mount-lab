@@ -9,6 +9,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace kagami::mount::diagnostics {
 
@@ -47,6 +48,40 @@ struct LiveCounts {
         }
     }
 };
+
+struct MountStage {
+    std::string result;
+    std::string phase;
+};
+
+inline MountStage read_mount_stage(std::istream& input, std::string_view current_boot) {
+    std::string boot;
+    MountStage stage;
+    if (current_boot.empty() || !(input >> boot >> stage.result) || boot != current_boot) {
+        return {};
+    }
+    const bool running = stage.result == "running";
+    if (!running) {
+        unsigned code = 0;
+        const auto* end = stage.result.data() + stage.result.size();
+        const auto parsed = std::from_chars(stage.result.data(), end, code);
+        if (parsed.ec != std::errc{} || parsed.ptr != end || code > 255 ||
+            (stage.result.size() > 1 && stage.result.front() == '0')) {
+            return {};
+        }
+    }
+    std::string phase;
+    std::string trailing;
+    if ((input >> phase) && !(input >> trailing)) {
+        if ((running && (phase == "start" || phase == "prepare-apks" || phase == "prepare-hosts" ||
+                         phase == "mount-all")) ||
+            (!running && (phase == "mount-finished" ||
+                          (phase == "controller-missing" && stage.result == "127")))) {
+            stage.phase = std::move(phase);
+        }
+    }
+    return stage;
+}
 
 struct BackendResult {
     std::string state;

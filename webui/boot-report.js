@@ -2,7 +2,7 @@
 const current = resource => resource?.ready && !resource.error ? resource.data : null;
 const count = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
 
-export function bootReport(resources) {
+export function bootReport(resources, includePhase = false) {
   const recovery = current(resources.recovery);
   const stage = current(resources.meta)?.mount_stage_result;
   const code = typeof stage === 'string' && /^(0|[1-9][0-9]{0,2})$/.test(stage) && Number(stage) <= 255 ? Number(stage) : null;
@@ -12,6 +12,9 @@ export function bootReport(resources) {
   if (recoveryStatus === 'paused') signals.push('protection_paused');
   if (mountStatus === 'failed') signals.push('mount_failed');
   if (resources.recovery?.error || resources.meta?.error) signals.push('snapshot_unavailable');
+  const phase = current(resources.meta)?.mount_phase;
+  const knownPhase = includePhase && ['start', 'prepare-apks', 'prepare-hosts', 'mount-all', 'mount-finished', 'controller-missing'].includes(phase);
   return { schema_version: 1, signals, mount_status: mountStatus, mount_exit_code: code,
+    ...(knownPhase ? { mount_phase: phase } : {}),
     protection_status: recoveryStatus, unconfirmed_boots: count(recovery?.boot_attempts), threshold: count(recovery?.max_attempts) };
 }

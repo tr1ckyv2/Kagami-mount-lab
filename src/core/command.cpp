@@ -786,13 +786,14 @@ void print_backend_statuses_json(output::Context& destination) {
     print_backend_statuses_json(destination, mount::backend_statuses());
 }
 
-std::string current_mount_stage() {
-    std::ifstream stage(runtime_data_dir() / "run" / "mount-stage");
-    std::string boot;
-    std::string result;
-    if (!(stage >> boot >> result) || boot != runtime_boot_id())
-        return {};
-    return result;
+mount::diagnostics::MountStage current_mount_stage() {
+    std::ifstream input(runtime_data_dir() / "run" / "mount-stage");
+    auto stage = mount::diagnostics::read_mount_stage(input, runtime_boot_id());
+    std::error_code error;
+    if (!std::filesystem::exists(runtime_data_dir() / "diagnostic-logging.enabled", error)) {
+        stage.phase.clear();
+    }
+    return stage;
 }
 
 void print_boot_mount_diagnostics(output::Context& destination) {
@@ -816,9 +817,10 @@ void print_boot_mount_diagnostics(output::Context& destination) {
             output::out(destination, ",\"module_symlinks_created\":", result->symlinks_created);
         output::out(destination, "}");
     };
+    const auto stage = current_mount_stage();
     output::out(destination,
-                ",\"bootMount\":{\"mount_stage_result\":", bounded::quoted(current_mount_stage()),
-                ",\"backends\":{");
+                ",\"bootMount\":{\"mount_stage_result\":", bounded::quoted(stage.result),
+                ",\"mount_phase\":", bounded::quoted(stage.phase), ",\"backends\":{");
     emit("magic");
     output::out(destination, ",");
     emit("overlay");
@@ -915,10 +917,12 @@ int print_meta_json(output::Context& destination) {
             fs::is_regular_file(selected / "metamount.sh", ec) && !ec)
             module = selected.filename().string();
     }
+    const auto stage = current_mount_stage();
     output::out(destination, "{", "\"module_id\":\"kagami_mount_lab\",", "\"metamodule\":true,",
                 "\"version\":", bounded::quoted(KAGAMI_VERSION), ",",
                 "\"selected_metamodule\":", bounded::quoted(module), ",",
-                "\"mount_stage_result\":", bounded::quoted(current_mount_stage()), ",",
+                "\"mount_stage_result\":", bounded::quoted(stage.result), ",",
+                "\"mount_phase\":", bounded::quoted(stage.phase), ",",
                 "\"data_dir\":", bounded::quoted(runtime_data_dir().string()), ",",
                 "\"modules_dir\":", bounded::quoted(runtime_modules_dir().string()), ",",
                 "\"config_file\":", bounded::quoted(runtime_config_file().string()), ",",

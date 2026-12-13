@@ -81,7 +81,7 @@ for marker in disable remove; do
   if [ -e "$m/$marker" ]; then echo "module_$marker=yes"; else echo "module_$marker=no"; fi
 done
 
-json_fields Module 'version|versionCode|mount_stage_result' api meta
+json_fields Module 'version|versionCode|mount_stage_result|mount_phase' api meta
 stage=$(value "$raw" mount_stage_result)
 if number "$stage" && [ "$stage" -ne 0 ]; then note ERROR "BOOT_MOUNT_STAGE_EXIT=$stage"; fi
 if [ "$stage" = running ] && [ "$(getprop sys.boot_completed)" = 1 ]; then note WARN BOOT_MOUNT_STAGE_STILL_RUNNING; fi
