@@ -31,10 +31,10 @@ export function createNavigation({ onRoute, onDialogBack }) {
   }
   function publish(route) {
     const previous = current;
-    scroll.set(routeKey(previous), window.scrollY);
+    scroll.set(routeKey(previous), document.querySelector(".workspace")?.scrollTop || 0);
     current = route;
     onRoute(route, routeKey(previous) !== routeKey(route));
-    requestAnimationFrame(() => window.scrollTo({ top: scroll.get(routeKey(route)) || 0, behavior: 'instant' }));
+    requestAnimationFrame(() => document.querySelector(".workspace")?.scrollTo({ top: scroll.get(routeKey(route)) || 0, behavior: 'instant' }));
   }
   window.addEventListener('popstate', () => {
     backing = false;
@@ -72,4 +72,46 @@ export function createNavigation({ onRoute, onDialogBack }) {
     openDialog() { history.pushState(entry(current, (history.state?.depth || 0) + 1, true), '', url(current)); },
     recoverDialog() { if (history.state?.dialog) this.back(); },
   };
+}
+
+// Native scrolling stays in the workspace. Only the page stretches at its edges.
+export function installEdgeStretch(scroller) {
+  const page = scroller.querySelector('.page');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  let lastY = null;
+  let pull = 0;
+  let pageHeight = 1;
+  function release() {
+    lastY = null;
+    if (!pull) return;
+    pull = 0;
+    page.style.transition = reduced.matches ? '' : 'transform 260ms cubic-bezier(.2,.8,.3,1)';
+    page.style.transform = '';
+  }
+  scroller.addEventListener('touchstart', event => {
+    release();
+    if (event.touches.length === 1 && !reduced.matches && !event.target.closest('textarea, pre, input, [contenteditable]')) {
+      lastY = event.touches[0].clientY;
+    }
+  }, { passive: true });
+  scroller.addEventListener('touchmove', event => {
+    if (lastY === null) return;
+    if (event.touches.length !== 1 || reduced.matches) return release();
+    const y = event.touches[0].clientY;
+    const delta = y - lastY;
+    lastY = y;
+    const top = scroller.scrollTop <= 0 && delta > 0;
+    const bottom = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1 && delta < 0;
+    if (!top && !bottom) {
+      if (pull) release();
+      return;
+    }
+    if (!pull) pageHeight = Math.max(page.offsetHeight, 1);
+    pull = Math.min(180, pull + Math.abs(delta));
+    page.style.transition = 'none';
+    page.style.transformOrigin = top ? 'center bottom' : 'center top';
+    const distance = 32 * pull / (pull + 80);
+    page.style.transform = 'scaleY(' + (1 - distance / pageHeight) + ')';
+  }, { passive: true });
+  for (const type of ['touchend', 'touchcancel']) scroller.addEventListener(type, release, { passive: true });
 }

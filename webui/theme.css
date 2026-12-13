@@ -327,3 +327,84 @@
     --kg-outline-variant: color-mix(in srgb, var(--kg-monet-seed) 22%, #424550);
   }
 }
+
+/* Translucency is separate from the host's Material color roles. */
+:root {
+  --glass-tint: 255,255,255;
+  --glass-detail: #ffffff38;
+  --wave: #718ef3;
+  --crest: #ffe2f6;
+  --glass: var(--md-sys-color-surface-container-lowest);
+  --glass-edge: rgba(255,255,255,.92);
+  --glass-shadow: 0 6px 24px rgba(40,60,115,.065);
+  --sky: #eaf1ff;
+  --haze: #ab97f5;
+  --glow: #70d8ed;
+  --glass-rim: inset 0 1px 0 var(--glass-edge), inset 1px 0 0 var(--glass-edge), inset -1px -1px 0 #7590ba26;
+  --spring: 360ms cubic-bezier(.2,.86,.32,1.24);
+  --safe-left: max(env(safe-area-inset-left,0px), var(--window-inset-left,0px));
+  --safe-right: max(env(safe-area-inset-right,0px), var(--window-inset-right,0px));
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --glass-tint: 9,18,42;
+    --glass-edge: #ffffff52;
+    --glass-shadow: 0 8px 24px #0002;
+    --sky: #0e1932;
+    --haze: #664db3;
+    --glow: #177b9f;
+    --wave: #294895;
+    --crest: #9258a5;
+    --glass-detail: #ffffff12;
+  }
+}
+:root[data-theme="dark"] {
+  --glass-tint: 9,18,42;
+  --glass-edge: #ffffff52;
+  --glass-shadow: 0 8px 24px #0002;
+  --sky: #0e1932;
+  --haze: #664db3;
+  --glow: #177b9f;
+  --wave: #294895;
+  --crest: #9258a5;
+  --glass-detail: #ffffff12;
+}
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  :root[data-blur=on] {
+    --glass: rgba(var(--glass-tint), .42);
+    --glass-bar: rgba(var(--glass-tint), .51);
+    --glass-sheet: rgba(var(--glass-tint), .55);
+  }
+  :root[data-blur=on][data-wallpaper] {
+    --glass: rgba(var(--glass-tint), .46);
+    --glass-bar: rgba(var(--glass-tint), .49);
+  }
+}
+
+/* Night Sky Glass v1.0, original theme by Matsuzaka Yuki. */
+:root {
+  --night-sky: linear-gradient(transparent, transparent), url("./night-sky.webp");
+  --night-tint: 244,245,255;
+  --night-accent: #4354b9;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --night-tint: 38,40,59;
+    --night-accent: #bfc5ff;
+  }
+}
+:root[data-theme="dark"] {
+  --night-tint: 38,40,59;
+  --night-accent: #bfc5ff;
+}
+:root:not([data-wallpaper]) {
+  --glass-tint: var(--night-tint);
+  --glass-rim: inset 0 0 0 1px rgba(191,197,255,.18), inset 0 1px 1px #ffffff30;
+}
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  :root[data-blur=on]:not([data-wallpaper]) {
+    --glass: rgba(var(--night-tint),.21);
+    --glass-bar: rgba(var(--night-tint),.36);
+    --glass-sheet: rgba(var(--night-tint),.83);
+  }
+}
