@@ -1228,7 +1228,9 @@ int handle_api(output::Context& destination, Arguments args) {
     }
     if (sub == "workspace-fixture") {
         std::ifstream marker(data_dir() / "run" / "workspace-fixture-applied");
-        std::string boot, preset, trailing;
+        std::string boot;
+        std::string preset;
+        std::string trailing;
         std::string_view value = "off";
         const auto current = runtime_boot_id();
         if (mount::workspace_fixture::valid_boot(current) && (marker >> boot >> preset) &&
