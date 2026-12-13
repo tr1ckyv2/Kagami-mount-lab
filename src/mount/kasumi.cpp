@@ -2,6 +2,7 @@
 #include <iterator>
 #include "mount/kasumi_rule_index.hpp"
 #include "mount/overlayfs.hpp"
+#include "mount/workspace_fixture.hpp"
 
 #include "core/json_value.hpp"
 #include "core/runtime.hpp"
@@ -759,6 +760,8 @@ bool mount_modules(const std::vector<ModuleEntry>& modules, const Config& config
     const auto bypass = [&](const std::string& id) { return bypasses.find(id) == "on"; };
     RuleBatch batch;
     for (const auto& module : modules) {
+        if (module.id == workspace_fixture::id)
+            continue;
         const auto module_rules = rules.find(module.id);
         for (const auto& rule : module_rules) {
             if (rule.mode == "hide" && !rule.path.empty() && rule.path.front() == '/') {
@@ -773,7 +776,8 @@ bool mount_modules(const std::vector<ModuleEntry>& modules, const Config& config
     // by id, so emit them backwards to retain the same deterministic priority as
     // YukiSU's hymo planner.
     for (auto it = modules.rbegin(); it != modules.rend(); ++it) {
-        const auto module_rules = rules.find(it->id);
+        const bool fixture = it->id == workspace_fixture::id;
+        const auto module_rules = fixture ? decltype(rules.find(it->id)){} : rules.find(it->id);
         detail::RuleIndex rule_index;
         if (!rule_index.prepare_index(module_rules)) {
             errno = ENOMEM;
@@ -783,7 +787,7 @@ bool mount_modules(const std::vector<ModuleEntry>& modules, const Config& config
         for (const auto& partition : partitions) {
             if (!compile_tree(source / std::string_view(partition),
                               "/" + std::string(std::string_view(partition)), rule_index, batch,
-                              it->id, bypass(it->id)))
+                              it->id, !fixture && bypass(it->id)))
                 return false;
         }
     }

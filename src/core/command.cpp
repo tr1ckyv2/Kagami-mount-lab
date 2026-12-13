@@ -25,6 +25,7 @@
 #include "mount/overlayfs.hpp"
 #include "mount/partition_scan.hpp"
 #include "mount/storage.hpp"
+#include "mount/workspace_fixture.hpp"
 
 #include <sys/statvfs.h>
 #include <algorithm>
@@ -115,7 +116,8 @@ void print_usage(output::Context& destination) {
         "  kagamid config apply [PATH]\n",
         "  kagamid config policy set <owner> <allow-csv|-> <deny-csv|-> <isolated:on|off>\n",
         "  kagamid daemon status|serve|call|ping|stop\n",
-        "  kagamid api system|storage|lkm|kasumi|features|hooks|policy|backends|meta\n",
+        "  kagamid api "
+        "system|storage|lkm|kasumi|features|hooks|policy|backends|meta|workspace-fixture\n",
         "  kagamid module "
         "list|add|delete|set-mode|set-bypass|add-rule|remove-rule|apply|hot-mount|hot-unmount|"
         "check-conflicts|"
@@ -1223,6 +1225,28 @@ int handle_api(output::Context& destination, Arguments args) {
     }
     if (sub == "storage") {
         return print_storage_json(destination);
+    }
+    if (sub == "workspace-fixture") {
+        std::ifstream marker(data_dir() / "run" / "workspace-fixture-applied");
+        std::string boot, preset, trailing;
+        std::string_view value = "off";
+        const auto current = runtime_boot_id();
+        if (mount::workspace_fixture::valid_boot(current) && (marker >> boot >> preset) &&
+            !(marker >> trailing) && boot == current &&
+            !mount::workspace_fixture::fixture_bytes(preset).empty()) {
+            value = "unverified";
+            const auto snapshot = module_runtime_snapshot();
+            const auto entry = snapshot.modules.find(std::string(mount::workspace_fixture::id));
+            if (entry != snapshot.modules.end() && entry->second.backend == "kasumi" &&
+                entry->second.state == "mounted")
+                value = preset;
+        } else {
+            std::ifstream requested(data_dir() / "workspace-fixture");
+            if (requested >> preset && !mount::workspace_fixture::fixture_bytes(preset).empty())
+                value = "unverified";
+        }
+        output::out(destination, "{\"published\":", bounded::quoted(value), "}\n");
+        return 0;
     }
     if (sub == "hosts-mount") {
         const auto snapshot = module_runtime_snapshot();

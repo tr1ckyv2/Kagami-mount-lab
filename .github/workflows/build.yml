@@ -38,6 +38,9 @@ jobs:
           python3 tests/rro_preflight_test.py
           python3 tests/dns_routing_test.py
           python3 tests/module_scripts_test.py
+          python3 tests/android_workspaces_test.py
+          c++ -std=c++17 -Wall -Wextra -Werror -Isrc tests/native/workspace_fixture_test.cpp -o /tmp/kagami-workspace-fixture-test
+          /tmp/kagami-workspace-fixture-test
           python3 tests/systemless_hosts_test.py
           python3 tests/hosts_feed_formats_test.py
           python3 tests/telegram_caption_test.py

@@ -13,6 +13,7 @@
 #include "mount/mount_fs.hpp"
 #include "mount/overlayfs.hpp"
 #include "mount/storage.hpp"
+#include "mount/workspace_fixture.hpp"
 
 #include <algorithm>
 #include <cerrno>
@@ -29,8 +30,10 @@
 #if defined(__ANDROID__)
 #include <sys/system_properties.h>
 #endif
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <utility>
 
 namespace kagami::mount {
 
@@ -118,6 +121,96 @@ std::string current_boot_id() {
 
 ModuleEntry apk_payload() {
     return {"kagami_staged_apks", runtime_data_dir() / "run" / "apk-snapshots" / current_boot_id()};
+}
+
+ModuleEntry workspace_fixture_payload() {
+    return {std::string(workspace_fixture::id),
+            runtime_data_dir() / "run" / "workspace-fixture-snapshots" / current_boot_id()};
+}
+
+bool immutable_fixture(const ModuleEntry& payload) {
+    struct stat st{};
+    const auto file = payload.path / workspace_fixture::subtree / "fixture.json";
+    return workspace_fixture::valid_boot(payload.path.filename().string()) &&
+           lstat(file.c_str(), &st) == 0 && S_ISREG(st.st_mode) && st.st_uid == 0 &&
+           st.st_gid == 0 && st.st_nlink == 1 && (st.st_mode & 07777) == 0444;
+}
+
+std::optional<std::pair<ModuleEntry, std::string>> prepare_workspace_fixture(const Config& config,
+                                                                             bool available) {
+    const auto boot = current_boot_id();
+    if (geteuid() != 0 || !workspace_fixture::valid_boot(boot))
+        return std::nullopt;
+    const auto payload = workspace_fixture_payload();
+    const auto selector = runtime_data_dir() / "workspace-fixture";
+    const auto snapshots = payload.path.parent_path();
+    std::error_code ec;
+    struct stat st{};
+    // Only remove previous boot's private snapshots; this boot's rules may
+    // still hold the inode even after an on-disk selector change.
+    if (lstat(snapshots.c_str(), &st) == 0 && S_ISDIR(st.st_mode) && st.st_uid == 0 &&
+        (st.st_mode & 07777) == 0700) {
+        for (fs::directory_iterator it(snapshots, ec), end; it != end && !ec; it.increment(ec)) {
+            const auto name = it->path().filename().string();
+            if (name != boot && workspace_fixture::valid_boot(name)) {
+                std::error_code cleanup;
+                fs::remove_all(it->path(), cleanup);
+            }
+        }
+    }
+    if (!available ||
+        (!config.partitions.empty() &&
+         std::none_of(config.partitions.begin(), config.partitions.end(),
+                      [](const auto& part) { return std::string_view(part) == "system"; })))
+        return std::nullopt;
+    if (lstat(selector.c_str(), &st) != 0 || !S_ISREG(st.st_mode) || st.st_uid != 0 ||
+        st.st_nlink != 1 || (st.st_mode & 07777) != 0600 || st.st_size < 3 || st.st_size > 7)
+        return std::nullopt;
+    std::ifstream input(selector);
+    std::string preset;
+    if (!std::getline(input, preset) || input.peek() != std::ifstream::traits_type::eof() ||
+        workspace_fixture::fixture_bytes(preset).empty())
+        return std::nullopt;
+    // Never replace a real system subtree.
+    if (lstat("/system/etc/kagami-workspace", &st) == 0 || errno != ENOENT)
+        return std::nullopt;
+    std::string error;
+    if (!prepare_private_directory(snapshots, error))
+        return std::nullopt;
+    auto temp = (snapshots / ".prepare.XXXXXX").string();
+    if (mkdtemp(temp.data()) == nullptr)
+        return std::nullopt;
+    const fs::path pending(temp);
+    const auto data = pending / workspace_fixture::subtree;
+    const auto file = data / "fixture.json";
+    ec.clear();
+    fs::create_directories(data, ec);
+    bool ok =
+        !ec && write_file_atomic(file.string(), workspace_fixture::fixture_bytes(preset), error);
+    for (const auto& entry : {file, data, data.parent_path(), pending / "system"}) {
+        if (!ok || chown(entry.c_str(), 0, 0) != 0 ||
+            chmod(entry.c_str(), entry == file ? 0444 : 0555) != 0) {
+            ok = false;
+            break;
+        }
+#if defined(__ANDROID__)
+        if (!fsutil::set_context(entry.string(), "u:object_r:system_file:s0")) {
+            ok = false;
+            break;
+        }
+#endif
+    }
+    if (ok) {
+        fs::rename(pending, payload.path, ec);
+        ok = !ec && immutable_fixture(payload);
+    }
+    if (!ok) {
+        fs::remove_all(pending, ec);
+        fsutil::mlog("workspace fixture: failed to stage the public snapshot",
+                     logging::Level::Warning);
+        return std::nullopt;
+    }
+    return std::pair{payload, preset};
 }
 
 // Diagnostics are best effort and never change the result of a mount operation.
@@ -602,6 +695,15 @@ MountReport mount_all_enabled_impl(const Config& config) {
             fsutil::mlog("APK mount skipped: no available backend", logging::Level::Warning);
         }
     }
+    const bool fixture_id_free = std::none_of(modules.begin(), modules.end(), [](const auto& item) {
+        return item.id == workspace_fixture::id;
+    });
+    const auto fixture =
+        prepare_workspace_fixture(config, fixture_id_free && manage_kasumi && kasumi_prepare_ok);
+    if (fixture) {
+        kasumi_set.insert(kasumi_set.begin(), fixture->first);
+        assignments.push_back({fixture->first.id, "kasumi"});
+    }
     std::ifstream hosts_ready(runtime_data_dir() / "run" / "hosts-ready");
     std::string hosts_boot;
     std::string hosts_mode;
@@ -714,6 +816,11 @@ MountReport mount_all_enabled_impl(const Config& config) {
             (void)kasumi::deactivate(error);
         }
     }
+    if (fixture && kasumi_ok) {
+        std::string error;
+        (void)write_file_atomic((runtime_data_dir() / "run" / "workspace-fixture-applied").string(),
+                                current_boot_id() + " " + fixture->second + "\n", error);
+    }
     if (manage_kasumi)
         record_mount_diagnostic("kasumi", kasumi_ok ? "ok" : "failed");
     else
@@ -811,7 +918,7 @@ bool refresh_kasumi_modules_impl(const Config& config) {
     }
     std::vector<ModuleEntry> selected;
     for (const auto& module : all) {
-        if (replayable_set.count(module.id) != 0) {
+        if (module.id != workspace_fixture::id && replayable_set.count(module.id) != 0) {
             selected.push_back(module);
         }
     }
@@ -822,6 +929,12 @@ bool refresh_kasumi_modules_impl(const Config& config) {
     const auto hosts = hosts_payload();
     if (replayable_set.count(hosts.id) != 0) {
         selected.push_back(hosts);
+    }
+    if (replayable_set.count(std::string(workspace_fixture::id)) != 0) {
+        const auto fixture = workspace_fixture_payload();
+        if (!immutable_fixture(fixture))
+            return false;
+        selected.insert(selected.begin(), fixture);
     }
     std::vector<module_runtime::Assignment> assignments;
     assignments.reserve(selected.size());
