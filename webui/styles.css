@@ -78,6 +78,8 @@ md-ripple { position: absolute; inset: 0; border-radius: inherit; pointer-events
 [dir=rtl] .chevron { transform: scaleX(-1); }
 .badges,.chips { display: flex; gap: 8px; flex-wrap: wrap; }
 .badge { display: inline-flex; align-items: center; max-width: 100%; min-height: 24px; padding: 4px 9px; border-radius: 9px; font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; background: var(--md-sys-color-surface-container-highest); color: var(--md-sys-color-on-surface-variant); }
+.badge.role-zygisk { background: #223958; color: #c6e1ff; background: light-dark(#dceaff, #223958); color: light-dark(#17385f, #c6e1ff); font-weight: 600; }
+.badge.role-xposed { background: #3b2b57; color: #ecd8ff; background: light-dark(#efe3ff, #3b2b57); color: light-dark(#492879, #ecd8ff); font-weight: 600; }
 .badge.success { background: var(--success-container); color: var(--on-success-container); }
 .badge.warning { background: var(--warning-container); color: var(--on-warning-container); }
 .badge.danger { background: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); }
