@@ -25,10 +25,46 @@ if args[:2] == ["config", "gen"]:
 """
 
 
+def check_hosts_normalization(source, root):
+    module = root / "module"
+    toolbin = root / "bin"
+    module.mkdir(parents=True)
+    toolbin.mkdir()
+    script = (source / "hosts-feeds.sh").read_text(encoding="utf-8")
+    script = script.replace("base=/data/adb/kagami_mount_lab", "base=" + shlex.quote(str(root / "state")))
+    script_path = module / "hosts-feeds.sh"
+    script_path.write_text(script, encoding="utf-8")
+    (module / "hosts-sources.txt").write_text("https://fixture.example/list\n", encoding="utf-8")
+    data = root / "fixture"
+    data.write_bytes(
+        b"# Comment\r\n0.0.0.0 Ads.Example tracker.example # comment\r\n"
+        b"plain.example\n  RPZ.Example. 600 in CnAmE . # comment\r\n"
+        b"another.example. CNAME .\n::1 ipv6.example\n"
+        b"bad..example\nselector.example##banner\nnotrpz.example CNAME broken\n"
+    )
+    curl = toolbin / "curl"
+    curl.write_text(
+        '#!/bin/sh\nwhile [ "$#" -gt 0 ]; do\n'
+        '  if [ "$1" = -o ]; then cp "$KAGAMI_TEST_FEED" "$2"; exit $?; fi\n'
+        '  shift\ndone\nexit 1\n',
+        encoding="utf-8",
+    )
+    curl.chmod(0o755)
+    env = dict(os.environ, PATH=str(toolbin) + os.pathsep + os.environ["PATH"], KAGAMI_TEST_FEED=str(data))
+    subprocess.run(["sh", script_path, "refresh"], env=env, check=True)
+    actual = subprocess.check_output(["sh", script_path, "append"], env=env, text=True)
+    expected = ["ads.example", "another.example", "ipv6.example", "plain.example", "rpz.example", "tracker.example"]
+    assert actual == "".join("0.0.0.0 " + domain + "\n" for domain in expected), actual
+    data.write_bytes(b"# Empty or invalid update\nbad..example\n")
+    assert subprocess.run(["sh", script_path, "refresh"], env=env, capture_output=True).returncode == 1
+    assert subprocess.check_output(["sh", script_path, "append"], env=env, text=True) == actual
+
+
 def main():
     source = Path(__file__).resolve().parents[1] / "module"
     with tempfile.TemporaryDirectory(prefix="kagami-module-scripts-") as temporary:
         root = Path(temporary)
+        check_hosts_normalization(source, root / "feeds")
         module = root / "module with spaces"
         state = root / "state"
         calls = root / "calls.jsonl"
