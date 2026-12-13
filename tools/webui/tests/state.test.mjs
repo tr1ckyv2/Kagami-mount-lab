@@ -411,3 +411,20 @@ test('Zygisk provider roles match exact IDs independently of observed mounts', (
   assert.match(detail, /<dt>Module role<\/dt><dd>Zygisk provider<\/dd>/);
   assert.match(detail, /Not checked by Kagami/);
 });
+
+test('Settings shows the latest diagnostic export without exposing malformed filenames', () => {
+  const { state } = createStore({});
+  state.route = { tab: 'settings', view: '', id: '' };
+  const at = '2026-12-13T02:00:00Z';
+  const file = 'kagami-diagnostics-20261213-050000-aB123c.txt';
+  assert.doesNotMatch(renderPage(state), /Last export attempt/);
+  state.diagnosticLast = { at, result: 'saved', file };
+  assert.match(renderPage(state), /kagami-diagnostics-20261213-050000-aB123c\.txt/);
+  state.diagnosticLast = { at, result: 'unverified', file };
+  assert.match(renderPage(state), /Export not confirmed/);
+  assert.doesNotMatch(renderPage(state), /kagami-diagnostics-20261213-050000-aB123c\.txt/);
+  state.diagnosticLast = { at, result: 'saved', file: '../private.txt' };
+  assert.doesNotMatch(renderPage(state), /private\.txt/);
+  state.preview = true;
+  assert.doesNotMatch(renderPage(state), /Last export attempt/);
+});
