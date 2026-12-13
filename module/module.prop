@@ -1,8 +1,8 @@
 id=kagami_mount_lab
 metamodule=true
 name=Kagami Mount Lab
-version=v0.1.7
-versionCode=10120
+version=v0.1.8
+versionCode=10200
 author=Anatdx & tr1ckyv2
 description=Systemless hosts and module mounting with Kasumi, OverlayFS and Magic Mount.
 updateJson=https://raw.githubusercontent.com/tr1ckyv2/Kagami-mount-lab/main/update.json

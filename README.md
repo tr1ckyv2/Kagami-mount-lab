@@ -4,6 +4,8 @@
   <img src="./banner.jpg" alt="Kagami Mount Lab" width="100%">
 </p>
 
+[Telegram CI channel](https://t.me/tr1ckyscrappylab) · Download new test builds as soon as they’re published.
+
 ## Systemless Hosts with Kasumi
 
 In **v0.1.6**, the Hosts tab brings scheduled blocklists and per-domain exceptions to Kasumi, OverlayFS and Magic Mount.

@@ -1,6 +1,12 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(Kagami VERSION 0.1.6 LANGUAGES CXX)
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/module/module.prop" KAGAMI_MODULE_PROP)
+string(REGEX MATCH "id=([^\n]+)" _ "${KAGAMI_MODULE_PROP}")
+set(KAGAMI_MODULE_ID "${CMAKE_MATCH_1}")
+string(REGEX MATCH "version=([^\n]+)" _ "${KAGAMI_MODULE_PROP}")
+set(KAGAMI_MODULE_VERSION "${CMAKE_MATCH_1}")
+string(REGEX REPLACE "^v" "" KAGAMI_CMAKE_VERSION "${KAGAMI_MODULE_VERSION}")
+project(Kagami VERSION "${KAGAMI_CMAKE_VERSION}" LANGUAGES CXX)
 
 option(KAGAMI_STRIP_ANDROID_BINARY "Strip Android binaries during release builds" ON)
 option(KAGAMI_PACKAGE_WEBUI "Include the bundled WebUI in module packages" ON)
@@ -10,12 +16,6 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 include(cmake/Production.cmake)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
-
-file(READ "${CMAKE_SOURCE_DIR}/module/module.prop" KAGAMI_MODULE_PROP)
-string(REGEX MATCH "id=([^\n]+)" _ "${KAGAMI_MODULE_PROP}")
-set(KAGAMI_MODULE_ID "${CMAKE_MATCH_1}")
-string(REGEX MATCH "version=([^\n]+)" _ "${KAGAMI_MODULE_PROP}")
-set(KAGAMI_MODULE_VERSION "${CMAKE_MATCH_1}")
 
 message(STATUS "Building ${KAGAMI_MODULE_ID} ${KAGAMI_MODULE_VERSION}")
 if(ANDROID)
