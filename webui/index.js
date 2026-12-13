@@ -545,6 +545,19 @@ async function handleAction(target) {
   if (action === 'offline-copy') { if (state.offlineReport) await copyText(JSON.stringify(redactOfflineReport(state.offlineReport), null, 2)); return; }
   if (action === 'copy-boot-report') { await copyText(JSON.stringify(bootReport(state.resources), null, 2)); return; }
   if (action === 'open-boot-logs') { navigation.open('logs'); return; }
+  if (action === 'export-diagnostics') {
+    if (state.preview || state.diagnosticExport) return;
+    state.diagnosticExport = true;
+    render();
+    try {
+      const file = await api.exportDiagnostics();
+      showToast(t('diag.saved', { file }));
+    } finally {
+      state.diagnosticExport = false;
+      render();
+    }
+    return;
+  }
   if (action === 'copy-diagnostics') { await copyText(diagnosticSummary()); return; }
   if (action === 'copy-logs') {
     if (state.resources.logs.ready && !state.resources.logs.error) await copyText(state.resources.logs.data);
