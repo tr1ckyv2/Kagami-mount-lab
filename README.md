@@ -15,15 +15,14 @@ Kagami Mount Lab is an Android metamodule for per-module mounting with **Kasumi*
 
 Install the ZIP through your metamodule-capable manager, reboot, and open Kagami's WebUI. If your manager still lists the original module ID `kagami`, including a disabled or pending installation, back up your settings, uninstall the old module, and reboot **before** installing Kagami Mount Lab. The current module ID is `kagami_mount_lab`; normal updates under this ID preserve its configuration.
 
-## What's new in v0.1.8
+## What’s new in v0.1.9 — Crystal Glass
 
-- **Status:** See conventional mount counts, Kasumi mappings, and boot results for each backend separately. Expand **Mount details** for the technical breakdown.
-- **Diagnostics:** Export a redacted support report to Downloads, compare offline module inventories, and preview RRO manifest preflight results.
-- **Modules:** Read-only compatibility information for **Vector and LSPosed**, plus separate labels and filters for known Zygisk providers. The badges describe the module type and do not imply activation.
-- **WebUI:** A pink and lavender light palette, dark Monet colors on supported managers, smoother module search and list refreshes, and a one-time Telegram CI welcome prompt.
-- **Hosts:** HaGeZi Multi PRO and TIF Mini defaults, local domain lookup, and live controls for prepared Kasumi lists.
+- Explore the new Night Sky interface with translucent cards and floating navigation.
+- Choose a local photo or tap a Crystal Glass wallpaper to download it from GitHub. The selected image stays available offline.
+- Enable Performance mode in Settings to reduce GPU usage.
+- Keep the wallpaper fixed during edge scrolling and avoid dimming when switching tabs.
 
-[Release notes](./release-notes/v0.1.8.md)
+[Release notes](./release-notes/v0.1.9.md)
 
 ## Hosts and DNS
 
@@ -43,9 +42,11 @@ Open **Hosts → Protocol selection** to choose a backend. If a conflicting Host
 
 The controller stores configuration and logs in `/data/adb/kagami_mount_lab`, separate from YukiSU's embedded controller. The previous boot's daemon log is retained as `daemon.log.old`.
 
+Uninstalling and rebooting removes cached lists, staged APKs and runtime data. A manual `config.json.checkpoint` survives removal. After reinstalling, use **Review and restore** to apply it. Exported files and manager-owned WebView storage are separate. Cleanup stops if a nested mount or a failed legacy DNS restore makes deletion unsafe.
+
 ## Kasumi compatibility
 
-The 0.1.8 controller expects **Kasumi API 19**. Use a current module package and a Kasumi asset compatible with your device's kernel module interface (KMI). See [supported KMI targets and packaged asset details](./module/kasumi/README.md). Kasumi is optional; OverlayFS and Magic Mount are available where supported.
+The 0.1.9 controller expects **Kasumi API 19**. Use a current module package and a Kasumi asset compatible with your device's kernel module interface (KMI). See [supported KMI targets and packaged asset details](./module/kasumi/README.md). Kasumi is optional; OverlayFS and Magic Mount are available where supported.
 
 If a feature is shown as unavailable for this boot, its saved switch does not mean the feature is active. Use the Status and Kasumi screens to check what the running backend actually reports.
 
@@ -85,3 +86,7 @@ The inventory scanner checks copied module trees for predicted target overlaps, 
 - Kasumi, YukiSU, KernelSU, and their contributors
 
 [License](./LICENSE)
+
+## Theme credit
+
+The Night Sky Glass interface was inspired by [LyraVoid/FinaSU](https://github.com/LyraVoid/FinaSU).
