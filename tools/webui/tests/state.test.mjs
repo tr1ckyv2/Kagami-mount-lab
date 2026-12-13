@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createStore } from '../../../webui/state.js';
 import { renderPage } from '../../../webui/pages.js';
-import { patchHtml } from '../../../webui/ui.js';
+import { patchHtml, setLanguage } from '../../../webui/ui.js';
 
 function deferred() {
   let resolve, reject;
@@ -517,6 +517,39 @@ test('identical stable regions skip template parsing without caching interactive
     assert.equal(parses, 4);
     assert.equal(parent.firstChild.getAttribute('data-value'), 'second');
   } finally {
+    if (previous === undefined) delete globalThis.document;
+    else globalThis.document = previous;
+  }
+});
+
+test('cached module cards refresh on data, locale and read-failure changes', () => {
+  const { state } = createStore({});
+  state.route = { tab: 'modules', view: '', id: '' };
+  state.moduleFilter = 'all';
+  state.moduleSearch = '';
+  const modules = [{ id: 'yukizygisk', name: 'Example <module>', version: 'v-first',
+    description: 'sample', runtime: { backend: 'native', state: 'unknown' } }];
+  state.resources.modules = { ready: true, loading: false, error: '', data: modules };
+  const english = renderPage(state);
+  assert.match(english, /Zygisk provider/);
+  assert.match(english, /Example &lt;module&gt;/);
+  state.moduleSearch = 'sample';
+  assert.match(renderPage(state), /v-first/);
+  state.resources.modules.error = 'refresh failed';
+  assert.match(renderPage(state), /class="badge danger"/);
+  state.resources.modules.error = '';
+  assert.doesNotMatch(renderPage(state), /class="badge danger"/);
+  state.resources.modules.data = modules.map(module => ({ ...module, version: 'v-second' }));
+  assert.match(renderPage(state), /v-second/);
+  assert.doesNotMatch(renderPage(state), /v-first/);
+
+  const previous = globalThis.document;
+  globalThis.document = { documentElement: {} };
+  try {
+    setLanguage('zh-CN');
+    assert.match(renderPage(state), /Zygisk 提供组件/);
+  } finally {
+    setLanguage('en');
     if (previous === undefined) delete globalThis.document;
     else globalThis.document = previous;
   }
