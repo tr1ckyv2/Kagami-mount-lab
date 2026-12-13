@@ -357,6 +357,18 @@ function hostsPage(s) {
     section('Last successful download', info((status.feeds || []).map(({ url, stamp }) => [url, stamp ? new Date(stamp * 1000).toLocaleString() : 'Never'])),
       { key: 'hosts-downloads' });
 }
+function diagnosticHistory(record) {
+  if (!record || !['saved', 'failed', 'unverified'].includes(record.result) ||
+      typeof record.at !== 'string' || !Number.isFinite(Date.parse(record.at))) return '';
+  const date = new Date(record.at).toLocaleString();
+  const file = typeof record.file === 'string' && /^kagami-diagnostics-\d{8}-\d{6}-[A-Za-z0-9]{6}\.txt$/.test(record.file)
+    ? record.file : '';
+  return info([
+    [t('diag.lastAttempt'), date],
+    [t('diag.lastResult'), t('diag.result.' + record.result)],
+    ...(record.result === 'saved' && file ? [[t('diag.lastFile'), file, true]] : []),
+  ]);
+}
 function settingsPage(s) {
   return `${section(t('ui.preferences'), list(row({ title: t('ui.theme'), subtitle: t(`ui.theme.${s.theme}`), symbol: 'moon', action: 'preference', data: { 'data-key': 'theme' } }) + row({ title: t('ui.language'), subtitle: LANGUAGE_OPTIONS.find(option => option.value === s.language)?.label, symbol: 'languages', action: 'preference', data: { 'data-key': 'language' } })), { key: 'preferences' })}
     ${error(s, 'config')}${section(t('ui.mounting'), `${settings(s, ['mount_backend', 'overlayfs_enabled', 'magic_mount_enabled'])}${list(viewRow('storage', '', t('config.fsType'), 'hard-drive') + viewRow('partitions', '', `${data(s, 'config').partitions?.length ?? '—'}`, 'folder'))}<p class="supporting">${e(t('ui.nextBoot'))}</p>`, { key: 'mount-settings' })}
@@ -368,7 +380,7 @@ function settingsPage(s) {
       title: t('diag.export'), subtitle: t(s.diagnosticExport ? 'diag.exporting' : 'diag.downloads'),
       symbol: 'download', action: 'export-diagnostics', key: 'export-diagnostics',
       disabled: Boolean(s.preview || s.diagnosticExport),
-    }))}`, { key: 'diagnose-export' })}`;
+    }))}${s.preview ? '' : diagnosticHistory(s.diagnosticLast)}`, { key: 'diagnose-export' })}`;
 }
 function lkmPage(s) {
   const lkm = data(s, 'lkm');
