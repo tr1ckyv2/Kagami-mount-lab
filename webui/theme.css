@@ -250,3 +250,49 @@
   --md-sys-color-on-tertiary-fixed: var(--onTertiaryFixed, #001e30);
   --md-sys-color-on-tertiary-fixed-variant: var(--onTertiaryFixedVariant, #483563);
 }
+
+/* Explicit Light preset: blush paper, lavender surfaces and plum accents.
+ * System continues to inherit the host palette; Dark is untouched.
+ */
+:root[data-theme="light"] {
+  --kg-primary: #653b8b;
+  --kg-on-primary: #ffffff;
+  --kg-primary-container: #ead6ff;
+  --kg-on-primary-container: #35184e;
+  --kg-secondary: #714764;
+  --kg-on-secondary: #ffffff;
+  --kg-secondary-container: #ebdbfa;
+  --kg-on-secondary-container: #482557;
+  --kg-tertiary: #8b385d;
+  --kg-on-tertiary: #ffffff;
+  --kg-tertiary-container: #ffdae8;
+  --kg-on-tertiary-container: #5d183a;
+  --kg-surface: #fff4f8;
+  --kg-on-surface: #2a1c35;
+  --kg-surface-variant: #eddbf0;
+  --kg-on-surface-variant: #56445f;
+  --kg-outline: #7c6586;
+  --kg-outline-variant: #d9c5e1;
+  --kg-surface-dim: #ecdce9;
+  --kg-surface-bright: #fff8fb;
+  --kg-surface-container-lowest: #fffbfd;
+  --kg-surface-container-low: #fbebf5;
+  --kg-surface-container: #f4e7fa;
+  --kg-surface-container-high: #efdef8;
+  --kg-surface-container-highest: #e8d6f1;
+  --kg-inverse-surface: #3e2e48;
+  --kg-inverse-on-surface: #fff0f8;
+  --kg-inverse-primary: #e8bdff;
+  --md-sys-color-primary-fixed: #ead6ff;
+  --md-sys-color-primary-fixed-dim: #dbb6f8;
+  --md-sys-color-on-primary-fixed: #2a103d;
+  --md-sys-color-on-primary-fixed-variant: #4e2b69;
+  --md-sys-color-secondary-fixed: #ebdbfa;
+  --md-sys-color-secondary-fixed-dim: #dfbde7;
+  --md-sys-color-on-secondary-fixed: #331a3d;
+  --md-sys-color-on-secondary-fixed-variant: #55334e;
+  --md-sys-color-tertiary-fixed: #ffdae8;
+  --md-sys-color-tertiary-fixed-dim: #f3b4ce;
+  --md-sys-color-on-tertiary-fixed: #3b0b25;
+  --md-sys-color-on-tertiary-fixed-variant: #71304e;
+}
