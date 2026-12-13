@@ -296,3 +296,34 @@
   --md-sys-color-on-tertiary-fixed: #3b0b25;
   --md-sys-color-on-tertiary-fixed-variant: #71304e;
 }
+
+/* Explicit Dark: keep dark luminance even if the host supplies a light palette. */
+@supports (color: color-mix(in srgb, black, white)) {
+  :root[data-theme="dark"][data-monet="true"] {
+    --kg-monet-seed: var(--primary);
+    --kg-monet-secondary: var(--secondary, var(--kg-monet-seed));
+    --kg-monet-tertiary: var(--tertiary, var(--kg-monet-seed));
+    --kg-primary: color-mix(in srgb, var(--kg-monet-seed) 38%, #f5efff);
+    --kg-on-primary: #181320;
+    --kg-primary-container: color-mix(in srgb, var(--kg-monet-seed) 26%, #221a30);
+    --kg-on-primary-container: #f7f1ff;
+    --kg-secondary: color-mix(in srgb, var(--kg-monet-secondary) 38%, #f3eeff);
+    --kg-on-secondary: #181320;
+    --kg-secondary-container: color-mix(in srgb, var(--kg-monet-secondary) 23%, #241d31);
+    --kg-on-secondary-container: #f3eeff;
+    --kg-tertiary: color-mix(in srgb, var(--kg-monet-tertiary) 36%, #fcf3ff);
+    --kg-on-tertiary: #211626;
+    --kg-tertiary-container: color-mix(in srgb, var(--kg-monet-tertiary) 22%, #2a1f30);
+    --kg-on-tertiary-container: #fcf3ff;
+    --kg-surface: color-mix(in srgb, var(--kg-monet-seed) 6%, #11131b);
+    --kg-surface-bright: color-mix(in srgb, var(--kg-monet-seed) 14%, #30313c);
+    --kg-surface-dim: var(--kg-surface);
+    --kg-surface-variant: color-mix(in srgb, var(--kg-monet-seed) 14%, #3b3b46);
+    --kg-surface-container-lowest: color-mix(in srgb, var(--kg-monet-seed) 4%, #0c0f17);
+    --kg-surface-container-low: color-mix(in srgb, var(--kg-monet-seed) 7%, #161822);
+    --kg-surface-container: color-mix(in srgb, var(--kg-monet-seed) 9%, #1b1d29);
+    --kg-surface-container-high: color-mix(in srgb, var(--kg-monet-seed) 12%, #242634);
+    --kg-surface-container-highest: color-mix(in srgb, var(--kg-monet-seed) 15%, #2b2d3b);
+    --kg-outline-variant: color-mix(in srgb, var(--kg-monet-seed) 22%, #424550);
+  }
+}
