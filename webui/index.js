@@ -26,6 +26,9 @@ if (!LANGUAGE_OPTIONS.some(option => option.value === state.language)) state.lan
 state.theme = preference('kagami_static_theme', 'system');
 if (!['system', 'light', 'dark'].includes(state.theme)) state.theme = 'system';
 state.preview = getRuntimeMode() === 'mock';
+const ciWelcomeKey = 'kagami_ci_welcome_seen';
+const ciTelegramChannel = 'tr1ckyscrappylab';
+let ciWelcomeShown = false;
 const diagnosticHistoryKey = 'kagami_diagnostic_last_attempt';
 try {
   state.diagnosticLast = JSON.parse(preference(diagnosticHistoryKey, 'null'));
@@ -90,7 +93,10 @@ function render() {
   // Status owns its markup. Modules and Logs also patch their search results directly.
   const stableStatus = state.route.tab === 'status' && !state.route.view;
   patchHtml(document.getElementById('page-content'), renderPage(state), stableStatus);
-  queueMicrotask(showKasumiWarning);
+  queueMicrotask(() => {
+    showKasumiWarning();
+    showCiWelcome();
+  });
 }
 function animatePage() {
   if (reducedMotion.matches) return;
@@ -152,13 +158,43 @@ function showKasumiWarning() {
     return true;
   } });
 }
+function showCiWelcome() {
+  if (state.preview || ciWelcomeShown || dialog.open || history.state?.dialog) return;
+  // Let the first-run safety notice and any startup conflict take precedence.
+  const conflicts = state.resources.kasumiConflicts;
+  if (conflicts.loading || (!conflicts.ready && !conflicts.error)) return;
+  // Persist before displaying so closing the whole WebUI also counts as seen.
+  // If storage is blocked, skip the announcement rather than show it repeatedly.
+  ciWelcomeShown = true;
+  try {
+    if (localStorage.getItem(ciWelcomeKey) === 'true') return;
+    localStorage.setItem(ciWelcomeKey, 'true');
+  } catch { return; }
+  const url = `https://t.me/${ciTelegramChannel}`;
+  showDialog({
+    title: t('welcome.title'),
+    body: `<p>${e(t('welcome.body'))}</p><p><a href="${url}" target="_blank" rel="noopener noreferrer" data-action="open-telegram" data-telegram="${ciTelegramChannel}">${url}</a></p>`,
+    confirm: t('welcome.open'),
+    cancel: t('welcome.later'),
+    async submit() {
+      let opened;
+      try {
+        opened = await api.openTelegram(ciTelegramChannel);
+      } catch (error) {
+        throw new Error(t(error.outcomeUnknown ? 'info.telegramOpenUnconfirmed' : 'info.telegramOpenFailed'));
+      }
+      if (!opened) throw new Error(t('info.telegramOpenFailed'));
+      return true;
+    },
+  });
+}
 function showToast(message) {
   clearTimeout(toastTimer);
   const stack = document.getElementById('toast-stack');
   stack.innerHTML = `<div class="toast"><span>${e(message)}</span><button class="icon-button" data-action="dismiss-toast" aria-label="${e(t('ui.close'))}">${icon('x')}</button></div>`;
   toastTimer = setTimeout(() => stack.replaceChildren(), 5000);
 }
-function showDialog({ title, body, submit, confirm = t('common.save'), requiredAck = false, showProgress = false, keepOpen = false }) {
+function showDialog({ title, body, submit, confirm = t('common.save'), cancel = t('common.cancel'), requiredAck = false, showProgress = false, keepOpen = false }) {
   if (dialog.open) return;
   dialogModel = { submit, requiredAck, showProgress, keepOpen, busy: false, resume: null };
   document.getElementById('dialog-title').textContent = title;
@@ -168,7 +204,7 @@ function showDialog({ title, body, submit, confirm = t('common.save'), requiredA
   close.innerHTML = icon('x');
   close.setAttribute('aria-label', t('ui.close'));
   close.hidden = requiredAck;
-  document.getElementById('dialog-actions').innerHTML = `${requiredAck ? '' : button('dialog-cancel', t('common.cancel'), { type: 'button' }, 'text')}${button('dialog-save', confirm, { type: 'submit' }, 'filled')}`;
+  document.getElementById('dialog-actions').innerHTML = `${requiredAck ? '' : button('dialog-cancel', cancel, { type: 'button' }, 'text')}${button('dialog-save', confirm, { type: 'submit' }, 'filled')}`;
   navigation.openDialog();
   dialog.showModal();
   requestAnimationFrame(() => (dialog.querySelector('input:not([type=radio]):enabled') || dialog.querySelector('input:checked') || dialog.querySelector('[data-action="dialog-save"]'))?.focus());

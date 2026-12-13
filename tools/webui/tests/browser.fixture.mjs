@@ -53,6 +53,7 @@ export function installHostFixture(options = {}) {
   if (!localStorage.getItem("kagami_static_language")) localStorage.setItem("kagami_static_language", options.language || "en");
   if (!localStorage.getItem("kagami_static_theme")) localStorage.setItem("kagami_static_theme", options.theme || "system");
   if (options.acknowledged !== false) localStorage.setItem("kagami_experimental_ack", "true");
+  if (options.ciWelcomeSeen !== false) localStorage.setItem("kagami_ci_welcome_seen", "true");
 
   // The CLI arguments are single quoted by the adapter, using the standard
   // shell '\'' escape for embedded apostrophes. No shell or eval is involved.

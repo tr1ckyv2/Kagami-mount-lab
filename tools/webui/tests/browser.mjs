@@ -312,11 +312,40 @@ try {
       await page.locator("#editor[open]").waitFor();
       assert.notEqual(await page.evaluate(() => localStorage.getItem("kagami_experimental_ack")), "true", "Browser back must not acknowledge the first-use notice");
       await confirm.click();
-      await page.locator("#editor").waitFor({ state: "hidden" });
+      const dialog = page.locator("#editor[open]");
+      await dialog.getByRole("heading", { name: "Updates on Telegram" }).waitFor();
       assert.equal(await page.evaluate(() => localStorage.getItem("kagami_experimental_ack")), "true");
+      const link = dialog.getByRole("link", { name: "https://t.me/tr1ckyscrappylab" });
+      assert.equal(await link.getAttribute("href"), "https://t.me/tr1ckyscrappylab");
+      assert.equal(await page.evaluate(() => window.__kagamiFixture.commands.some(command => command.startsWith("/system/bin/am start"))), false);
+      await dialog.getByRole("button", { name: "Not now" }).click();
+      await dialog.waitFor({ state: "hidden" });
       await page.reload({ waitUntil: "networkidle" });
       assert.equal(await page.locator("#editor").isVisible(), false);
-    }, { fixture: { acknowledged: false } });
+    }, { fixture: { acknowledged: false, ciWelcomeSeen: false } });
+
+    await runCase(project, "first-use-telegram-reopen", async (page) => {
+      const dialog = page.locator("#editor[open]");
+      await dialog.getByRole("heading", { name: "Updates on Telegram" }).waitFor();
+      const url = page.url();
+      // Tear down the WebUI document without dismissing its dialog first.
+      const preview = new URL(url);
+      preview.searchParams.set("mock", "1");
+      await page.goto(preview.href);
+      await page.goto(url, { waitUntil: "networkidle" });
+      assert.equal(await page.evaluate(() => localStorage.getItem("kagami_ci_welcome_seen")), "true");
+      assert.equal(await page.locator("#editor[open]").count(), 0);
+    }, { fixture: { ciWelcomeSeen: false } });
+
+    await runCase(project, "first-use-telegram-launch", async (page) => {
+      const dialog = page.locator("#editor[open]");
+      await dialog.getByRole("heading", { name: "Updates on Telegram" }).waitFor();
+      await assertNoOverflow(page);
+      await dialog.getByRole("button", { name: "Open Telegram" }).click();
+      await waitForCommand(page, "tg://resolve?domain=tr1ckyscrappylab");
+      await dialog.waitFor({ state: "hidden" });
+      assert.equal(await page.evaluate(() => localStorage.getItem("kagami_ci_welcome_seen")), "true");
+    }, { fixture: { ciWelcomeSeen: false } });
 
     await runCase(project, "status-kasumi-mount-total", async page => {
       const card = page.locator('[data-key="mounts"]');
