@@ -230,3 +230,25 @@ progress::-webkit-progress-value { background: var(--md-sys-color-primary); bord
 .module-row { border-inline-start: 3px solid var(--md-sys-color-outline-variant); }
 .module-row:has([data-runtime-state="mounted"]) { border-inline-start-color: var(--md-sys-color-primary); }
 .module-row:has([data-runtime-state="partial"]) { border-inline-start-color: var(--md-sys-color-tertiary); }
+
+/* Static accents only: no blur, extra assets, or animation in Light. */
+:root[data-theme="light"] body {
+  background-image: radial-gradient(ellipse at 12% 0%, #fbe0eb 0%, transparent 56%),
+                    radial-gradient(ellipse at 98% 18%, #eedfff 0%, transparent 53%);
+  background-size: 100% 32rem;
+  background-repeat: no-repeat;
+}
+:root[data-theme="light"] .runtime-overview:not(.danger) {
+  color: #35184e;
+  background: linear-gradient(112deg, #f5d9ee 0%, #edd8fc 56%, #ddc3f5 100%);
+  border-inline-start-color: #9d66c6;
+}
+:root[data-theme="light"] .runtime-overview:not(.danger)::after {
+  border-color: #8555ac38;
+  box-shadow: 9px 9px 0 -1px #ead4f760, 9px 9px #8555ac30,
+              18px 18px 0 -1px #ead4f740, 18px 18px #8555ac26;
+}
+:root[data-theme="light"] .runtime-overview:not(.danger) .runtime-symbol {
+  color: #623689;
+  background: #f9ecff;
+}
