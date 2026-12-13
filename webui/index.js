@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: MIT
+import { trace, sampleFrames, pauseFrames } from './session-log.js';
+import { checkUpdates } from './updates.js';
 // Kagami interface, adapted from YukiZygisk and KOWX712/ksu-webui-demo.
 // Authors: KOWX712 and Anatdx.
 import './assets/material.js';
+import { backgroundController } from './background.js';
 import { api, BUILTIN_PARTITIONS, getRuntimeMode } from './api.js';
 import { enableEdgeToEdge, hasAsyncExec } from './assets/kernelsu.js';
-import { LANGUAGE_OPTIONS, getNavigatorLanguage } from './i18n.js';
+import { LANGUAGE_OPTIONS } from './i18n.js';
 import { createStore } from './state.js';
 import { DNS_PROFILES } from './dns.js';
-import { createNavigation } from './navigation.js';
+import { createNavigation, installEdgeStretch } from './navigation.js';
 import { bootReport } from './boot-report.js';
 import { compareOfflineReports, MAX_REPORT_LENGTH, parseOfflineReport, redactOfflineComparison, redactOfflineReport } from './offline-report.js';
 import { TABS, FIELDS, configReady, configValue, hostsKasumiReady, hostsScheduleHours, renderPage, pageTitle, pageResources, moduleResults, logResults } from './pages.js';
-import { e, t, setLanguage, icon, iconButton, button, patchHtml, radioOptions, textField, modeLabel } from './ui.js';
+import { e, t, getLanguage, setLanguage, icon, iconButton, button, patchHtml, radioOptions, textField, modeLabel } from './ui.js';
 
 function preference(key, fallback) {
   try { return localStorage.getItem(key) || fallback; } catch { return fallback; }
@@ -21,14 +24,19 @@ function storePreference(key, value) {
 }
 const store = createStore(api, () => render());
 const state = store.state;
-state.language = preference('kagami_static_language', getNavigatorLanguage());
+state.language = preference('kagami_static_language', 'en');
 if (!LANGUAGE_OPTIONS.some(option => option.value === state.language)) state.language = 'en';
+state.blur = preference('kagami_static_blur', 'on') !== 'off';
 state.theme = preference('kagami_static_theme', 'system');
 if (!['system', 'light', 'dark'].includes(state.theme)) state.theme = 'system';
 state.preview = getRuntimeMode() === 'mock';
 const ciWelcomeKey = 'kagami_ci_welcome_seen';
 const ciTelegramChannel = 'tr1ckyscrappylab';
 let ciWelcomeShown = false;
+trace('start', 'open');
+trace('performance', state.blur ? 'off' : 'on');
+window.addEventListener('error', () => trace('script', 'error'));
+window.addEventListener('unhandledrejection', () => trace('promise', 'error'));
 const diagnosticHistoryKey = 'kagami_diagnostic_last_attempt';
 try {
   state.diagnosticLast = JSON.parse(preference(diagnosticHistoryKey, 'null'));
@@ -36,6 +44,7 @@ try {
   state.diagnosticLast = null;
 }
 function saveDiagnosticAttempt(result, file = '') {
+  trace('export', result);
   state.diagnosticLast = { result, file, at: new Date().toISOString() };
   storePreference(diagnosticHistoryKey, JSON.stringify(state.diagnosticLast));
 }
@@ -50,7 +59,6 @@ let toastTimer;
 let pollTimer;
 let refreshPromise;
 let activeMutation = null;
-const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 function syncMonetPalette() {
   const root = document.documentElement;
@@ -68,6 +76,7 @@ function syncMonetPalette() {
 }
 function applyPreferences() {
   setLanguage(state.language);
+  document.documentElement.dataset.blur = state.blur ? 'on' : 'off';
   if (state.theme === 'system') delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = state.theme;
   syncMonetPalette();
@@ -78,41 +87,50 @@ function navButtons() {
 function mountApp() {
   document.getElementById('app').className = '';
   document.getElementById('app').innerHTML = `<nav class="side-nav" aria-label="Kagami Mount Lab"><div class="side-brand"><span class="brand-mark" aria-hidden="true"></span><span class="side-brand-name">Kagami Mount Lab</span></div><div id="side-links"></div></nav><div class="workspace"><div class="page"><header class="page-heading" id="page-heading"></header><main id="page-content" tabindex="-1"></main></div></div><nav class="bottom-nav" id="bottom-links" aria-label="Kagami Mount Lab"></nav>`;
+  document.querySelector('.workspace').addEventListener('scroll', sampleFrames, { passive: true });
+  installEdgeStretch(document.querySelector(".workspace"));
+  installDockTaps(document.getElementById('bottom-links'));
   mounted = true;
   render();
 }
 function render() {
   if (!mounted) return;
+  const renderStart = performance.now();
   const title = pageTitle(state);
   const documentTitle = `${title} · Kagami Mount Lab`;
   if (document.title !== documentTitle) document.title = documentTitle;
-  const nav = navButtons();
-  for (const id of ['side-links', 'bottom-links']) patchHtml(document.getElementById(id), nav, true);
+  const dock = document.getElementById('bottom-links');
+  const navKey = state.route.tab + ':' + getLanguage();
+  if (dock.dataset.renderedNav !== navKey) {
+    const nav = navButtons();
+    for (const id of ['side-links', 'bottom-links']) patchHtml(document.getElementById(id), nav, true);
+    dock.style.setProperty('--tab-count', TABS.length);
+    dock.style.setProperty('--active-tab', Math.max(0, TABS.findIndex(tab => tab.id === state.route.tab)));
+    dock.dataset.renderedNav = navKey;
+  }
   const loading = pageResources(state.route).some(name => state.resources[name].loading);
   patchHtml(document.getElementById('page-heading'), `${state.route.view ? iconButton('back', 'arrow-left', t('ui.back')) : ''}<h1>${e(title)}</h1>${state.preview ? `<span class="preview-badge">${e(t('ui.preview'))}</span>` : ''}${iconButton('refresh', 'refresh-cw', t('ui.refresh'), { disabled: loading, 'aria-busy': loading })}`, true);
   // Status owns its markup. Modules and Logs also patch their search results directly.
   const stableStatus = state.route.tab === 'status' && !state.route.view;
   patchHtml(document.getElementById('page-content'), renderPage(state), stableStatus);
+  trace('render', 'ok', renderStart);
   queueMicrotask(() => {
     showKasumiWarning();
     showCiWelcome();
   });
 }
-function animatePage() {
-  if (reducedMotion.matches) return;
-  document.getElementById('page-content').animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 280, easing: 'cubic-bezier(.2,0,0,1)' });
-}
 const navigation = createNavigation({
   onRoute(route, changed) {
     if (changed && state.route.view === 'offline-report') resetOfflineReport();
+    if (changed) { sampleFrames(); trace(route.tab, 'open'); }
     state.route = route;
     if (!mounted) return;
     if (changed) document.getElementById('page-content').replaceChildren();
     render();
     if (changed) {
-      animatePage();
+      // Fading the parent isolates glass cards from the wallpaper until the fade ends.
       document.getElementById('page-content').focus({ preventScroll: true });
-      void refreshCurrent();
+      void refreshCurrent(!route.view);
     }
     schedulePoll();
   },
@@ -124,6 +142,7 @@ const navigation = createNavigation({
   },
 });
 state.route = navigation.route;
+trace(state.route.tab, 'open');
 
 function schedulePoll() {
   clearTimeout(pollTimer);
@@ -133,12 +152,12 @@ function schedulePoll() {
     schedulePoll();
   }, 15000);
 }
-async function refreshCurrent() {
+async function refreshCurrent(reuse = false) {
   if (state.route.view === 'offline-report') return;
   const names = [...new Set([...pageResources(state.route), 'kasumiConflicts'])];
   // Route-specific queued refreshes retain the destination that requested them.
   if (refreshPromise && names.every(name => state.resources[name].loading)) return refreshPromise;
-  const promise = store.refresh(names);
+  const promise = store.refresh(names, reuse);
   refreshPromise = promise;
   try { return await promise; } finally { if (refreshPromise === promise) refreshPromise = null; }
 }
@@ -456,6 +475,7 @@ function importOfflineReport(text) {
 
 async function handleAction(target) {
   const action = target.dataset.action;
+  if (action === 'check-updates') return checkUpdates(state, render);
   if (action === 'dismiss-toast') { document.getElementById('toast-stack').replaceChildren(); return; }
   if (action === 'dialog-save') return; // The form submit event owns the transaction.
   if (action === 'dialog-cancel' || action === 'close-dialog') { closeDialog(); return; }
@@ -485,6 +505,9 @@ async function handleAction(target) {
   if (action === 'refresh') { await refreshCurrent(); return; }
   if (action === 'retry-resource') { await store.refresh([target.dataset.resource]); return; }
   if (action === 'retry-mutation') { await state.mutations[target.dataset.key]?.retry(); return; }
+  if (action === 'choose-background') { document.getElementById('background-file').click(); return; }
+  if (action === 'gallery') { await updateBackground('download', target.dataset.name); return; }
+  if (action === 'reset-background') { await updateBackground('reset'); return; }
   if (action === 'preference') { editPreference(target.dataset.key); return; }
   if (action === 'hosts-hours') {
     const hours = hostsScheduleHours(state);
@@ -632,6 +655,7 @@ async function handleAction(target) {
   if (action === 'open-boot-logs') { navigation.open('logs'); return; }
   if (action === 'export-diagnostics') {
     if (state.preview || state.diagnosticExport) return;
+    trace('export', 'started');
     state.diagnosticExport = true;
     render();
     try {
@@ -687,10 +711,48 @@ async function handleAction(target) {
     confirmAction(t(load ? 'ui.loadConfirm' : 'ui.unloadConfirm'), t(load ? 'ui.loadConfirmDesc' : 'ui.unloadConfirmDesc'), load ? 'lkm:load' : 'lkm:unload', () => load ? api.lkmLoad() : api.lkmUnload(), { reload: ['lkm', 'system', 'modules'] });
   }
 }
+// WebView can consume the compatibility click when a tap stops a fling.
+function installDockTaps(dock) {
+  let tap = null;
+  dock.addEventListener('touchstart', event => {
+    const button = event.target.closest('[data-tab]');
+    if (!button || button.disabled || dialog.open) return;
+    if (event.cancelable) event.preventDefault();
+    if (tap || event.changedTouches.length !== 1) { tap = null; return; }
+    const { identifier, clientX, clientY } = event.changedTouches[0];
+    tap = { button, identifier, clientX, clientY };
+  }, { passive: false });
+  function track(event) {
+    if (!tap) return;
+    const touch = Array.from(event.changedTouches).find(t => t.identifier === tap.identifier);
+    if (!touch) return;
+    const { button, clientX, clientY } = tap;
+    if (Math.hypot(touch.clientX - clientX, touch.clientY - clientY) > 12) {
+      tap = null;
+      return;
+    }
+    if (event.type !== 'touchend') return;
+    tap = null;
+    if (event.cancelable) event.preventDefault();
+    if (button.contains(document.elementFromPoint(touch.clientX, touch.clientY))) button.click();
+  }
+  dock.addEventListener('touchmove', track, { passive: true });
+  dock.addEventListener('touchend', track, { passive: false });
+  dock.addEventListener('touchcancel', () => { tap = null; }, { passive: true });
+}
+
 document.addEventListener('click', event => {
   const target = event.target.closest?.('[data-tab],[data-action]');
   if (!target || target.disabled) return;
   if (target.dataset.tab) { if (!dialog.open) navigation.tab(target.dataset.tab); return; }
+  if (target.dataset.action === 'open-about') {
+    if (getRuntimeMode() === 'mock' || event.defaultPrevented) return;
+    event.preventDefault();
+    void api.openAboutLink(target.getAttribute('href')).then(opened => {
+      if (!opened) showToast('Android could not open this link.');
+    }).catch(error => showToast(error.outcomeUnknown ? t('info.telegramOpenUnconfirmed') : 'Android could not open this link.'));
+    return;
+  }
   if (target.dataset.action === 'open-telegram') {
     if (getRuntimeMode() === 'mock' || event.defaultPrevented) return;
     event.preventDefault();
@@ -705,10 +767,10 @@ document.addEventListener('input', event => {
   const field = event.target.dataset.field;
   if (field === 'module-search') {
     state.moduleSearch = event.target.value;
-    patchHtml(document.getElementById('module-results'), moduleResults(state));
+    patchHtml(document.getElementById('module-results'), moduleResults(state), true);
   } else if (field === 'log-search') {
     state.logSearch = event.target.value;
-    patchHtml(document.getElementById('log-results'), logResults(state));
+    patchHtml(document.getElementById('log-results'), logResults(state), true);
   }
   if (dialog.contains(event.target) && dialogModel && !dialogModel.busy) {
     // Editing after an error starts a fresh, explicitly confirmed transaction.
@@ -717,6 +779,12 @@ document.addEventListener('input', event => {
   }
 });
 document.addEventListener('change', event => {
+  if (event.target.id === 'background-file') {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (file) void updateBackground('save', file);
+    return;
+  }
   if (event.target.name === 'dns-profile') {
     const fields = dialog.querySelector('#custom-dns-fields');
     fields.hidden = fields.disabled = event.target.value !== 'custom';
@@ -734,6 +802,15 @@ document.addEventListener('change', event => {
       if (state.route.view === 'offline-report' && generation === state.offlineImportGeneration) importReport(text);
     };
     void file.text().then(apply, () => apply(''));
+    return;
+  }
+  // Appearance is local to the WebView and must never enter saveConfig().
+  if (event.target.matches?.('md-switch[data-ui-blur]')) {
+    state.blur = !event.target.selected;
+    trace('performance', state.blur ? 'off' : 'on');
+    const mode = state.blur ? 'on' : 'off';
+    document.documentElement.dataset.blur = mode;
+    storePreference('kagami_static_blur', mode);
     return;
   }
   const target = event.target.closest?.('md-switch[data-field]');
@@ -785,14 +862,16 @@ dialog.addEventListener('click', event => {
   if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) closeDialog();
 });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) clearTimeout(pollTimer);
-  else { if (!dialog.open) void refreshCurrent(); schedulePoll(); }
+  if (document.hidden) { clearTimeout(pollTimer); pauseFrames(); }
+  else { store.invalidate(); if (!dialog.open) void refreshCurrent(); schedulePoll(); }
 });
 function updateViewport() { document.documentElement.style.setProperty('--viewport-height', `${window.visualViewport?.height || innerHeight}px`); }
 window.visualViewport?.addEventListener('resize', updateViewport);
 window.addEventListener('resize', updateViewport);
 updateViewport();
 applyPreferences();
+const updateBackground = backgroundController(state, render);
+void updateBackground('read');
 mountApp();
 navigation.recoverDialog();
 try { void enableEdgeToEdge(true).catch(() => {}); } catch { /* Older hosts omit window controls. */ }

@@ -1,4 +1,6 @@
 import { dnsProfileArgs, parseDnsStatus } from './dns.js';
+import { sessionLog, frameSummary } from './session-log.js';
+import { isAboutLink } from './about-links.js';
 import { exec, hasKernelSU } from "./assets/kernelsu.js";
 
 export const PATHS = {
@@ -611,6 +613,22 @@ const dnsCommand = "/system/bin/sh /data/adb/modules/kagami_mount_lab/dns.sh";
 const androidPackage = /^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)*$/;
 const launcherIntent = "-a android.intent.action.MAIN -c android.intent.category.LAUNCHER";
 const apkCommand = "/system/bin/sh /data/adb/modules/kagami_mount_lab/apks.sh";
+async function launchAndroidLinks(urls) {
+  for (const url of urls) {
+    try {
+      const result = await exec(`/system/bin/am start --user current -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d '${shellEscape(url)}'`);
+      const output = `${result.stdout}\n${result.stderr}`;
+      // am can report an unresolved Activity while returning zero.
+      if (result.errno === 0 && !/^\s*(?:Error\b|Exception\b|SecurityException\b)/im.test(output))
+        return true;
+    } catch (error) {
+      // A timed-out launch can still succeed. Don't open a second Activity.
+      if (error.outcomeUnknown) throw error;
+    }
+  }
+  return false;
+}
+
 const realApi = {
   async inspectHostsDomain(input) {
     const domain = hostsLookupDomain(input);
@@ -623,7 +641,7 @@ const realApi = {
     return { status, addresses };
   },
   async exportDiagnostics() {
-    const { stdout } = await checkedExec("/system/bin/sh /data/adb/modules/kagami_mount_lab/diagnostics.sh");
+    const { stdout } = await checkedExec(`/system/bin/sh /data/adb/modules/kagami_mount_lab/diagnostics.sh '${shellEscape(sessionLog())}' '${frameSummary()}'`);
     const path = stdout.trim();
     const match = /^\/sdcard\/Download\/(kagami-diagnostics-\d{8}-\d{6}-[A-Za-z0-9]{6}\.txt)$/.exec(path);
     if (!match) throw new Error("The saved diagnostics file could not be verified.");
@@ -666,19 +684,11 @@ const realApi = {
     if (!["tr1ckyscrappylab", "tr1ckyscrappyworks"].includes(username))
       throw new Error("Unknown Telegram link");
     const urls = [`tg://resolve?domain=${username}`, `https://t.me/${username}`];
-    for (const url of urls) {
-      try {
-        const result = await exec(`/system/bin/am start --user current -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d '${shellEscape(url)}'`);
-        const output = `${result.stdout}\n${result.stderr}`;
-        // am can report an unresolved Activity while returning zero.
-        if (result.errno === 0 && !/^\s*(?:Error\b|Exception\b|SecurityException\b)/im.test(output))
-          return true;
-      } catch (error) {
-        // A timed-out launch can still succeed. Don't open a second Activity.
-        if (error.outcomeUnknown) throw error;
-      }
-    }
-    return false;
+    return launchAndroidLinks(urls);
+  },
+  async openAboutLink(url) {
+    if (!isAboutLink(url)) throw new Error("Unknown project link");
+    return launchAndroidLinks([url]);
   },
   async dnsStatus() {
     const { stdout } = await checkedExec(`${dnsCommand} read`);

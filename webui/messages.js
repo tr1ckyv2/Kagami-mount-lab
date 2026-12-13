@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Existing translations and language selection remain in i18n.js.
 const strings = [
+  ['appearance.blur', 'Performance mode', '性能模式'],
+  ['appearance.blurHint', 'Recommended for low-end devices or if the WebUI feels laggy.', '关闭背景模糊，减少 GPU 负载。'],
   ["hosts.inspect.title","Check domain","检查域名"],
   ["hosts.inspect.hint","Look up a domain in the prepared Hosts file","在已准备的 Hosts 文件中查找域名"],
   ["hosts.inspect.check","Check","检查"],
@@ -18,7 +20,7 @@ const strings = [
   ['diag.result.failed', 'Export failed', '导出失败'],
   ['diag.result.unverified', 'Export not confirmed', '未确认是否已导出'],
   ['diag.title', 'Diagnose', '诊断'],
-  ['diag.description', 'Exports Kagami and Kasumi status and grouped log events. No raw system logs, app names or DNS queries are included.', '导出 Kagami 和 Kasumi 状态及分类日志统计，不包含原始系统日志、应用名称或 DNS 查询。'],
+  ['diag.description', 'Exports Kagami and Kasumi status, grouped log events and the last 100 WebUI session events. No raw system logs, app names or DNS queries are included.', '导出 Kagami 和 Kasumi 状态及分类日志统计，不包含原始系统日志、应用名称或 DNS 查询。'],
   ['diag.export', 'Get full log', '获取完整诊断报告'],
   ['diag.exporting', 'Collecting diagnostics…', '正在收集诊断信息…'],
   ['diag.downloads', 'Save a diagnostic report to Downloads', '将诊断报告保存到下载目录'],
@@ -59,7 +61,7 @@ const strings = [
   ['info.telegramOpenUnconfirmed', 'Could not confirm that Android opened the link.', '无法确认 Android 已打开链接。'],
   ['ui.checkpointDiff', 'Current settings → saved checkpoint', '当前设置 → 备份值'],
   ['ui.checkpointRestoreDesc', 'Restore saved configuration only. Reboot to use it; no live kernel or mount changes are made.', '仅恢复保存的配置，重启后生效；不实时更改内核或挂载。'],
-  ['ui.checkpointScope', 'One manual backup of config.json. Module rules and other state are not included.', '仅手动备份 config.json，不包含模块规则或其他状态。'],
+  ['ui.checkpointScope', 'Your manual config.json backup survives uninstall. Module rules and other state are not included.', '仅手动备份 config.json，不包含模块规则或其他状态。'],
   ['bypass.title', 'Global rules (bypass policy)', '全局生效（绕过策略）'],
   ['bypass.options', 'Rule options', '规则选项'],
   ['bypass.global', 'Global', '全局生效'],

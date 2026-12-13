@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: MIT
+import { projectLinks as links, releaseLink, buildLink } from './about-links.js';
+import { buildNumber } from './updates.js';
+import { gallery } from './background.js';
 import { LANGUAGE_OPTIONS } from './i18n.js';
 import { bootReport } from './boot-report.js';
 import { e, t, getLanguage, icon, iconButton, button, row, section, info, badge, empty, notice, resourceState, modeLabel, search } from './ui.js';
@@ -162,7 +165,7 @@ function status(s) {
       mutation(s, 'recovery:reset') + error(s, 'recovery'), { key: 'boot-protection' })}
     ${bootErrorCard(s)}
     ${error(s, 'system')}${error(s, 'modules')}
-    <div class="metrics" data-key="metrics"><div class="metric" data-key="mounted-count"><strong>${mounted}</strong><span>${e(t('ui.moduleCount'))}</span></div><div class="metric" data-key="module-count"><strong>${count('modules')}</strong><span>${e(t('ui.moduleTotal'))}</span></div></div>
+    <div class="metrics" data-key="metrics"><div class="metric" data-key="mounted-count">${icon('layers')}<strong>${mounted}</strong><span>${e(t('ui.moduleCount'))}</span></div><div class="metric" data-key="module-count">${icon('boxes')}<strong>${count('modules')}</strong><span>${e(t('ui.moduleTotal'))}</span></div></div>
     ${section(t('ui.mountDetails'), `<div class="mount-summary" data-key="mount-summary">
       <div class="mount-summary-header">
         <div class="mount-summary-total"><span class="row-symbol">${icon('layers')}</span><div><strong>${e(total ?? '—')}</strong><small>${e(t('status.totalMountsAndMappings'))}</small></div></div>
@@ -392,7 +395,35 @@ function diagnosticHistory(record) {
   ]);
 }
 function settingsPage(s) {
-  return `${section(t('ui.preferences'), list(row({ title: t('ui.theme'), subtitle: t(`ui.theme.${s.theme}`), symbol: 'moon', action: 'preference', data: { 'data-key': 'theme' } }) + row({ title: t('ui.language'), subtitle: LANGUAGE_OPTIONS.find(option => option.value === s.language)?.label, symbol: 'languages', action: 'preference', data: { 'data-key': 'language' } })), { key: 'preferences' })}
+  const blur = `<label class="list-row" data-key="glass-blur">
+    <span class="row-symbol">${icon('layers')}</span>
+    <span class="row-copy"><strong id="blur-label">${e(t('appearance.blur'))}</strong>
+      <small id="blur-hint">${e(t('appearance.blurHint'))}</small></span>
+    <md-switch data-ui-blur aria-labelledby="blur-label" aria-describedby="blur-hint" ${!s.blur ? 'selected' : ''}></md-switch>
+  </label>`;
+  const backgroundStatus = s.backgroundBusy ? 'Loading…'
+    : s.backgroundSet ? 'Custom image · Stored on this device'
+    : 'Night Sky Glass';
+  const background = `<div class="background-options" data-key="background">
+    <div class="background-copy"><span class="background-swatch" aria-hidden="true"></span>
+      <span class="row-copy"><strong>Background image</strong>
+      <small role="status">${backgroundStatus}</small>
+      <small>JPEG, PNG or WebP · Up to 12 MB and 16 MP</small></span>
+    </div>
+    ${s.backgroundError ? `<p role="alert" class="field-error">${e(s.backgroundError)}</p>` : ''}
+    <div class="gallery">
+      <strong>Crystal Glass wallpapers</strong>
+      <small>Tap to download from GitHub and apply.</small>
+      <div>${gallery.map(name => `<button type="button" data-action="gallery" data-name="${name}" ${s.backgroundBusy ? 'disabled' : ''}>${name}</button>`).join('')}</div>
+    </div>
+    <div class="background-buttons">
+      ${button('choose-background', s.backgroundSet ? 'Change image' : 'Choose image', { disabled: s.backgroundBusy })}
+      ${s.backgroundSet || s.backgroundError ? button('reset-background', 'Reset', { disabled: s.backgroundBusy }, 'text') : ''}
+    </div>
+  </div>`;
+  const preferences = row({ title: t('ui.theme'), subtitle: t(`ui.theme.${s.theme}`), symbol: 'moon', action: 'preference', data: { 'data-key': 'theme' } })
+    + blur + row({ title: t('ui.language'), subtitle: LANGUAGE_OPTIONS.find(option => option.value === s.language)?.label, symbol: 'languages', action: 'preference', data: { 'data-key': 'language' } });
+  return `${section(t('ui.preferences'), list(preferences + background), { key: 'preferences' })}
     ${error(s, 'config')}${section(t('ui.mounting'), `${settings(s, ['mount_backend', 'overlayfs_enabled', 'magic_mount_enabled'])}${list(viewRow('storage', '', t('config.fsType'), 'hard-drive') + viewRow('partitions', '', `${data(s, 'config').partitions?.length ?? '—'}`, 'folder'))}<p class="supporting">${e(t('ui.nextBoot'))}</p>`, { key: 'mount-settings' })}
 
     ${section(t('ui.checkpoint'), `<p class="supporting">${e(t('ui.checkpointScope'))}</p>${list(row({ title: t('ui.checkpointCreate'), symbol: 'save', action: 'checkpoint-create', disabled: !configReady(s) }) + row({ title: t('ui.checkpointRestore'), symbol: 'history', action: 'checkpoint-restore', disabled: !configReady(s) }))}${mutation(s, 'config:checkpoint')}${mutation(s, 'config:restore-checkpoint')}`, { key: 'checkpoint' })}
@@ -459,15 +490,22 @@ function conflictsPage(s) {
 }
 function aboutPage(s) {
   const meta = data(s, 'meta');
-  const links = [['Kagami Mount Lab', 'https://github.com/tr1ckyv2/Kagami-mount-lab'], ['Original Kagami', 'https://github.com/Rouyashiki/Kagami'], ['Kasumi', 'https://github.com/Rouyashiki/Kasumi'], ['tr1ckyv2', 'https://github.com/tr1ckyv2'], ['Anatdx', 'https://git.anatdx.com/Anatdx/kagami']];
+
   const telegram = [
     [t('info.ciBuilds'), 'tr1ckyscrappylab', 'download'],
     [t('info.discussionGroup'), 'tr1ckyscrappyworks', 'link'],
   ];
-  return `<div class="module-intro" data-key="brand"><img class="project-banner" src="./banner.jpg" alt="Kagami Mount Lab" width="1280" height="640"><h2>Kagami Mount Lab</h2><p>${e(t('ui.aboutDescription'))}</p></div>${error(s, 'meta')}${info([[t('ui.version'), meta.version], [t('ui.author'), meta.author || 'Anatdx & tr1ckyv2']])}
+  return `<div class="module-intro" data-key="brand"><button type="button" class="update-banner" data-action="check-updates" ${s.checkingUpdates ? 'disabled' : ''}><img class="project-banner" src="./banner.jpg" alt="Kagami Mount Lab" width="1280" height="640"><span>${s.checkingUpdates ? 'Checking…' : 'Check for Updates'}</span></button>
+    <div role="status" class="update-results">${s.updateResults ? `
+      <div class="build-pair">
+        <span>Installed build<strong>${e(buildNumber)}</strong></span>
+        <span>Latest CI build<strong>${s.updateResults.build.number ? '#' + s.updateResults.build.number : 'Unavailable'}</strong></span>
+      </div>
+      <a data-action="open-about" href="${releaseLink}" target="_blank" rel="noopener noreferrer">${e(s.updateResults.release)}</a>
+      <a data-action="open-about" href="${buildLink(s.updateResults.build.id)}" target="_blank" rel="noopener noreferrer">${e(s.updateResults.build.text || s.updateResults.build)}</a>` : ''}</div><h2>Kagami Mount Lab</h2><p>${e(t('ui.aboutDescription'))}</p></div>${error(s, 'meta')}${info([[t('ui.version'), meta.version], ['Build number', buildNumber], [t('ui.author'), meta.author || 'Anatdx & tr1ckyv2']])}
     ${section('Telegram', list(telegram.map(([label, username, symbol]) =>
       `<a class="list-row telegram-link" data-action="open-telegram" data-telegram="${username}" href="https://t.me/${username}" target="_blank" rel="noopener noreferrer"><span class="row-symbol">${icon(symbol)}</span><span class="row-copy"><strong>${e(label)}</strong><small>@${username}</small></span>${icon('external-link')}</a>`).join('')), { key: 'telegram-links' })}
-    ${section(t('info.links'), list(links.map(([label, url]) => `<a class="list-row" href="${url}" target="_blank" rel="noopener noreferrer"><span class="row-symbol">${icon('link')}</span><span class="row-copy"><strong>${e(label)}</strong></span>${icon('external-link')}</a>`).join('')), { key: 'project-links' })}
+    ${section(t('info.links'), list(links.map(([label, url]) => `<a class="list-row" data-action="open-about" href="${url}" target="_blank" rel="noopener noreferrer"><span class="row-symbol">${icon('link')}</span><span class="row-copy"><strong>${e(label)}</strong></span>${icon('external-link')}</a>`).join('')), { key: 'project-links' })}
     ${section(t('info.acknowledgments'), `<p class="supporting"><strong>Fork maintainer:</strong> tr1ckyv2</p><p class="supporting"><strong>Original Kagami:</strong> Anatdx and upstream contributors</p><p class="supporting"><strong>WebUI lineage:</strong> KOWX712 · YukiZygisk</p><p class="supporting">KernelSU · WebUI X · Kasumi · Magisk · KernelPatch · susfs4ksu · meta-hybrid_mount · meta-magic_mount</p><p class="supporting">Material Web · Lucide · KOWX712 · Anatdx</p>`, { key: 'credits' })}`;
 }
 function offlineComparison(s) {
