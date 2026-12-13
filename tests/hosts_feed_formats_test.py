@@ -15,7 +15,18 @@ class FeedFormatsTest(unittest.TestCase):
             helper.write_text(source.read_text().replace("/data/adb/kagami_mount_lab", directory))
             (root / "hosts-sources.txt").write_text("https://test.example/list\n")
             curl = root / "curl"
-            curl.write_text('#!/bin/sh\nwhile [ "$1" != -o ]; do shift; done\ncp "$FEED" "$2"\n')
+            curl.write_text("""#!/bin/sh
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        -D) headers=$2; shift ;;
+        -o) body=$2; shift ;;
+    esac
+    shift
+done
+printf 'HTTP/1.1 200 OK\\r\\n\\r\\n' > "$headers"
+cp "$FEED" "$body" || exit 1
+printf '200:0'
+""")
             curl.chmod(0o700)
             feed = root / "input"
             env = dict(os.environ, PATH=f"{root}:{os.environ['PATH']}", FEED=str(feed))
