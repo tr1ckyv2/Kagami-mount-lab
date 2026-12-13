@@ -26,6 +26,16 @@ if (!LANGUAGE_OPTIONS.some(option => option.value === state.language)) state.lan
 state.theme = preference('kagami_static_theme', 'system');
 if (!['system', 'light', 'dark'].includes(state.theme)) state.theme = 'system';
 state.preview = getRuntimeMode() === 'mock';
+const diagnosticHistoryKey = 'kagami_diagnostic_last_attempt';
+try {
+  state.diagnosticLast = JSON.parse(preference(diagnosticHistoryKey, 'null'));
+} catch {
+  state.diagnosticLast = null;
+}
+function saveDiagnosticAttempt(result, file = '') {
+  state.diagnosticLast = { result, file, at: new Date().toISOString() };
+  storePreference(diagnosticHistoryKey, JSON.stringify(state.diagnosticLast));
+}
 state.moduleSearch = '';
 state.moduleFilter = 'all';
 state.logSearch = '';
@@ -551,7 +561,11 @@ async function handleAction(target) {
     render();
     try {
       const file = await api.exportDiagnostics();
+      saveDiagnosticAttempt('saved', file);
       showToast(t('diag.saved', { file }));
+    } catch (error) {
+      saveDiagnosticAttempt(error?.outcomeUnknown ? 'unverified' : 'failed');
+      throw error;
     } finally {
       state.diagnosticExport = false;
       render();
