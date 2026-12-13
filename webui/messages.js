@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Existing translations and language selection remain in i18n.js.
 const strings = [
+  ['status.mountTechnicalDetails', 'Technical details', '技术详情'],
   ['ui.featureUnavailableThisBoot', 'Unavailable this boot', '本次启动不可用'],
   ['ui.featureAvailabilityUnknown', 'Availability not verified', '可用性未验证'],
   ['ui.skipMount', 'Automatic mount skipped', '已跳过自动挂载'],
