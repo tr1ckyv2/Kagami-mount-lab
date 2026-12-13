@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createFrameNotifier, createStore } from '../../../webui/state.js';
 import { renderPage } from '../../../webui/pages.js';
-import { patchHtml, setLanguage } from '../../../webui/ui.js';
+import { patchHtml, setLanguage, t } from '../../../webui/ui.js';
 
 function deferred() {
   let resolve, reject;
@@ -666,5 +666,27 @@ test('all locales cover the English key set and keep interpolation variables', a
       assert.ok(typeof selected[key] === 'string' && selected[key].trim(), locale + ' missing ' + key);
       assert.deepEqual(tokens(selected[key]), tokens(original), locale + ' placeholders ' + key);
     }
+  }
+});
+
+
+test('resolved labels never leak across languages or cache interpolated values', () => {
+  const saved = globalThis.document;
+  globalThis.document = { documentElement: {} };
+  try {
+    setLanguage('en');
+    assert.equal(t('nav.status'), 'Status');
+    assert.equal(t('hosts.scheduleHours', { hours: 24 }), 'Every 24 hours');
+    assert.equal(t('hosts.scheduleHours', { hours: 48 }), 'Every 48 hours');
+    setLanguage('fr');
+    assert.equal(t('nav.status'), 'État');
+    setLanguage('ar');
+    assert.equal(t('nav.status'), 'الحالة');
+    assert.equal(document.documentElement.dir, 'rtl');
+    setLanguage('en');
+    assert.equal(t('nav.status'), 'Status');
+  } finally {
+    if (saved === undefined) delete globalThis.document;
+    else globalThis.document = saved;
   }
 });

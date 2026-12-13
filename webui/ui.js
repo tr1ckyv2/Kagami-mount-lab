@@ -6,20 +6,33 @@ import { getMessages } from './messages.js';
 let language = 'en';
 let activeMessages;
 let activeTranslations;
+const nestedLabels = new Map();
 export function getLanguage() { return language; }
 export function setLanguage(value) {
-  language = value;
-  // Switch both catalogs together so the previous language is not retained.
-  activeTranslations = getTranslations(language);
-  activeMessages = getMessages(language);
-  document.documentElement.lang = value;
-  document.documentElement.dir = isRtlLanguage(value) ? 'rtl' : 'ltr';
+  if (language !== value || !activeTranslations) {
+    language = value;
+    // Switch both catalogs and discard the previous language's resolved labels.
+    activeTranslations = getTranslations(language);
+    activeMessages = getMessages(language);
+    nestedLabels.clear();
+  }
+  const root = document.documentElement;
+  const direction = isRtlLanguage(value) ? 'rtl' : 'ltr';
+  if (root.lang !== value) root.lang = value;
+  if (root.dir !== direction) root.dir = direction;
 }
-const lookup = (dictionary, key) => key.split('.').reduce((value, part) => value?.[part], dictionary);
+function lookupNestedLabel(key) {
+  const cached = nestedLabels.get(key);
+  if (cached !== undefined) return cached;
+  activeTranslations ??= getTranslations(language);
+  const label = key.split('.').reduce((value, part) => value?.[part], activeTranslations);
+  // Only known catalog entries are cached, never unknown keys or substitutions.
+  if (typeof label === 'string') nestedLabels.set(key, label);
+  return label;
+}
 export function t(key, values = {}) {
   activeMessages ??= getMessages(language);
-  activeTranslations ??= getTranslations(language);
-  const result = String(activeMessages?.[key] ?? lookup(activeTranslations, key) ?? key);
+  const result = String(activeMessages?.[key] ?? lookupNestedLabel(key) ?? key);
   // Most labels contain no placeholders.
   return result.includes('{') ? result.replace(/\{(\w+)\}/g, (_, name) => String(values[name] ?? `{${name}}`)) : result;
 }
