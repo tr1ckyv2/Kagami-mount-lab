@@ -44,20 +44,74 @@ def check_hosts_normalization(source, root):
     )
     curl = toolbin / "curl"
     curl.write_text(
-        '#!/bin/sh\nwhile [ "$#" -gt 0 ]; do\n'
-        '  if [ "$1" = -o ]; then cp "$KAGAMI_TEST_FEED" "$2"; exit $?; fi\n'
-        '  shift\ndone\nexit 1\n',
+        """#!/usr/bin/env python3
+import os
+from pathlib import Path
+import sys
+args = sys.argv[1:]
+out = Path(args[args.index("-o") + 1])
+headers = Path(args[args.index("-D") + 1])
+conditional = args[args.index("-H") + 1] if "-H" in args else ""
+follow = "-L" in args
+with open(os.environ["KAGAMI_TEST_REQUESTS"], "a", encoding="utf-8") as log:
+    print(("follow" if follow else "direct") + "|" + conditional, file=log)
+scenario = os.environ.get("KAGAMI_TEST_HTTP", "initial")
+def response(status, hops=0, header="", send_body=False):
+    headers.write_text(f"HTTP/1.1 {status} test\\n{header}\\n\\n", encoding="utf-8")
+    if send_body:
+        out.write_bytes(Path(os.environ["KAGAMI_TEST_FEED"]).read_bytes())
+    print(f"{status}:{hops}", end="")
+if scenario == "redirect" and not follow:
+    response(302)
+elif scenario == "redirect":
+    response(200, 1, 'ETag: "other-host"', True)
+elif scenario == "not-modified" and conditional:
+    response(304)
+elif scenario == "last-modified":
+    response(200, 0, "Last-Modified: Tue, 10 Nov 2026 12:00:00 GMT", True)
+else:
+    response(200, 0, 'ETag: W/"demo"', True)
+""",
         encoding="utf-8",
     )
     curl.chmod(0o755)
-    env = dict(os.environ, PATH=str(toolbin) + os.pathsep + os.environ["PATH"], KAGAMI_TEST_FEED=str(data))
-    subprocess.run(["sh", script_path, "refresh"], env=env, check=True)
-    actual = subprocess.check_output(["sh", script_path, "append"], env=env, text=True)
+    requests = root / "requests"
+    env = dict(os.environ, PATH=str(toolbin) + os.pathsep + os.environ["PATH"],
+               KAGAMI_TEST_FEED=str(data), KAGAMI_TEST_REQUESTS=str(requests))
+
+    def refresh(scenario="initial", check=True):
+        return subprocess.run(["sh", script_path, "refresh"], env=dict(env, KAGAMI_TEST_HTTP=scenario),
+                              check=check, capture_output=True)
+
+    def append():
+        return subprocess.check_output(["sh", script_path, "append"], env=env, text=True)
+
+    refresh()
     expected = ["ads.example", "another.example", "ipv6.example", "plain.example", "rpz.example", "tracker.example"]
+    actual = append()
     assert actual == "".join("0.0.0.0 " + domain + "\n" for domain in expected), actual
+    cache = root / "state" / "hosts-cache"
+    cached = next(path for path in cache.iterdir() if len(path.name) == 64)
+    initial_mtime = cached.stat().st_mtime_ns
+    refresh("not-modified")
+    assert requests.read_text().splitlines()[-1] == 'direct|If-None-Match: W/"demo"'
+    assert cached.stat().st_mtime_ns == initial_mtime and append() == actual
+
+    refresh("last-modified")
+    refresh("not-modified")
+    assert requests.read_text().splitlines()[-1] == "direct|If-Modified-Since: Tue, 10 Nov 2026 12:00:00 GMT"
+
+    refresh("redirect")
+    assert requests.read_text().splitlines()[-2:] == [
+        "direct|If-Modified-Since: Tue, 10 Nov 2026 12:00:00 GMT",
+        "follow|",
+    ]
+    refresh("not-modified")
+    assert requests.read_text().splitlines()[-1] == "follow|", "Redirect validator must not be retained"
+
     data.write_bytes(b"# Empty or invalid update\nbad..example\n")
-    assert subprocess.run(["sh", script_path, "refresh"], env=env, capture_output=True).returncode == 1
-    assert subprocess.check_output(["sh", script_path, "append"], env=env, text=True) == actual
+    assert refresh(check=False).returncode == 1
+    assert append() == actual
 
 
 def main():
