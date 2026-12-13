@@ -1,0 +1,182 @@
+#!/system/bin/sh
+# SPDX-License-Identifier: MIT
+# Export a bounded, redacted support report without modifying settings.
+umask 077
+export PATH=/system/bin:/system/xbin
+dest=/sdcard/Download
+[ "$(id -u)" = 0 ] || { echo 'Diagnostic export requires root.' >&2; exit 1; }
+[ -d "$dest" ] && [ -w "$dest" ] || { echo 'Downloads is not writable.' >&2; exit 1; }
+stamp=$(date +%Y%m%d-%H%M%S) || exit 1
+tmp=$(mktemp "$dest/.kagami-diagnostics-$stamp-XXXXXX") || exit 1
+trap 'rm -f "$tmp"' EXIT
+trap 'exit 1' HUP INT TERM
+file="$dest/${tmp##*/.}.txt"
+collect() {
+export PATH=/system/bin:/system/xbin
+m=/data/adb/modules/kagami_mount_lab
+b="$m/kagamid"
+d=/data/adb/kagami_mount_lab
+export LC_ALL=C
+warn=0; err=0; skip=0
+note() {
+  printf '%s %s\n' "$1" "$2"
+  case "$1" in WARN) warn=$((warn+1));; ERROR) err=$((err+1));; SKIP) skip=$((skip+1));; esac
+}
+bounded() {
+  if command -v timeout >/dev/null 2>&1; then timeout 12 "$@"; else "$@"; fi
+}
+value() {
+  printf '%s\n' "$1" | grep -oE "\"$2\"[[:space:]]*:[[:space:]]*(true|false|null|[0-9]+|\"[a-zA-Z0-9_.+-]{1,32}\")" |
+    head -n 1 | sed 's/^[^:]*:[[:space:]]*//; s/"//g'
+}
+number() { case "$1" in ''|*[!0-9]*) return 1;; *) return 0;; esac; }
+echo 'Kagami Mount Lab - diagnostic report (read-only)'
+date -u '+UTC=%Y-%m-%dT%H:%M:%SZ'
+[ "$(id -u)" = 0 ] || { echo 'ERROR: Root access denied'; exit 1; }
+[ -x "$b" ] || { echo 'ERROR: Kagami binary not found'; exit 1; }
+
+json_fields() {
+  title=$1; keys=$2; shift 2
+  printf '\n[%s]\n' "$title"
+  local rc
+  if raw=$(bounded "$b" "$@" 2>/dev/null); then
+    printf '%s\n' "$raw" |
+      grep -oE "\"($keys)\"[[:space:]]*:[[:space:]]*(true|false|null|[0-9]+|\"[a-zA-Z0-9_.+-]{1,32}\")" ||
+      note SKIP "${title}_FIELDS_NOT_RECOGNIZED"
+  else
+    rc=$?
+    note ERROR "${title}_READ_FAILED exit=$rc"
+    raw=''
+  fi
+}
+
+printf '[Device]\nAndroid=%s SDK=%s\nKernel=%s\nBoot completed=%s\n' \
+  "$(getprop ro.build.version.release)" "$(getprop ro.build.version.sdk)" \
+  "$(uname -r)" "$(getprop sys.boot_completed)"
+for marker in disable remove; do
+  if [ -e "$m/$marker" ]; then echo "module_$marker=yes"; else echo "module_$marker=no"; fi
+done
+
+json_fields Module 'version|versionCode|mount_stage_result' api meta
+stage=$(value "$raw" mount_stage_result)
+if number "$stage" && [ "$stage" -ne 0 ]; then note ERROR "BOOT_MOUNT_STAGE_EXIT=$stage"; fi
+if [ "$stage" = running ] && [ "$(getprop sys.boot_completed)" = 1 ]; then note WARN BOOT_MOUNT_STAGE_STILL_RUNNING; fi
+json_fields Recovery 'boot_attempts|max_attempts|mounting_disabled' recovery status
+if [ "$(value "$raw" mounting_disabled)" = true ]; then note WARN RECOVERY_PAUSED_MOUNTING; fi
+attempts=$(value "$raw" boot_attempts)
+limit=$(value "$raw" max_attempts)
+if number "$attempts" && number "$limit" && [ "$limit" -gt 0 ] && [ "$attempts" -ge "$limit" ]; then
+  note WARN RECOVERY_THRESHOLD_REACHED
+fi
+json_fields Mounts 'total_mounts|files_mounted|dirs_mounted|unclassified_mounts|tmpfs_mounts|overlayfs_mounts|kasumi_mapped_paths|observed_backends|failed_backends' api system
+mounts=$(value "$raw" total_mounts)
+overlay=$(value "$raw" overlayfs_mounts)
+failed=$(value "$raw" failed_backends)
+if number "$mounts" && number "$overlay" && [ "$overlay" -gt "$mounts" ]; then note WARN OVERLAY_COUNT_ABOVE_TOTAL; fi
+if number "$failed" && [ "$failed" -gt 0 ]; then note WARN BOOT_BACKEND_REPORTED_FAILURE; fi
+json_fields KernelModule 'loaded|builtin|available|autoload|detected_kmi' api lkm
+if [ "$(value "$raw" loaded)" = false ] && [ "$(value "$raw" builtin)" != true ] &&
+   [ "$(value "$raw" autoload)" = true ] && [ "$(getprop sys.boot_completed)" = 1 ]; then
+  note WARN LKM_AUTOLOAD_ON_BUT_NOT_LOADED
+fi
+json_fields Storage 'size|used|avail|percent|mode' api storage
+
+pct=$(value "$raw" percent)
+if number "$pct" && [ "$pct" -ge 95 ]; then note WARN STORAGE_AT_LEAST_95_PERCENT; fi
+
+printf '\n[Hosts: prepared files only]\n'
+run="$d/run"
+mode=off
+if [ -r "$d/hosts.settings" ]; then IFS= read -r mode < "$d/hosts.settings" || :; fi
+case "$mode" in off|kasumi|magic|overlay) printf 'Saved backend=%s\n' "$mode";; *) note WARN HOSTS_UNKNOWN_SAVED_BACKEND;; esac
+boot=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)
+marker=''
+prepared=''
+if [ -r "$run/hosts-ready" ]; then read -r marker prepared < "$run/hosts-ready" || :; fi
+if [ -n "$boot" ] && [ "$marker" = "$boot" ]; then
+  case "$prepared" in kasumi|magic|overlay) printf 'Prepared backend=%s\n' "$prepared";; *) note WARN HOSTS_UNKNOWN_PREPARED_BACKEND;; esac
+  if [ "$mode" != "$prepared" ]; then note INFO HOSTS_SAVED_BACKEND_DIFFERS_FROM_BOOT; fi
+  active="$run/hosts-payload/system/etc/hosts"
+  stock="$run/hosts.original"
+  full="$run/hosts.full"
+  if [ ! -r "$active" ] || [ ! -r "$stock" ] || [ ! -r "$full" ] || [ -L "$active" ]; then
+    note WARN HOSTS_PREPARED_FILES_MISSING_OR_UNEXPECTED
+  elif cmp -s "$active" "$stock" && cmp -s "$active" "$full"; then
+    echo 'Payload=stock_and_full_identical'
+  elif cmp -s "$active" "$full"; then echo 'Payload=matches_blocklist'
+  elif cmp -s "$active" "$stock"; then echo 'Payload=matches_stock'
+  else note WARN HOSTS_PAYLOAD_DIFFERS_FROM_BOTH_SNAPSHOTS; fi
+elif [ "$mode" != off ]; then note WARN HOSTS_NOT_PREPARED_FOR_CURRENT_BOOT
+else echo 'Hosts disabled or not configured'; fi
+echo 'Payload comparison does not verify the view seen by apps.'
+if feeds=$(bounded sh "$m/hosts-feeds.sh" status 2>/dev/null); then
+  printf '%s\n' "$feeds" | awk 'NR==1 {print "Blocked domains=" ($0 ~ /^[0-9]+$/ ? $0 : "unknown")} NR==2 {print "Update interval (h)=" ($0 ~ /^[0-9]+$/ ? $0 : "unknown")} NR>2 && NF {n++; if ($1+0>0) cached++} END {print "Sources=" n+0 "\nCached=" cached+0}'
+else note ERROR "HOSTS_FEEDS_READ_FAILED exit=$?"; fi
+
+printf '\n[DNS]\n'
+dns=''; link=''
+if dns=$(bounded sh "$m/dns.sh" read 2>/dev/null); then
+  printf '%s\n' "$dns" | awk 'NR==1 {print "Saved profile=" $1} NR==3 {print "Boot state=" $0}'
+else note ERROR "DNS_STATE_READ_FAILED exit=$?"; fi
+if link=$(bounded sh "$m/dns.sh" connection 2>/dev/null); then printf 'Rule status=%s\n' "$link"; else note ERROR "DNS_RULES_READ_FAILED exit=$?"; fi
+boot_dns=$(printf '%s\n' "$dns" | sed -n '3p')
+case "$boot_dns" in
+  *'(IPv4)') [ "$link" = "connected $boot_dns" ] || note WARN DNS_BOOT_STATE_AND_RULE_CHECK_DISAGREE;;
+  failed*) note ERROR DNS_BOOT_SETUP_FAILED;;
+  blocked*) note INFO DNS_BLOCKED_BY_ANDROID_PRIVATE_DNS;;
+  pending*) note INFO DNS_BOOT_SETUP_PENDING;;
+esac
+echo 'Rule check does not prove which resolver handled a query.'
+
+printf '\n[APK staging]\n'
+if apks=$(bounded sh "$m/apks.sh" pending 2>/dev/null); then
+  printf '%s\n' "$apks" | awk 'NF {n++} END {print "Pending entries=" n+0}'
+else note SKIP "APK_PENDING_UNAVAILABLE exit=$?"; fi
+
+printf '\n[Daemon logs: grouped event counts]\n'
+for log in daemon.log daemon.log.old; do
+  [ -r "$d/$log" ] || { echo "$log: unavailable"; continue; }
+  printf '%s (last 1200 lines)\n' "$log"
+  tail -n 1200 "$d/$log" | awk '
+    /\[INFO\]|\[WARN\]|\[ERROR\]/ {
+      sev=($0 ~ /\[ERROR\]/ ? "ERROR" : ($0 ~ /\[WARN\]/ ? "WARN" : "INFO"))
+      line=tolower($0)
+      area="other"
+      if (line ~ /flock|bad file descriptor/) area="file_lock"
+      else if (line ~ /hosts/) area="hosts"
+      else if (line ~ /dns/) area="dns"
+      else if (line ~ /finit_module|\[lkm\]/) area="kernel_module"
+      else if (line ~ /bootloop|recovery/) area="recovery"
+      else if (line ~ /apk/) area="apk"
+      else if (line ~ /mount/) area="mount"
+      count[sev " " area]++
+      if (sev != "INFO") {
+        reason="unspecified"
+        if (line ~ /bad file descriptor/) reason="bad_file_descriptor"
+        else if (line ~ /permission denied|operation not permitted/) reason="permission_denied"
+        else if (line ~ /read.only file system/) reason="read_only_filesystem"
+        else if (line ~ /no space left/) reason="no_space"
+        else if (line ~ /not found|no such file/) reason="missing_file"
+        else if (line ~ /timed out|timeout/) reason="timeout"
+        else if (line ~ /resource busy/) reason="busy"
+        else if (line ~ /input.output error/) reason="io_error"
+        when="-"
+        if (match($0, /^early-boot \+[0-9]+[.][0-9]+/)) when=substr($0, RSTART, RLENGTH)
+        event[n++%160]=when " " sev " " area " " reason
+      }
+    }
+    END {
+      for (key in count) print key "=" count[key]
+      print "Recent warning/error sequence (up to 160):"
+      for (i=(n>160 ? n-160 : 0); i<n; i++) print event[i%160]
+    }'
+done
+printf '\n[Summary]\nCollector errors=%s\nWarnings=%s\nSkipped checks=%s\n' "$err" "$warn" "$skip"
+echo 'Log counts above are historical and not included in current findings.'
+echo 'END_OF_REPORT'
+}
+(collect) > "$tmp" || { echo 'Could not collect diagnostics.' >&2; exit 1; }
+[ -s "$tmp" ] || { echo 'Diagnostic report was empty.' >&2; exit 1; }
+mv -n "$tmp" "$file" || exit 1
+[ ! -e "$tmp" ] && [ -f "$file" ] || { echo 'Could not save the diagnostic report.' >&2; exit 1; }
+printf '%s\n' "$file"
