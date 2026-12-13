@@ -49,10 +49,25 @@ let refreshPromise;
 let activeMutation = null;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
+function syncMonetPalette() {
+  const root = document.documentElement;
+  if (state.preview || state.theme !== 'dark' ||
+      !globalThis.CSS?.supports('color', 'color-mix(in srgb, black, white)')) {
+    delete root.dataset.monet;
+    return;
+  }
+  const accent = getComputedStyle(root).getPropertyValue('--primary').trim();
+  if (accent && CSS.supports('color', accent) && !/^(transparent|currentcolor|inherit|initial|unset|revert(?:-layer)?)$/i.test(accent)) {
+    root.dataset.monet = 'true';
+  } else {
+    delete root.dataset.monet;
+  }
+}
 function applyPreferences() {
   setLanguage(state.language);
   if (state.theme === 'system') delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = state.theme;
+  syncMonetPalette();
 }
 function navButtons() {
   return TABS.map(tab => `<button type="button" class="nav-item" data-tab="${tab.id}" ${state.route.tab === tab.id ? 'aria-current="page"' : ''}><span class="nav-icon">${icon(tab.icon)}</span><span>${e(t(tab.label))}</span></button>`).join('');
@@ -729,7 +744,11 @@ if (!state.preview) {
   for (const name of ['insets', 'colors']) {
     const link = document.createElement('link');
     link.rel = 'stylesheet'; link.href = `https://mui.kernelsu.org/internal/${name}.css`; link.media = 'print';
-    link.onload = () => { link.media = 'all'; }; document.head.appendChild(link);
+    link.onload = () => {
+      link.media = 'all';
+      if (name === 'colors') requestAnimationFrame(syncMonetPalette);
+    };
+    document.head.appendChild(link);
   }
 }
 void store.refresh([...new Set(['config', 'system', 'modules', 'storage', 'lkm', 'recovery', 'meta', 'kasumiConflicts', ...pageResources(state.route)])]);
