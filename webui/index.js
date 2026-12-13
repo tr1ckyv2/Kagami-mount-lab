@@ -140,7 +140,7 @@ const navigation = createNavigation({
     if (dialog.open && (dialogModel?.requiredAck || dialogModel?.busy)) return false;
     if (dialog.open) dialog.close();
     dialogModel = null;
-    render();
+    // Navigation publishes the resulting route and renders it once.
   },
 });
 state.route = navigation.route;

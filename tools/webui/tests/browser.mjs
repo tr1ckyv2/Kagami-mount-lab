@@ -1214,6 +1214,27 @@ try {
       assert.equal(await card.getByText("private.overlay", { exact: false }).count(), 0);
     });
 
+    await runCase(project, "dialog-close-renders-once", async page => {
+      await navigate(page, "settings");
+      await page.locator('[data-action="preference"][data-key="theme"]').click();
+      const dialog = page.locator("#editor");
+      await dialog.waitFor({ state: "visible" });
+      await page.locator('[data-action="refresh"]:not([aria-busy="true"])').waitFor({ state: "attached" });
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => {
+        window.dispatchEvent(new ErrorEvent("error"));
+        resolve();
+      }))));
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "hidden" });
+      await page.evaluate(() => window.dispatchEvent(new Event("unhandledrejection")));
+      await page.locator(selector("export-diagnostics")).click();
+      await page.getByText("kagami-diagnostics-20261213-120000-ABC123.txt", { exact: true }).waitFor();
+      const report = await page.evaluate(() => window.__kagamiFixture.commands.find(c => c.includes("diagnostics.sh")));
+      const between = report.match(/script error -\|([^']*?)promise error -/);
+      assert.ok(between, "trace covers the dialog dismissal");
+      assert.equal((between[1].match(/render ok /g) || []).length, 1);
+    });
+
     await runCase(project, "export-session-log", async page => {
       await navigate(page, "settings");
       await page.evaluate(() => window.dispatchEvent(new ErrorEvent("error", { message: "sensitive.example" })));
