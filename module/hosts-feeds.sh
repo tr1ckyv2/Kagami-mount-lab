@@ -140,7 +140,7 @@ case "${1:-}" in
         mkdir -p "$base"
         tmp=$(mktemp "$base/.hours.XXXXXX"); echo "$2" > "$tmp"; mv "$tmp" "$base/hosts.hours" ;;
     worker)
-        while [ -d "${0%/*}" ] && [ ! -e "${0%/*}/disable" ] && [ ! -e "${0%/*}/remove" ]; do
+        while [ -d "$base" ] && [ -d "${0%/*}" ] && [ ! -e "${0%/*}/disable" ] && [ ! -e "${0%/*}/remove" ]; do
             hours=$(cat "$base/hosts.hours" 2>/dev/null || echo 24)
             mode=$(head -n 1 "$base/hosts.settings" 2>/dev/null || echo off)
             last=$(cat "$base/hosts.attempt" 2>/dev/null || echo 0)

@@ -31,6 +31,7 @@ profile() {
 restore_private() {
     [ -f "$base/dns.private-before" ] || return 0
     old=$(cat "$base/dns.private-before")
+    case "$old" in null|off|hostname|opportunistic) ;; *) fail 'Invalid saved Private DNS mode.' ;; esac
     current=$(read_private_mode) || fail 'Cannot read Android Private DNS; keeping saved setting for retry.'
     if [ "$current" = off ]; then
         if [ "$old" = null ]; then settings delete global private_dns_mode >/dev/null
@@ -156,6 +157,18 @@ case "${1:-}" in
         printf '%s\n' "$value" > "$tmp"
         mv -f "$tmp" "$cfg"
         if [ "$1" = off ]; then restore_private; fi ;;
+    uninstall)
+        boot=$(cat /proc/sys/kernel/random/boot_id) || exit 1
+        status_file="$base/run/dns.$boot/status"
+        if [ ! -L "$base/run" ] && [ ! -L "${status_file%/*}" ] &&
+           [ ! -L "$status_file" ] && [ -f "$status_file" ]; then
+            case "$(cat "$status_file")" in
+                *'(IPv4)')
+                    chain_created=1
+                    rollback ;;
+            esac
+        fi
+        if [ ! -L "$base/dns.private-before" ]; then restore_private; fi ;;
     restore) restore_private ;;
     boot)
         if [ ! -f "$cfg" ]; then exit 0; fi

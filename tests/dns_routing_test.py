@@ -73,6 +73,18 @@ class DnsRoutingTest(unittest.TestCase):
     def select_quad9(self):
         self.assertEqual(self.run_script("save", "quad9").returncode, 0)
 
+    def test_uninstall_only_removes_current_boot_rules(self):
+        self.assertEqual(self.run_script("uninstall").returncode, 0)
+        self.assertEqual(self.calls.read_text(), "")
+        self.select_quad9()
+        self.run_script("boot")
+        self.wait_state("quad9 (IPv4)")
+        self.assertEqual(self.run_script("uninstall").returncode, 0)
+        calls = self.calls.read_text()
+        for proto in ("udp", "tcp"):
+            self.assertIn(f" -D OUTPUT -p {proto} --dport 53 -j KGM_DNS_V2_IPV4", calls)
+        self.assertIn(" -X KGM_DNS_V2_IPV4", calls)
+
     def test_default_off_and_invalid_custom(self):
         self.assertEqual(self.run_script("boot").returncode, 0)
         self.assertFalse(self.state.exists())
