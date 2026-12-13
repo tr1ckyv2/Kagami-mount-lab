@@ -45,6 +45,18 @@ md-ripple { position: absolute; inset: 0; border-radius: inherit; pointer-events
 .runtime-symbol { display: grid; place-items: center; flex: 0 0 52px; width: 52px; height: 52px; border-radius: 18px; background: var(--md-sys-color-surface-container-lowest); color: var(--md-sys-color-primary); }
 .runtime-symbol .icon { width: 28px; height: 28px; }
 .runtime-overview.danger { background: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); }
+.mount-summary { border: 1px solid var(--md-sys-color-outline-variant); border-radius: 24px; background: var(--md-sys-color-surface-container); padding: 16px; }
+.mount-summary-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.mount-summary-total { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.mount-summary-total strong { display: block; color: var(--md-sys-color-primary); font-size: 36px; line-height: 1; font-weight: 650; font-variant-numeric: tabular-nums; }
+.mount-summary small { display: block; margin-top: 4px; font-size: 12px; color: var(--md-sys-color-on-surface-variant); }
+.mount-summary-stage { display: grid; gap: 4px; justify-items: start; }
+.mount-summary-stage small { margin: 0; }
+.mount-summary-breakdown { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--md-sys-color-outline-variant); }
+.mount-summary-breakdown dt { font-size: 12px; color: var(--md-sys-color-on-surface-variant); }
+.mount-summary-breakdown dd { margin: 2px 0 0; font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.mount-breakdown { margin-top: 8px; }
+.mount-breakdown > summary { min-height: 48px; padding-block: 10px; }
 .metrics { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; margin-top: 12px; }
 .metric { min-width: 0; padding: 18px 20px; background: var(--md-sys-color-surface-container); border-radius: 24px; }
 .metric strong { display: block; font-size: 32px; font-weight: 500; line-height: 1.2; font-variant-numeric: tabular-nums; }
