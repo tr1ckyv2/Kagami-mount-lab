@@ -66,11 +66,15 @@ function mountApp() {
 function render() {
   if (!mounted) return;
   const title = pageTitle(state);
-  document.title = `${title} · Kagami Mount Lab`;
-  for (const id of ['side-links', 'bottom-links']) patchHtml(document.getElementById(id), navButtons());
+  const documentTitle = `${title} · Kagami Mount Lab`;
+  if (document.title !== documentTitle) document.title = documentTitle;
+  const nav = navButtons();
+  for (const id of ['side-links', 'bottom-links']) patchHtml(document.getElementById(id), nav, true);
   const loading = pageResources(state.route).some(name => state.resources[name].loading);
-  patchHtml(document.getElementById('page-heading'), `${state.route.view ? iconButton('back', 'arrow-left', t('ui.back')) : ''}<h1>${e(title)}</h1>${state.preview ? `<span class="preview-badge">${e(t('ui.preview'))}</span>` : ''}${iconButton('refresh', 'refresh-cw', t('ui.refresh'), { disabled: loading, 'aria-busy': loading })}`);
-  patchHtml(document.getElementById('page-content'), renderPage(state));
+  patchHtml(document.getElementById('page-heading'), `${state.route.view ? iconButton('back', 'arrow-left', t('ui.back')) : ''}<h1>${e(title)}</h1>${state.preview ? `<span class="preview-badge">${e(t('ui.preview'))}</span>` : ''}${iconButton('refresh', 'refresh-cw', t('ui.refresh'), { disabled: loading, 'aria-busy': loading })}`, true);
+  // Status owns its markup. Modules and Logs also patch their search results directly.
+  const stableStatus = state.route.tab === 'status' && !state.route.view;
+  patchHtml(document.getElementById('page-content'), renderPage(state), stableStatus);
   queueMicrotask(showKasumiWarning);
 }
 function animatePage() {
