@@ -217,17 +217,18 @@ if [ -n "$ui_frames" ] && [ "${#ui_frames}" -le 80 ]; then
     }
   }'
 fi
-if [ -n "$ui_hitches" ] && [ "${#ui_hitches}" -le 4096 ]; then
+if [ -n "$ui_hitches" ] && [ "${#ui_hitches}" -le 8192 ]; then
   printf '%s\n' "$ui_hitches" | tr '|' '\n' | awk '
-    NR <= 30 && NF == 7 && $1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ && $2 >= 50 &&
+    NR <= 30 && (NF == 7 || NF == 8) && $1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ && $2 >= 50 &&
     $3 ~ /^(status|modules|kasumi|hosts|settings)$/ &&
-    $4 ~ /^(-|scroll|tab|dialog-open|dialog-close)$/ &&
+    $4 ~ /^(-|scroll|tab|dialog-open|dialog-close|card-click|card-change)$/ &&
     $6 ~ /^(-|[0-9]+)$/ && $7 ~ /^(-|[0-9]+)$/ {
+      if (NF == 8 && $8 !~ /^(-|dialog\.(conflict-warning|ci-welcome|theme|language|config-editor|module-mode|rule-editor|checkpoint-create|rule-remove|clear-logs|hide-remove|recovery-reset|lkm-load|lkm-unload|hidden-paths|partition-add|kmi-override|apk-remove|apk-stage|app-launcher|hosts-schedule|hosts-inspect|hosts-allow|hosts-deny|hosts-sources|dns-editor|checkpoint-restore|module-filter|partition-remove|experimental)|view\.(about|conflicts|diagnostics|dns|hide|lkm|logs|module|offline-report|partitions|rules|storage)|setting\.(kasumi_enabled|enable_stealth|enable_overlay_xattr_hide|enable_mount_hide|enable_maps_spoof|enable_statfs_spoof|enable_selinux_fix|enable_kernel_debug|debug|verbose|moduledir|work_dir|mirror_dir|mirror_img|mirror_img_size_mb|mountsource|fs_type|mount_backend|overlay_writable|overlayfs_enabled|magic_mount_enabled)|card\.(about-link|apk-management|apk-remove|apk-stage|app-launcher|background|boot-backends|boot-error|boot-protection|brand|check-updates|checkpoint|checkpoint-create|checkpoint-restore|choose-background|clear-logs|config-edit|copy-boot-report|copy-diagnostics|copy-logs|credits|diagnose-export|diagnostic-pause|diagnostics|disclosure|dns-connected|dns-editor|dns-routing|export-diagnostics|feature-list|filesystems|gallery|glass-blur|hide-add|hide-paths|hide-remove|hooks|hosts-allow|hosts-blocking|hosts-deny|hosts-downloads|hosts-hours|hosts-inspect-domain|hosts-live|hosts-live-status|hosts-protocol|hosts-sources|info|kasumi-behavior|kasumi-links|kasumi-status|kasumi-visibility|kmi-edit|language|lkm-actions|lkm-load|lkm-settings|lkm-unload|log-results|log-toolbar|log-type|logging-settings|metric|metrics|module-count|module-detail|module-filter|module-heading|module-info|module-intro|module-mode|module-results|module-rules|module-toolbar|mount-breakdown|mount-settings|mount-summary|mounted-count|mounts|native-diagnostics|obscura-settings|offline-clear|offline-compare|offline-compare-clear|offline-compare-copy|offline-compare-file|offline-compare-import|offline-compare-toggle|offline-comparison-result|offline-copy|offline-file|offline-import|offline-report|offline-summary|offline-toggle|open-about|open-boot-logs|open-telegram|open-view|overview|partition-add|partition-details|partition-remove|partition-scan|paths|preference|preferences|project-links|quick-paths|recovery-reset|refresh|reset-background|retry-mutation|retry-resource|row|rro-report|rule|rule-add|rule-edit|rule-remove|runtime-status|section|setting|storage|system-details|telegram-links|theme|unload-details))$/) next
       n=split($5, names, ",")
       if (n>14) next
       for (i=1;i<=n;i++) if (names[i] !~ /^(-|config|system|modules|storage|lkm|recovery|userRules|rules|meta|logs|conflicts|kasumiConflicts|hosts|dns)$/) next
-      if (!header++) print "\n[WebUI slow frames — last 30 visible intervals >=50ms]\nWebView time ms | interval ms | tab | last action | reads completed | LoAF duration ms | LoAF blocking ms"
-      print $1, $2, $3, $4, $5, $6, $7
+      if (!header++) print "\n[WebUI slow frames — last 30 visible intervals >=50ms]\nWebView time ms | interval ms | tab | last action | reads completed | LoAF duration ms | LoAF blocking ms | UI class"
+      print $1, $2, $3, $4, $5, $6, $7, (NF == 8 ? $8 : "-")
     }'
 fi
 if [ -n "$ui_events" ] && [ "${#ui_events}" -le 8192 ]; then

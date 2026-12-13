@@ -732,22 +732,22 @@ test('slow-frame trace is opt-in, bounded, visibility-aware and only exports fix
   assert.equal(pending.size, 0);
   log.setSessionLogging(true);
   log.observeFrames('hosts');
-  log.noteInteraction('dialog-open');
+  log.noteInteraction('dialog-open', undefined, 'dialog.theme');
   tick(10);
   now = 60;
   log.noteRead('hosts');
   log.noteRead('secret.example');
   tick(93);
-  assert.equal(log.hitchSummary(), '93 83 hosts dialog-open hosts - -');
+  assert.equal(log.hitchSummary(), '93 83 hosts dialog-open hosts - - dialog.theme');
   deliver([{ startTime: 15, duration: 71, blockingDuration: 29, scripts: ['secret.example'] }]);
-  assert.equal(log.hitchSummary(), '93 83 hosts dialog-open hosts 71 29');
+  assert.equal(log.hitchSummary(), '93 83 hosts dialog-open hosts 71 29 dialog.theme');
   for (let i = 1; i <= 34; i++) {
     log.noteInteraction('scroll');
     tick(93 + i * 52);
   }
   const rows = log.hitchSummary().split('|');
   assert.equal(rows.length, 30);
-  assert.match(rows.at(-1), /52 hosts scroll - - -$/);
+  assert.match(rows.at(-1), /52 hosts scroll - - - -$/);
   document.hidden = true;
   log.suspendTrace();
   log.noteInteraction('tab', 'modules');
@@ -759,4 +759,31 @@ test('slow-frame trace is opt-in, bounded, visibility-aware and only exports fix
   log.setSessionLogging(true);
   log.observeFrames('modules');
   assert.equal(log.hitchSummary(), '');
+});
+
+
+test('diagnostic classes never emit user data and mirror the export allowlist', async () => {
+  const { cardClass, surfaceClass, DIALOG_CLASSES } = await import('../../../webui/diagnostic-classes.js');
+  const { readFile } = await import('node:fs/promises');
+  const index = await readFile(new URL('../../../webui/index.js', import.meta.url), 'utf8');
+  for (const match of index.matchAll(/showDialog\(\{\s*([^}]+?)\btitle[,:]/g))
+    assert.match(match[1], /\blogClass\b/, 'every dialog call has an explicit log class');
+  const script = await readFile(new URL('../../../module/diagnostics.sh', import.meta.url), 'utf8');
+  const allow = new RegExp(script.match(/NF == 8 && \$8 !~ \/([^/]+)\//)[1]);
+  for (const label of DIALOG_CLASSES) assert.ok(allow.test('dialog.' + label));
+  for (const [attr, expected] of [
+    [{ action: 'preference', key: 'theme' }, 'card.theme'],
+    [{ action: 'module-detail', id: 'com.private.package' }, 'card.module-detail'],
+    [{ action: 'open-view', view: 'about' }, 'view.about'],
+    [{ action: 'private-name' }, '-'],
+  ]) {
+    const result = cardClass(null, { dataset: attr });
+    assert.equal(result, expected);
+    assert.equal(surfaceClass(result), expected);
+    assert.ok(allow.test(result));
+  }
+  for (const label of ['dialog./sdcard/private', 'card.com.private.package', 'view.secret', 'dialog.NotARealDialog']) {
+    assert.equal(surfaceClass(label), '-');
+    assert.ok(!allow.test(label));
+  }
 });

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-import { trace, noteInteraction, observeFrames, suspendTrace, setSessionLogging } from './session-log.js';
+import { trace, noteInteraction, observeFrames, suspendTrace, setSessionLogging, isSessionLogging } from './session-log.js';
+import { cardClass } from './diagnostic-classes.js';
 import { checkUpdates } from './updates.js';
 // Kagami interface, adapted from YukiZygisk and KOWX712/ksu-webui-demo.
 // Authors: KOWX712 and Anatdx.
@@ -152,7 +153,7 @@ function render() {
 const navigation = createNavigation({
   onRoute(route, changed) {
     if (changed && state.route.view === 'offline-report') resetOfflineReport();
-    if (changed) { noteInteraction('tab', route.tab); trace(route.tab, 'open'); }
+    if (changed) { noteInteraction('tab', route.tab, route.view ? 'view.' + route.view : undefined); trace(route.tab, 'open'); }
     state.route = route;
     if (!mounted) return;
     if (changed) document.getElementById('page-content').replaceChildren();
@@ -166,7 +167,7 @@ const navigation = createNavigation({
   },
   onDialogBack() {
     if (dialog.open && (dialogModel?.requiredAck || dialogModel?.busy)) return false;
-    if (dialog.open) { noteInteraction('dialog-close'); dialog.close(); }
+    if (dialog.open) { noteInteraction('dialog-close', undefined, 'dialog.' + dialogModel?.logClass); dialog.close(); }
     dialogModel = null;
     // Navigation publishes the resulting route and renders it once.
   },
@@ -200,7 +201,7 @@ function showKasumiWarning() {
     const key = { 1: 'conflict.loaded', 2: 'conflict.builtin', 3: 'conflict.loading' }[event.kind] || 'conflict.unknown';
     return `<p>${e(t(key, { target: event.target }))}</p>`;
   }).join('');
-  showDialog({ title: t('conflict.title'), body: `<p>${e(t('conflict.risk'))}</p>${rows}<p>${e(t('conflict.recovery'))}</p>`, confirm: t('ui.understand'), requiredAck: true, async submit() {
+  showDialog({ logClass: 'conflict-warning', title: t('conflict.title'), body: `<p>${e(t('conflict.risk'))}</p>${rows}<p>${e(t('conflict.recovery'))}</p>`, confirm: t('ui.understand'), requiredAck: true, async submit() {
     await api.ackKasumiConflicts(sequence);
     resource.data = { events: resource.data.events.filter(event => BigInt(event.sequence) > BigInt(sequence)) };
     await store.refresh(['kasumiConflicts']);
@@ -221,7 +222,7 @@ function showCiWelcome() {
   } catch { return; }
   const url = `https://t.me/${ciTelegramChannel}`;
   showDialog({
-    title: t('welcome.title'),
+    logClass: 'ci-welcome', title: t('welcome.title'),
     body: `<p>${e(t('welcome.body'))}</p><p><a href="${url}" target="_blank" rel="noopener noreferrer" data-action="open-telegram" data-telegram="${ciTelegramChannel}">${url}</a></p>`,
     confirm: t('welcome.open'),
     cancel: t('welcome.later'),
@@ -243,9 +244,10 @@ function showToast(message) {
   stack.innerHTML = `<div class="toast"><span>${e(message)}</span><button class="icon-button" data-action="dismiss-toast" aria-label="${e(t('ui.close'))}">${icon('x')}</button></div>`;
   toastTimer = setTimeout(() => stack.replaceChildren(), 5000);
 }
-function showDialog({ title, body, submit, confirm = t('common.save'), cancel = t('common.cancel'), requiredAck = false, showProgress = false, keepOpen = false }) {
+function showDialog({ logClass, title, body, submit, confirm = t('common.save'), cancel = t('common.cancel'), requiredAck = false, showProgress = false, keepOpen = false }) {
   if (dialog.open) return;
-  dialogModel = { submit, requiredAck, showProgress, keepOpen, busy: false, resume: null };
+  noteInteraction('dialog-open', undefined, 'dialog.' + logClass);
+  dialogModel = { logClass, submit, requiredAck, showProgress, keepOpen, busy: false, resume: null };
   document.getElementById('dialog-title').textContent = title;
   document.getElementById('dialog-body').innerHTML = body;
   document.getElementById('dialog-error').hidden = true;
@@ -255,7 +257,6 @@ function showDialog({ title, body, submit, confirm = t('common.save'), cancel = 
   close.hidden = requiredAck;
   document.getElementById('dialog-actions').innerHTML = `${requiredAck ? '' : button('dialog-cancel', cancel, { type: 'button' }, 'text')}${button('dialog-save', confirm, { type: 'submit' }, 'filled')}`;
   navigation.openDialog();
-  noteInteraction('dialog-open');
   dialog.showModal();
   requestAnimationFrame(() => (dialog.querySelector('input:not([type=radio]):enabled') || dialog.querySelector('input:checked') || dialog.querySelector('[data-action="dialog-save"]'))?.focus());
 }
@@ -314,7 +315,7 @@ function modes({ includeAuto = true, includeHide = false } = {}) {
 }
 function editPreference(key) {
   const options = key === 'theme' ? ['system', 'light', 'dark'].map(value => ({ value, label: t(`ui.theme.${value}`) })) : LANGUAGE_OPTIONS;
-  showDialog({ title: t(key === 'theme' ? 'ui.theme' : 'ui.language'), body: radioOptions(options, state[key]), submit(form) {
+  showDialog({ logClass: key === 'theme' ? 'theme' : 'language', title: t(key === 'theme' ? 'ui.theme' : 'ui.language'), body: radioOptions(options, state[key]), submit(form) {
     const value = form.get('value');
     if (!options.some(option => option.value === value)) throw new Error(t('ui.required'));
     state[key] = value;
@@ -329,7 +330,7 @@ function editConfig(key) {
   let options;
   if (field.type === 'mode') options = modes().filter(option => option.value !== 'none');
   if (field.choices) options = field.choices.map(([value, label]) => ({ value, label: t(label) }));
-  showDialog({ title: t(field.title), body: options ? radioOptions(options, value) : textField(t(field.title), value, { type: field.type === 'number' ? 'number' : 'text', required: !field.optional }), submit(form) {
+  showDialog({ logClass: 'config-editor', title: t(field.title), body: options ? radioOptions(options, value) : textField(t(field.title), value, { type: field.type === 'number' ? 'number' : 'text', required: !field.optional }), submit(form) {
     let next = String(form.get('value') ?? '').trim();
     if (options && !options.some(option => String(option.value) === next && !option.disabled)) throw new Error(t('ui.required'));
     if (field.type === 'path') next = requirePath(next, field.optional);
@@ -351,7 +352,7 @@ function editModuleMode(id) {
   const module = getModule(id);
   const optionsFor = current => current.nativeOnly ? modes().filter(option => ['auto', 'none'].includes(option.value)) : modes();
   const note = module.nativeOnly ? 'ui.nativeMountScope' : 'ui.nextBoot';
-  showDialog({ title: t('ui.configMode'), body: radioOptions(optionsFor(module), module.mode) + `<p>${e(t(note))}</p>`, submit(form) {
+  showDialog({ logClass: 'module-mode', title: t('ui.configMode'), body: radioOptions(optionsFor(module), module.mode) + `<p>${e(t(note))}</p>`, submit(form) {
     const mode = form.get('value');
     const current = getModule(id);
     if (!optionsFor(current).some(option => option.value === mode)) throw new Error(t('ui.required'));
@@ -376,7 +377,7 @@ function editRule(id, originalPath = '') {
   if (module.nativeOnly) return;
   const existing = module.rules.find(rule => rule.path === originalPath);
   if (originalPath && !existing) throw new Error(t('ui.readFailed'));
-  showDialog({ title: t('ui.ruleEditor'), body: textField(t('modules.path'), originalPath, { name: 'path', placeholder: '/system/…' }) + radioOptions(modes({ includeAuto: false, includeHide: true }), existing?.mode || 'kasumi', 'mode') + bypassField(existing?.bypass, module.bypass), submit(form) {
+  showDialog({ logClass: 'rule-editor', title: t('ui.ruleEditor'), body: textField(t('modules.path'), originalPath, { name: 'path', placeholder: '/system/…' }) + radioOptions(modes({ includeAuto: false, includeHide: true }), existing?.mode || 'kasumi', 'mode') + bypassField(existing?.bypass, module.bypass), submit(form) {
     if (getModule(id).nativeOnly) throw new Error(t('ui.nativeMountScope'));
     const path = requirePath(form.get('path'));
     const mode = String(form.get('mode') || '');
@@ -397,12 +398,12 @@ function editRule(id, originalPath = '') {
     return runMutation(`module:${id}:rule:${originalPath || path}`, operation, { reload: ['modules'], success: moduleApplyMessage });
   } });
 }
-function confirmAction(title, body, key, operation, options = {}) {
-  showDialog({ title, body: `<p>${e(body)}</p>`, confirm: t('common.confirm'), submit: () => runMutation(key, operation, options) });
+function confirmAction(logClass, title, body, key, operation, options = {}) {
+  showDialog({ logClass, title, body: `<p>${e(body)}</p>`, confirm: t('common.confirm'), submit: () => runMutation(key, operation, options) });
 }
 function addHideRule(initial = '') {
   if (!state.resources.userRules.ready || state.resources.userRules.error) return;
-  showDialog({ title: t('ui.hiddenPaths'), body: textField(t('modules.path'), initial) + `<details class="disclosure"><summary><span>${e(t('bypass.options'))}</span>${icon('chevron-down')}</summary>${bypassField(false)}</details>`, submit(form) {
+  showDialog({ logClass: 'hidden-paths', title: t('ui.hiddenPaths'), body: textField(t('modules.path'), initial) + `<details class="disclosure"><summary><span>${e(t('bypass.options'))}</span>${icon('chevron-down')}</summary>${bypassField(false)}</details>`, submit(form) {
     const path = requirePath(form.get('value'));
     if (state.resources.userRules.data.some(rule => (rule.path ?? rule) === path)) throw new Error(t('ui.duplicatePath'));
     return runMutation(`hide:${path}`, () => api.addUserHideRule(path, form.has('bypass')), { reload: ['userRules', 'rules'] });
@@ -410,7 +411,7 @@ function addHideRule(initial = '') {
 }
 function addPartition() {
   if (!configReady(state)) return;
-  showDialog({ title: t('config.addPartition'), body: textField(t('config.addPartition'), '', { placeholder: 'vendor_dlkm' }), submit(form) {
+  showDialog({ logClass: 'partition-add', title: t('config.addPartition'), body: textField(t('config.addPartition'), '', { placeholder: 'vendor_dlkm' }), submit(form) {
     const name = String(form.get('value') || '').trim();
     if (!/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(name) || name === '.' || name === '..') throw new Error(t('ui.partitionName'));
     return saveConfig('partitions', [...new Set([...effectivePartitions(), name])]);
@@ -423,7 +424,7 @@ function effectivePartitions() {
 function editKmi() {
   const lkm = state.resources.lkm;
   if (!lkm.ready || lkm.error || lkm.data.builtin) return;
-  showDialog({ title: t('kasumi.lkm.kmiOverride'), body: textField(t('kasumi.lkm.kmiOverride'), lkm.data.kmi_override || '', { required: false, hint: t('ui.kmiHint'), placeholder: 'android14-6.1' }), submit(form) {
+  showDialog({ logClass: 'kmi-override', title: t('kasumi.lkm.kmiOverride'), body: textField(t('kasumi.lkm.kmiOverride'), lkm.data.kmi_override || '', { required: false, hint: t('ui.kmiHint'), placeholder: 'android14-6.1' }), submit(form) {
     const value = String(form.get('value') || '').trim();
     return runMutation('lkm:kmi', () => value ? api.lkmSetKmi(value) : api.lkmClearKmi(), { reload: ['lkm'] });
   } });
@@ -516,7 +517,7 @@ async function handleAction(target) {
     const remove = action === 'apk-remove';
     const files = await api.apkFiles(remove);
     if (!files.length) throw new Error(remove ? 'No APKs staged.' : 'Place a standalone APK in Downloads. Use letters, numbers, spaces, dots, underscores or hyphens in its filename.');
-    showDialog({ title: remove ? 'Remove mounted APK' : 'Mount APK from Downloads',
+    showDialog({ logClass: remove ? 'apk-remove' : 'apk-stage', title: remove ? 'Remove mounted APK' : 'Mount APK from Downloads',
       confirm: remove ? 'Remove for next boot' : 'Stage for next boot',
       body: `<label class="text-field">APK<select name="apk">${files.map(name => `<option>${e(name)}</option>`).join('')}</select></label>
         <p>Changes apply after a normal reboot. Android scans mounted APKs as system apps. Kasumi is preferred, with OverlayFS available as a fallback.</p>`,
@@ -526,7 +527,7 @@ async function handleAction(target) {
   if (action === 'obscura-settings') { await api.openObscuraSettings(); return; }
   if (action === 'app-launcher') {
     const packages = await api.listLaunchablePackages();
-    showDialog({ title: 'Open Android app', confirm: 'Open',
+    showDialog({ logClass: 'app-launcher', title: 'Open Android app', confirm: 'Open',
       body: `<label class="text-field">Package name<input name="package" list="launchable-packages" required autocomplete="off" spellcheck="false" placeholder="com.example.app"></label>
         <datalist id="launchable-packages">${packages.map(name => `<option value="${e(name)}"></option>`).join('')}</datalist>`,
       async submit(form) { await api.launchPackage(form.get('package').trim()); return true; } });
@@ -545,7 +546,7 @@ async function handleAction(target) {
     if (hours == null) return;
     const intervals = [...new Set([0, 6, 12, 24, 48, 168, hours])].sort((a, b) => a - b);
     const options = intervals.map(value => ({ value, label: value ? t('hosts.scheduleHours', { hours: value }) : t('hosts.scheduleOff') }));
-    showDialog({ title: t('hosts.schedule'), body: radioOptions(options, hours), async submit(form) {
+    showDialog({ logClass: 'hosts-schedule', title: t('hosts.schedule'), body: radioOptions(options, hours), async submit(form) {
       const value = form.get('value');
       if (value === String(hours)) return true;
       await api.hostsHours(value);
@@ -556,7 +557,7 @@ async function handleAction(target) {
   }
   if (action === 'hosts-inspect-domain') {
     showDialog({
-      title: t('hosts.inspect.title'), confirm: t('hosts.inspect.check'), keepOpen: true,
+      logClass: 'hosts-inspect', title: t('hosts.inspect.title'), confirm: t('hosts.inspect.check'), keepOpen: true,
       body: `<label class="text-field"><span>${e(t('hosts.inspect.domain'))}</span><input name="domain" maxlength="254" placeholder="example.com" autocomplete="off" autocapitalize="off" spellcheck="false" dir="ltr" required></label><p>${e(t('hosts.inspect.scope'))}</p><output id="hosts-domain-result" role="status"></output>`,
       async submit(form) {
         const result = document.getElementById('hosts-domain-result');
@@ -571,14 +572,14 @@ async function handleAction(target) {
   if (action === 'hosts-allow' || action === 'hosts-deny') {
     const kind = action.slice(6);
     const domains = await api.hostsRules(kind);
-    showDialog({ title: t(kind === 'allow' ? 'hosts.allow' : 'hosts.deny'), body:
+    showDialog({ logClass: kind === 'allow' ? 'hosts-allow' : 'hosts-deny', title: t(kind === 'allow' ? 'hosts.allow' : 'hosts.deny'), body:
       `<label class="text-field">One exact domain per line<textarea name="domains" rows="8" maxlength="16384" spellcheck="false">${e(domains)}</textarea></label><p>Whitelist takes priority. Changes apply at the next boot.</p>`,
       async submit(form) { await api.hostsRules(kind, form.get('domains')); return true; } });
     return;
   }
   if (action === 'hosts-sources') {
     const sources = await api.readSources();
-    showDialog({ title: t('hosts.sources'), confirm: t('hosts.saveAndDownload'), showProgress: true, body:
+    showDialog({ logClass: 'hosts-sources', title: t('hosts.sources'), confirm: t('hosts.saveAndDownload'), showProgress: true, body:
       `<label class="text-field">${e(t('hosts.activeLinks'))}<textarea name="sources" rows="9" spellcheck="false">${e(sources)}</textarea></label><p>${e(t('hosts.sourcesApplyHint'))}</p>`,
       async submit(form) {
         await api.saveSources(form.get('sources'));
@@ -594,7 +595,7 @@ async function handleAction(target) {
     if (!current.ready || current.error) return;
     const { profile, custom } = current.data;
     const options = DNS_PROFILES.map(value => ({ value, label: t(`dns.profile.${value}`) }));
-    showDialog({ title: t('dns.title'), body: radioOptions(options, profile, 'dns-profile') +
+    showDialog({ logClass: 'dns-editor', title: t('dns.title'), body: radioOptions(options, profile, 'dns-profile') +
       `<fieldset id="custom-dns-fields" ${profile === 'custom' ? '' : 'hidden disabled'}>` +
       textField(t('dns.primary'), custom[0], { name: 'dns-primary', placeholder: '9.9.9.11' }) +
       textField(t('dns.secondary'), custom[1], { name: 'dns-secondary', required: false, placeholder: '149.112.112.11' }) +
@@ -630,7 +631,7 @@ async function handleAction(target) {
   }
   if (action === 'checkpoint-create') {
     if (!configReady(state)) throw new Error(t('ui.saveBlocked'));
-    confirmAction(t('ui.checkpointCreate'), t('ui.checkpointCreateDesc'), 'config:checkpoint',
+    confirmAction('checkpoint-create', t('ui.checkpointCreate'), t('ui.checkpointCreateDesc'), 'config:checkpoint',
       () => api.createCheckpoint(), { reload: ['config'] });
     return;
   }
@@ -640,7 +641,7 @@ async function handleAction(target) {
     const status = await api.inspectCheckpoint();
     if (!status.available) throw new Error(t('ui.checkpointMissing'));
     if (!status.changed_keys.length) throw new Error(t('ui.checkpointNoChanges'));
-    showDialog({ title: t('ui.checkpointRestore'), confirm: t('common.confirm'),
+    showDialog({ logClass: 'checkpoint-restore', title: t('ui.checkpointRestore'), confirm: t('common.confirm'),
       body: `<p>${e(t('ui.checkpointDiff'))}</p><ul>${status.changes ? status.changes.map(change =>
         `<li class="checkpoint-change"><strong>${e(change.key)}</strong><code>${e(change.current ?? t('ui.absent'))} → ${e(change.saved ?? t('ui.absent'))}</code></li>`).join('') :
         status.changed_keys.map(key => `<li><code>${e(key)}</code></li>`).join('')}</ul><p>${e(t('ui.checkpointRestoreDesc'))}</p>`,
@@ -659,12 +660,12 @@ async function handleAction(target) {
     const { id, path } = target.dataset;
     const nativeOnly = getModule(id).nativeOnly;
     const remove = () => api.removeModuleRule(id, path);
-    confirmAction(t('ui.removeRule'), path, `module:${id}:rule:${path}`, () => nativeOnly ? remove() : saveModuleRules(id, remove), { reload: ['modules'], success: nativeOnly ? 'ui.nativeModeSaved' : moduleApplyMessage });
+    confirmAction('rule-remove', t('ui.removeRule'), path, `module:${id}:rule:${path}`, () => nativeOnly ? remove() : saveModuleRules(id, remove), { reload: ['modules'], success: nativeOnly ? 'ui.nativeModeSaved' : moduleApplyMessage });
     return;
   }
   if (action === 'module-filter') {
     const options = [{ value: 'all', label: t('ui.all') }, ...modes(), { value: 'active', label: t('ui.mounted') }, { value: 'xposed', label: t('ui.xposedFramework') }, { value: 'zygisk-provider', label: t('ui.zygiskProvider') }];
-    showDialog({ title: t('ui.filter'), body: radioOptions(options, state.moduleFilter), submit(form) { state.moduleFilter = form.get('value'); render(); return true; } }); return;
+    showDialog({ logClass: 'module-filter', title: t('ui.filter'), body: radioOptions(options, state.moduleFilter), submit(form) { state.moduleFilter = form.get('value'); render(); return true; } }); return;
   }
   if (action === 'log-type') {
     if (state.logType === target.dataset.type) return;
@@ -709,17 +710,17 @@ async function handleAction(target) {
   }
   if (action === 'clear-logs') {
     if (state.logType !== 'system') return;
-    confirmAction(t('ui.clearLogs'), t('ui.clearLogsDesc'), 'logs:clear', () => api.clearLogs(), { reload: ['logs'] }); return;
+    confirmAction('clear-logs', t('ui.clearLogs'), t('ui.clearLogsDesc'), 'logs:clear', () => api.clearLogs(), { reload: ['logs'] }); return;
   }
   if (action === 'hide-add') { addHideRule(target.dataset.path); return; }
   if (action === 'hide-remove') {
     const path = target.dataset.path;
-    confirmAction(t('ui.removeRule'), path, `hide:${path}`, () => api.removeUserHideRule(path), { reload: ['userRules', 'rules'] }); return;
+    confirmAction('hide-remove', t('ui.removeRule'), path, `hide:${path}`, () => api.removeUserHideRule(path), { reload: ['userRules', 'rules'] }); return;
   }
   if (action === 'partition-add') { addPartition(); return; }
   if (action === 'partition-remove') {
     const name = target.dataset.name;
-    showDialog({ title: t('ui.deletePartition'), body: `<p><code>${e(name)}</code></p>`, confirm: t('ui.remove'), submit: () => saveConfig('partitions', state.resources.config.data.partitions.filter(item => item !== name)) }); return;
+    showDialog({ logClass: 'partition-remove', title: t('ui.deletePartition'), body: `<p><code>${e(name)}</code></p>`, confirm: t('ui.remove'), submit: () => saveConfig('partitions', state.resources.config.data.partitions.filter(item => item !== name)) }); return;
   }
   if (action === 'partition-scan') {
     if (!configReady(state)) return;
@@ -732,14 +733,14 @@ async function handleAction(target) {
   }
   if (action === 'kmi-edit') { editKmi(); return; }
   if (action === 'recovery-reset') {
-    confirmAction(t('ui.recoveryResetConfirm'), t('ui.recoveryResetConfirmDesc'), 'recovery:reset', () => api.resetRecovery(), { reload: ['recovery', 'system', 'modules'], success: 'ui.recoveryResetDone' });
+    confirmAction('recovery-reset', t('ui.recoveryResetConfirm'), t('ui.recoveryResetConfirmDesc'), 'recovery:reset', () => api.resetRecovery(), { reload: ['recovery', 'system', 'modules'], success: 'ui.recoveryResetDone' });
     return;
   }
   if (action === 'lkm-load' || action === 'lkm-unload') {
     const lkm = state.resources.lkm;
     if (!lkm.ready || lkm.error || lkm.data.builtin || lkm.data.external_management === false) return;
     const load = action === 'lkm-load';
-    confirmAction(t(load ? 'ui.loadConfirm' : 'ui.unloadConfirm'), t(load ? 'ui.loadConfirmDesc' : 'ui.unloadConfirmDesc'), load ? 'lkm:load' : 'lkm:unload', () => load ? api.lkmLoad() : api.lkmUnload(), { reload: ['lkm', 'system', 'modules'] });
+    confirmAction(load ? 'lkm-load' : 'lkm-unload', t(load ? 'ui.loadConfirm' : 'ui.unloadConfirm'), t(load ? 'ui.loadConfirmDesc' : 'ui.unloadConfirmDesc'), load ? 'lkm:load' : 'lkm:unload', () => load ? api.lkmLoad() : api.lkmUnload(), { reload: ['lkm', 'system', 'modules'] });
   }
 }
 // WebView can consume the compatibility click when a tap stops a fling.
@@ -774,7 +775,12 @@ function installDockTaps(dock) {
 
 document.addEventListener('click', event => {
   const target = event.target.closest?.('[data-tab],[data-action]');
-  if (!target || target.disabled) return;
+  if (target?.disabled) return;
+  if (!dialog.open && !target?.dataset.tab && isSessionLogging()) {
+    const label = cardClass(event.target, target);
+    if (label !== '-') noteInteraction('card-click', undefined, label);
+  }
+  if (!target) return;
   if (target.dataset.tab) { if (!dialog.open) navigation.tab(target.dataset.tab); return; }
   if (target.dataset.action === 'open-about') {
     if (getRuntimeMode() === 'mock' || event.defaultPrevented) return;
@@ -810,6 +816,10 @@ document.addEventListener('input', event => {
   }
 });
 document.addEventListener('change', event => {
+  if (!dialog.open && isSessionLogging() && event.target.matches?.('md-switch:not([disabled])')) {
+    const label = cardClass(event.target);
+    if (label !== '-') noteInteraction('card-change', undefined, label);
+  }
   if (event.target.id === 'background-file') {
     const file = event.target.files?.[0];
     event.target.value = '';
@@ -925,6 +935,6 @@ if (!state.preview) {
 }
 void store.refresh([...new Set(['config', 'system', 'modules', 'storage', 'lkm', 'recovery', 'meta', 'kasumiConflicts', ...pageResources(state.route)])]);
 if (!state.preview && preference('kagami_experimental_ack', '') !== 'true') {
-  showDialog({ title: t('ui.experimental'), body: `<p>${e(t('ui.experimentalBody'))}</p>`, confirm: t('ui.understand'), requiredAck: true, submit() { storePreference('kagami_experimental_ack', 'true'); return true; } });
+  showDialog({ logClass: 'experimental', title: t('ui.experimental'), body: `<p>${e(t('ui.experimentalBody'))}</p>`, confirm: t('ui.understand'), requiredAck: true, submit() { storePreference('kagami_experimental_ack', 'true'); return true; } });
 }
 schedulePoll();

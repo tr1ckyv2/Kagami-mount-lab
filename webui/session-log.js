@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Keep only fixed categories. Never record user input, mutation keys or error text.
+import { surfaceClass } from './diagnostic-classes.js';
 const events = [];
 let recording = false;
 const topics = new Set('start status modules kasumi hosts settings render config system storage lkm recovery userRules rules meta logs conflicts kasumiConflicts dns write performance script promise export'.split(' '));
@@ -19,11 +20,13 @@ export function sessionLog() {
 // Sample only during interactions. rAF cadence is a WebView proxy, not GPU timing.
 const limit = 30;
 const tabs = new Set(['status', 'modules', 'kasumi', 'hosts', 'settings']);
-const actions = new Set(['scroll', 'tab', 'dialog-open', 'dialog-close']);
+const actions = new Set(['scroll', 'tab', 'dialog-open', 'dialog-close', 'card-click', 'card-change']);
 const reads = new Set('config system modules storage lkm recovery userRules rules meta logs conflicts kasumiConflicts hosts dns'.split(' '));
 const hitches = [], longFrames = [], completions = new Map();
 let tab = 'status', action = '-', actionAt = -Infinity, observer;
+let surface = '-', surfaceAt = -Infinity;
 function visible() { return recording && !globalThis.document?.hidden; }
+export function isSessionLogging() { return visible(); }
 function keep(list, value) {
   if (list.length === limit) list.shift();
   list.push(value);
@@ -31,11 +34,12 @@ function keep(list, value) {
 export function noteRead(name) {
   if (visible() && reads.has(name)) completions.set(name, performance.now());
 }
-export function noteInteraction(kind, nextTab) {
+export function noteInteraction(kind, nextTab, label) {
   if (!visible() || !actions.has(kind)) return;
   if (tabs.has(nextTab)) tab = nextTab;
   action = kind;
   actionAt = performance.now();
+  if (kind !== 'scroll') { surface = surfaceClass(label); surfaceAt = actionAt; }
   sampleFrames();
 }
 export function observeFrames(nextTab) {
@@ -64,14 +68,14 @@ export function observeFrames(nextTab) {
 // Late observer deliveries are correlated at export, by maximum time overlap.
 export function hitchSummary() {
   if (!visible()) return '';
-  return hitches.map(({ start, end, tab, action, names }) => {
+  return hitches.map(({ start, end, tab, action, names, surface }) => {
     let best, overlap = 0;
     for (const frame of longFrames) {
       const shared = Math.min(end, frame.end) - Math.max(start, frame.start);
       if (shared > overlap) { overlap = shared; best = frame; }
     }
     return [Math.round(end), Math.round(end - start), tab, action, names,
-      best ? Math.round(best.duration) : '-', best ? Math.round(best.blockingDuration) : '-'].join(' ');
+      best ? Math.round(best.duration) : '-', best ? Math.round(best.blockingDuration) : '-', surface].join(' ');
   }).join('|');
 }
 const frames = { count: 0, elapsed: 0, uneven: 0, long: 0, stalls: 0, worst: 0 };
@@ -95,7 +99,8 @@ function frame(now) {
       }
       keep(hitches, { start: previous, end: now, tab,
         action: now >= actionAt && now - actionAt <= 600 ? action : '-',
-        names: names.join(',') || '-' });
+        names: names.join(',') || '-',
+        surface: now >= surfaceAt && now - surfaceAt <= 600 ? surface : '-' });
     }
     if (delta >= 100) frames.stalls++;
   }
@@ -121,7 +126,8 @@ export function suspendTrace() {
   until = 0;
   completions.clear();
   action = '-';
-  actionAt = -Infinity;
+  actionAt = surfaceAt = -Infinity;
+  surface = '-';
 }
 
 export function setSessionLogging(enabled) {
