@@ -45,6 +45,12 @@ public:
 private:
     int saved_ = errno;
 };
+bool diagnostics_enabled() noexcept {
+    const ErrnoGuard saved;
+    const auto marker = runtime_data_dir() / "diagnostic-logging.enabled";
+    struct stat st{};
+    return lstat(marker.c_str(), &st) == 0 && S_ISREG(st.st_mode) && st.st_nlink == 1;
+}
 struct Rotation {
     std::string boot;
     char phase = 'R';
@@ -180,7 +186,7 @@ void set_debug_enabled(bool value) noexcept {
     debug_enabled.store(value);
 }
 bool enabled(Level level) noexcept {
-    return level != Level::Debug || debug_enabled.load();
+    return (level != Level::Debug || debug_enabled.load()) && diagnostics_enabled();
 }
 
 std::string timestamp() {
@@ -209,6 +215,8 @@ std::string timestamp() {
 bool prepare_boot_log(std::string& error, const std::string& boot_id) {
     error.clear();
     const ErrnoGuard saved;
+    if (!diagnostics_enabled())
+        return true;
     const auto path = runtime_log_file();
     if (!prepare_private_directory(path.parent_path(), error))
         return false;

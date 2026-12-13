@@ -14,7 +14,16 @@ mkdir -p "$BASE_DIR" "$BASE_DIR/run"
 # Keep daemon.log scoped to this boot's mount attempt. Android normally has not
 # synchronized wall-clock time at post-fs-data; kagamid labels those lines as
 # early-boot instead of inventing a 1970 date.
-: >"$LOG_FILE"
+if [ -f "$BASE_DIR/diagnostic-logging.enabled" ]; then
+    : >"$LOG_FILE"
+fi
+prepare_component() {
+    local script="$1" notice="$2" target=/dev/null
+    if [ -f "$BASE_DIR/diagnostic-logging.enabled" ]; then target="$LOG_FILE"; fi
+    /system/bin/sh "$MODDIR/$script" prepare >>"$target" 2>&1 || {
+        [ -f "$BASE_DIR/diagnostic-logging.enabled" ] && printf '%s\n' "$notice" >>"$LOG_FILE"
+    }
+}
 chmod 0755 "$MODDIR/kagamid" 2>/dev/null || true
 
 boot_id=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)
@@ -32,8 +41,9 @@ if [ -x "$MODDIR/kagamid" ]; then
     if [ "${KSU_LATE_LOAD:-0}" = "1" ]; then
         set -- --late-load
     fi
-    /system/bin/sh "$MODDIR/apks.sh" prepare >>"$LOG_FILE" 2>&1 || echo "APK preparation failed" >>"$LOG_FILE"
-    /system/bin/sh "$MODDIR/hosts.sh" prepare >>"$LOG_FILE" 2>&1 || echo "Built-in hosts preparation skipped" >>"$LOG_FILE"
+    prepare_component apks.sh 'APK preparation failed'
+    prepare_component hosts.sh 'Built-in hosts preparation skipped'
+
     KAGAMI_ALLOW_DAEMON_START=1 "$MODDIR/kagamid" module mount-all "$@" >/dev/null 2>&1
     record_result "$?"
 else

@@ -114,11 +114,46 @@ else:
     assert append() == actual
 
 
+def check_diagnostic_opt_in(source, root):
+    root.mkdir()
+    out = root / "Downloads"
+    out.mkdir()
+    state = root / "state"
+    marker = state / "diagnostic-logging.enabled"
+    script = (source / "diagnostics.sh").read_text(encoding="utf-8")
+    script = script.replace('privacy_base=/data/adb/kagami_mount_lab',
+                            "privacy_base=" + shlex.quote(str(state)))
+    script = script.replace('dest=/sdcard/Download', "dest=" + shlex.quote(str(out)))
+    script = script.replace('export PATH=/system/bin:/system/xbin', '')
+    script = script.replace('$(id -u)', '0')
+    fixture = root / "diagnostics.sh"
+    fixture.write_text(script, encoding="utf-8")
+
+    def run(*args):
+        return subprocess.run(["sh", str(fixture), *args], text=True, capture_output=True)
+
+    assert run("--logging-state").stdout.strip() == "disabled"
+    assert not run().returncode == 0
+    assert not state.exists() and not list(out.iterdir())
+    assert run("--set-logging", "enabled").stdout.strip() == "enabled"
+    assert marker.is_file()
+    assert run("--logging-state").stdout.strip() == "enabled"
+    assert run("--set-logging", "disabled").stdout.strip() == "disabled"
+    assert not marker.exists()
+    target = root / "do-not-change"
+    target.write_text("untouched", encoding="utf-8")
+    marker.symlink_to(target)
+    assert run("--logging-state").stdout.strip() == "disabled"
+    assert run("--set-logging", "enabled").returncode != 0
+    assert target.read_text(encoding="utf-8") == "untouched"
+
+
 def main():
     source = Path(__file__).resolve().parents[1] / "module"
     with tempfile.TemporaryDirectory(prefix="kagami-module-scripts-") as temporary:
         root = Path(temporary)
         check_hosts_normalization(source, root / "feeds")
+        check_diagnostic_opt_in(source, root / "diagnostic")
         module = root / "module with spaces"
         state = root / "state"
         calls = root / "calls.jsonl"

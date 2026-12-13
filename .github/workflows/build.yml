@@ -43,6 +43,8 @@ jobs:
           python3 tests/telegram_caption_test.py
           c++ -std=c++17 -Wall -Wextra -Werror -Isrc tests/native/mount_diagnostics_test.cpp -o /tmp/kagami-mount-diagnostics-test
           /tmp/kagami-mount-diagnostics-test
+          c++ -std=c++20 -Wall -Wextra -Werror -Iinclude -Isrc tests/native/diagnostic_log_test.cpp src/core/log.cpp src/core/runtime.cpp -o /tmp/kagami-diagnostic-log-test
+          /tmp/kagami-diagnostic-log-test
       - name: Setup Android NDK
         uses: nttld/setup-ndk@v1
         id: setup-ndk

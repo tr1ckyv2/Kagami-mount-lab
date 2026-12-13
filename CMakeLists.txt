@@ -76,6 +76,15 @@ if(KAGAMI_BUILD_NATIVE_TESTS)
     target_compile_options(mount_diagnostics_test PRIVATE -Wall -Wextra -Wpedantic -UNDEBUG)
     add_test(NAME mount_diagnostics COMMAND mount_diagnostics_test)
 
+    add_executable(diagnostic_log_test
+        tests/native/diagnostic_log_test.cpp
+        src/core/log.cpp
+        src/core/runtime.cpp
+    )
+    target_include_directories(diagnostic_log_test PRIVATE include src)
+    target_compile_options(diagnostic_log_test PRIVATE -Wall -Wextra -Wpedantic -UNDEBUG)
+    add_test(NAME diagnostic_log COMMAND diagnostic_log_test)
+
     if(CMAKE_HOST_UNIX)
         find_package(Python3 REQUIRED COMPONENTS Interpreter)
         add_test(NAME module_scripts COMMAND ${Python3_EXECUTABLE}

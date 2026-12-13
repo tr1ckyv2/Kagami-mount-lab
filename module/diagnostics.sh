@@ -6,7 +6,28 @@ ui_events=${1:-}
 ui_frames=${2:-}
 export PATH=/system/bin:/system/xbin
 dest=/sdcard/Download
-[ "$(id -u)" = 0 ] || { echo 'Diagnostic export requires root.' >&2; exit 1; }
+privacy_base=/data/adb/kagami_mount_lab
+logging_marker="$privacy_base/diagnostic-logging.enabled"
+[ "$(id -u)" = 0 ] || { echo 'Diagnostics require root.' >&2; exit 1; }
+logging_enabled() { [ -f "$logging_marker" ] && [ ! -L "$logging_marker" ]; }
+logging_state() {
+  if logging_enabled; then echo enabled; else echo disabled; fi
+}
+case "$ui_events" in
+  --logging-state) logging_state; exit 0 ;;
+  --set-logging)
+    case "$ui_frames" in
+      enabled)
+        if ! logging_enabled; then
+          mkdir -p "$privacy_base" && (set -C; : >"$logging_marker") || exit 1
+        fi ;;
+      disabled) rm -f "$logging_marker" || exit 1 ;;
+      *) exit 2 ;;
+    esac
+    logging_state
+    exit 0 ;;
+esac
+logging_enabled || { echo 'Diagnostic logging is disabled.' >&2; exit 1; }
 [ -d "$dest" ] && [ -w "$dest" ] || { echo 'Downloads is not writable.' >&2; exit 1; }
 stamp=$(date +%Y%m%d-%H%M%S) || exit 1
 tmp=$(mktemp "$dest/.kagami-diagnostics-$stamp-XXXXXX") || exit 1
@@ -209,6 +230,7 @@ echo 'END_OF_REPORT'
 }
 (collect) > "$tmp" || { echo 'Could not collect diagnostics.' >&2; exit 1; }
 [ -s "$tmp" ] || { echo 'Diagnostic report was empty.' >&2; exit 1; }
+logging_enabled || { echo 'Diagnostic logging was disabled.' >&2; exit 1; }
 mv -n "$tmp" "$file" || exit 1
 [ ! -e "$tmp" ] && [ -f "$file" ] || { echo 'Could not save the diagnostic report.' >&2; exit 1; }
 printf '%s\n' "$file"

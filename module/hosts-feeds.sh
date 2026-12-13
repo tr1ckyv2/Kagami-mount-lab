@@ -147,7 +147,10 @@ case "${1:-}" in
             now=$(date +%s)
             case "$hours" in 6|12|24|48|168)
                 if [ "$mode" != off ] && { [ "$now" -lt "$last" ] || [ $((now-last)) -ge $((hours*3600)) ]; }; then
-                    sh "$0" refresh || true
+                    if ! sh "$0" refresh >/dev/null 2>&1 &&
+                       [ -f "$base/diagnostic-logging.enabled" ]; then
+                        echo 'Scheduled Hosts refresh failed.' >>"$base/daemon.log"
+                    fi
                 fi ;;
             esac
             sleep 300

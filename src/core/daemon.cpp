@@ -400,27 +400,26 @@ int start_background(output::Context& destination, bool report_status) {
     }
     if (pid == 0) {
         setsid();
-        const int null_fd = open("/dev/null", O_RDONLY);
-        if (null_fd >= 0) {
-            dup2(null_fd, STDIN_FILENO);
-            close(null_fd);
-        }
-        const int log_fd = open(runtime_log_file().c_str(),
-                                O_CREAT | O_WRONLY | O_APPEND | O_CLOEXEC | O_NOFOLLOW, 0600);
-        if (log_fd >= 0) {
-            dup2(log_fd, STDOUT_FILENO);
-            dup2(log_fd, STDERR_FILENO);
-            close(log_fd);
-        }
-        const int exit_code = serve_foreground(destination);
-        if (destination.error) {
-            (void)output::write_fd(STDERR_FILENO,
-                                   "Kagami: command output exceeds prepared capacity\n");
+        // Do not keep daemon.log open across an opt-out or a rotation.
+        // Detached controller diagnostics go through the same gated writer.
+        const int null_fd = open("/dev/null", O_RDWR);
+        if (null_fd < 0 || dup2(null_fd, STDIN_FILENO) < 0 || dup2(null_fd, STDOUT_FILENO) < 0 ||
+            dup2(null_fd, STDERR_FILENO) < 0) {
+            append_log("failed to detach standard streams", logging::Level::Error);
             _exit(1);
         }
-        const bool out_ok = output::write_fd(STDOUT_FILENO, destination.out.view());
-        const bool err_ok = output::write_fd(STDERR_FILENO, destination.err.view());
-        _exit(out_ok && err_ok ? exit_code : 1);
+        if (null_fd > STDERR_FILENO)
+            close(null_fd);
+        const int exit_code = serve_foreground(destination);
+        if (destination.error) {
+            append_log("command output exceeds prepared capacity", logging::Level::Error);
+            _exit(1);
+        }
+        if (!destination.err.view().empty()) {
+            append_log(std::string(destination.err.view()),
+                       exit_code == 0 ? logging::Level::Warning : logging::Level::Error);
+        }
+        _exit(exit_code);
     }
 
     for (int i = 0; i < 20; ++i) {

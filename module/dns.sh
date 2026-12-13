@@ -109,7 +109,8 @@ retry_ipv4() (
 )
 case "${1:-}" in
     export-log)
-        # Export existing resolver events only when the user requests them.
+        # Never read resolver logs unless logging is explicitly enabled and requested.
+        [ -f "$base/diagnostic-logging.enabled" ] || fail 'Diagnostic logging is disabled.'
         dir=/sdcard/Download
         mkdir -p "$base" "$dir"
         tmp=$(mktemp "$base/.dns-events.XXXXXX")
@@ -189,8 +190,13 @@ PROFILE
         # The early hook must never wait for a SettingsProvider round trip.
         echo 'pending (Android settings)' > "$state/status"
         (
-            exec </dev/null >> "$state/retry.log" 2>&1
+            exec </dev/null >/dev/null 2>&1
             retry_ipv4 "$mode" "$2" "$3"
+            result=$?
+            if [ -f "$base/diagnostic-logging.enabled" ]; then
+                printf 'DNS retry completed: exit %s\n' "$result" >>"$state/retry.log"
+            fi
+            exit "$result"
         ) &
         echo 'IPv4 DNS pending: waiting for Android Private DNS settings.' ;;
     *) exit 2 ;;
