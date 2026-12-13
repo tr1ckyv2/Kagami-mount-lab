@@ -10,7 +10,7 @@ import { DNS_PROFILES } from './dns.js';
 import { createNavigation } from './navigation.js';
 import { bootReport } from './boot-report.js';
 import { compareOfflineReports, MAX_REPORT_LENGTH, parseOfflineReport, redactOfflineComparison, redactOfflineReport } from './offline-report.js';
-import { TABS, FIELDS, configReady, configValue, hostsKasumiReady, renderPage, pageTitle, pageResources, moduleResults, logResults } from './pages.js';
+import { TABS, FIELDS, configReady, configValue, hostsKasumiReady, hostsScheduleHours, renderPage, pageTitle, pageResources, moduleResults, logResults } from './pages.js';
 import { e, t, setLanguage, icon, iconButton, button, patchHtml, radioOptions, textField, modeLabel } from './ui.js';
 
 function preference(key, fallback) {
@@ -487,10 +487,16 @@ async function handleAction(target) {
   if (action === 'retry-mutation') { await state.mutations[target.dataset.key]?.retry(); return; }
   if (action === 'preference') { editPreference(target.dataset.key); return; }
   if (action === 'hosts-hours') {
-    const { hours } = await api.hostsStatus();
-    const options = [0, 6, 12, 24, 48, 168].map(value => ({ value, label: value ? `Every ${value} hours` : 'Off' }));
+    const hours = hostsScheduleHours(state);
+    if (hours == null) return;
+    const intervals = [...new Set([0, 6, 12, 24, 48, 168, hours])].sort((a, b) => a - b);
+    const options = intervals.map(value => ({ value, label: value ? `Every ${value} hours` : 'Off' }));
     showDialog({ title: 'Automatic updates', body: radioOptions(options, hours), async submit(form) {
-      await api.hostsHours(form.get('value')); await store.refresh(['hosts']); return true;
+      const value = form.get('value');
+      if (value === String(hours)) return true;
+      await api.hostsHours(value);
+      await store.refresh(['hosts']);
+      return true;
     } });
     return;
   }

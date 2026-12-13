@@ -24,7 +24,7 @@ const icons = [
   'languages', 'terminal', 'boxes', 'memory-stick', 'logs', 'link',
   'search', 'arrow-left', 'ellipsis-vertical', 'loader-circle', 'plus', 'trash-2',
   'pencil', 'folder', 'hard-drive', 'sliders-horizontal', 'filter', 'copy',
-  'download', 'eye-off', 'file-text', 'git-branch', 'list', 'save',
+  'download', 'eye-off', 'file-text', 'git-branch', 'list', 'save', 'history',
   'power', 'rotate-ccw', 'wrench', 'shield', 'check-check',
 ];
 

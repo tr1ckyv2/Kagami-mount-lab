@@ -307,6 +307,11 @@ export function hostsKasumiReady(s) {
   return system.ready && !system.error && system.data?.kasumiAvailable &&
     lkm.ready && !lkm.error && (lkm.data?.loaded || lkm.data?.builtin);
 }
+export function hostsScheduleHours(state) {
+  const resource = state.resources.hosts;
+  const hours = resource.data?.hours;
+  return resource.ready && !resource.error && Number.isSafeInteger(hours) && hours >= 0 ? hours : null;
+}
 function hostsPage(s) {
   const status = data(s, 'hosts');
   const kasumiReady = hostsKasumiReady(s);
@@ -335,10 +340,11 @@ function hostsPage(s) {
     ['kasumi', 'magic'].includes(status.mounted) &&
     s.resources.hosts.ready && !s.resources.hosts.error && !status.conflict &&
     s.mutations['hosts:live']?.phase !== 'saving';
+  const hours = hostsScheduleHours(s);
   const actions = [
     ['Hosts sources', 'Manage and download blocklists', 'hosts-sources'],
     [t('hosts.inspect.title'), t('hosts.inspect.hint'), 'hosts-inspect-domain'],
-    ['Automatic updates', status.hours == null ? '—' : status.hours ? `Every ${status.hours} hours` : 'Off', 'hosts-hours'],
+    ['Automatic updates', hours == null ? '—' : hours ? `Every ${hours} hours` : 'Off', 'hosts-hours'],
     ['Whitelist', 'Allow exact domains', 'hosts-allow'],
     ['Blacklist', 'Block exact domains', 'hosts-deny'],
   ];
@@ -369,7 +375,7 @@ function hostsPage(s) {
       `<p class="supporting">${e(status.conflict ? `Remove ${status.conflict} to enable hosts.`
         : automaticFallback && !bootFallback ? 'OverlayFS will be used at boot if Kasumi is unavailable.'
           : t('ui.nextBoot'))}</p>`) +
-    section('Systemless hosts', list(actions.map(([title, subtitle, action]) => row({ title, subtitle, action, symbol: 'list' })).join(''))) +
+    section('Systemless hosts', list(actions.map(([title, subtitle, action]) => row({ title, subtitle, action, symbol: 'list', disabled: action === 'hosts-hours' && hours == null })).join(''))) +
     section('Last successful download', info((status.feeds || []).map(({ url, stamp }) => [url, stamp ? new Date(stamp * 1000).toLocaleString() : 'Never'])),
       { key: 'hosts-downloads' });
 }
