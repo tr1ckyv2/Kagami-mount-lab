@@ -603,6 +603,55 @@ try {
       await assertNoOverflow(page);
     }, { query: "?tab=settings&view=about" });
 
+    await runCase(project, "about-ci-update-telegram", async page => {
+      await page.setViewportSize({ width: 320, height: 720 });
+      const api = "https://api.github.com/repos/tr1ckyv2/Kagami-mount-lab/";
+      const installed = Number(process.env.GITHUB_RUN_NUMBER || 0);
+      const localBundle = project === "bundle" && !installed;
+      // The source path uses the same build number as the bundled CI path.
+      const buildNumber = installed || 138;
+      if (project === "source") {
+        await page.addInitScript(number => { globalThis.__KG_RUN__ = number; }, buildNumber);
+        await page.reload({ waitUntil: "networkidle" });
+      }
+      let latest = buildNumber + 1;
+      await page.route(api + "releases/latest", route => route.fulfill({ json: {
+        tag_name: "v0.1.8", assets: [{ name: "kagami_mount_lab-v0.1.8.zip" }],
+      } }));
+      await page.route(api + "actions/workflows/build.yml/runs?*", route => route.fulfill({ json: {
+        workflow_runs: [{ event: "push", run_number: latest, id: 9841, head_sha: "a".repeat(40) }],
+      } }));
+      const banner = page.locator(selector("check-updates"));
+      const credit = banner.locator(".update-banner-credit");
+      assert.equal(await credit.textContent(), "tr1ckyv2");
+      const box = await banner.boundingBox();
+      const mark = await credit.boundingBox();
+      const label = await banner.locator(".update-banner-label").boundingBox();
+      assert.ok(mark.x < box.x + box.width / 4 && mark.y > box.y + box.height / 2);
+      assert.ok(mark.x + mark.width <= label.x, "the credit must not cover the update button text");
+      await banner.click();
+      const status = page.locator(".update-results");
+      if (localBundle) {
+        const link = status.getByText("Local build · CI comparison unavailable", { exact: true });
+        await link.waitFor();
+        assert.equal(await link.getAttribute("data-action"), "open-about");
+      } else {
+        const link = status.getByRole("link", { name: "A new CI build is available" });
+        assert.equal(await link.getAttribute("href"), "https://t.me/tr1ckyscrappylab");
+        const original = page.url();
+        await link.click();
+        await waitForCommand(page, "tg://resolve?domain=tr1ckyscrappylab");
+        assert.equal(page.url(), original, "Telegram opens outside the WebUI");
+        latest--;
+        await banner.click();
+        const current = status.getByRole("link", { name: "You’re using the latest CI build" });
+        assert.equal(await current.getAttribute("data-action"), "open-about");
+        assert.match(await current.getAttribute("href"), /actions\/runs\/9841$/);
+      }
+      assert.equal(await status.getByRole("link").first().getAttribute("data-action"), "open-about");
+      await assertNoOverflow(page);
+    }, { query: "?tab=settings&view=about" });
+
     await runCase(project, "hosts-editor", async (page) => {
       await navigate(page, "hosts");
       await page.getByRole("button", { name: "Magic Mount", exact: true }).click();
