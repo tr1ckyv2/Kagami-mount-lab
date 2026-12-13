@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { LANGUAGE_OPTIONS } from './i18n.js';
 import { bootReport } from './boot-report.js';
-import { e, t, icon, iconButton, button, row, section, info, badge, empty, notice, resourceState, modeLabel, search } from './ui.js';
+import { e, t, getLanguage, icon, iconButton, button, row, section, info, badge, empty, notice, resourceState, modeLabel, search } from './ui.js';
 
 export const TABS = [
   { id: 'status', label: 'nav.status', icon: 'activity' },
@@ -183,27 +183,42 @@ function status(s) {
 }
 // Successful reads replace the array; never reuse search labels across snapshots.
 const moduleSearchIndexes = new WeakMap();
-function moduleSearchIndex(snapshot) {
+const emptyModuleSnapshot = [];
+function moduleSearchIndex(snapshot, locale, readFailed) {
   let index = moduleSearchIndexes.get(snapshot);
   if (!index) {
-    index = snapshot.filter(module => module.id !== 'kagami_mount_lab')
+    const entries = snapshot.filter(module => module.id !== 'kagami_mount_lab')
       .map(module => ({ module, text: `${module.name} ${module.id} ${module.description}`.toLocaleLowerCase() }));
+    index = { entries, rows: new WeakMap(), locale, readFailed };
     moduleSearchIndexes.set(snapshot, index);
+  } else if (index.locale !== locale || index.readFailed !== readFailed) {
+    index.rows = new WeakMap();
+    index.locale = locale;
+    index.readFailed = readFailed;
   }
   return index;
 }
+function moduleRow(module, readFailed) {
+  return `<button type="button" class="list-row module-row" data-action="module-detail" data-id="${e(module.id)}" data-key="${e(module.id)}"><span class="row-symbol">${icon('layers')}</span><span class="row-copy"><strong title="${e(module.name)}">${e(module.name)}</strong><small>${e(module.id)}${module.version ? ` · ${e(module.version)}` : ''}</small><span class="module-meta">${moduleBadges(module, readFailed)}</span></span>${icon('chevron-right', 'chevron')}<md-ripple></md-ripple></button>`;
+}
 export function moduleResults(s) {
   const resource = s.resources.modules;
-  if (!resource.ready || (s.moduleFilter === 'active' && resource.error)) return '';
+  const readFailed = Boolean(resource.error);
+  if (!resource.ready || (s.moduleFilter === 'active' && readFailed)) return '';
   const needle = s.moduleSearch.toLocaleLowerCase();
-  const modules = [];
-  for (const { module, text } of moduleSearchIndex(resource.data ?? [])) {
-    if (!text.includes(needle)) continue;
-    if (!matchesModuleFilter(module, s.moduleFilter)) continue;
-    modules.push(module);
+  const index = moduleSearchIndex(resource.data ?? emptyModuleSnapshot, getLanguage(), readFailed);
+  const rows = [];
+  for (const { module, text } of index.entries) {
+    if (!text.includes(needle) || !matchesModuleFilter(module, s.moduleFilter)) continue;
+    let rowMarkup = index.rows.get(module);
+    if (rowMarkup === undefined) {
+      rowMarkup = moduleRow(module, readFailed);
+      index.rows.set(module, rowMarkup);
+    }
+    rows.push(rowMarkup);
   }
-  if (!modules.length) return empty(t(s.moduleSearch || s.moduleFilter !== 'all' ? 'ui.noResults' : 'modules.noModules'));
-  return list(modules.map(module => `<button type="button" class="list-row module-row" data-action="module-detail" data-id="${e(module.id)}" data-key="${e(module.id)}"><span class="row-symbol">${icon('layers')}</span><span class="row-copy"><strong title="${e(module.name)}">${e(module.name)}</strong><small>${e(module.id)}${module.version ? ` · ${e(module.version)}` : ''}</small><span class="module-meta">${moduleBadges(module, Boolean(s.resources.modules.error))}</span></span>${icon('chevron-right', 'chevron')}<md-ripple></md-ripple></button>`).join(''));
+  if (!rows.length) return empty(t(s.moduleSearch || s.moduleFilter !== 'all' ? 'ui.noResults' : 'modules.noModules'));
+  return list(rows.join(''));
 }
 function modules(s) {
   return `<div class="toolbar" data-key="module-toolbar">${search('module-search', s.moduleSearch, t('modules.search'))}${iconButton('module-filter', 'filter', t('ui.filter'))}</div>
