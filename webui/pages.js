@@ -363,7 +363,12 @@ function settingsPage(s) {
 
     ${section(t('ui.checkpoint'), `<p class="supporting">${e(t('ui.checkpointScope'))}</p>${list(row({ title: t('ui.checkpointCreate'), symbol: 'save', action: 'checkpoint-create', disabled: !configReady(s) }) + row({ title: t('ui.checkpointRestore'), symbol: 'history', action: 'checkpoint-restore', disabled: !configReady(s) }))}${mutation(s, 'config:checkpoint')}${mutation(s, 'config:restore-checkpoint')}`, { key: 'checkpoint' })}
     ${section(t('ui.diagnostics'), settings(s, ['debug', 'verbose', 'enable_kernel_debug']), { key: 'logging-settings' })}
-    ${section(t('info.title'), list(viewRow('about', 'Kagami Mount Lab', data(s, 'meta').version || '—', 'info')), { key: 'about-link' })}`;
+    ${section(t('info.title'), list(viewRow('about', 'Kagami Mount Lab', data(s, 'meta').version || '—', 'info')), { key: 'about-link' })}
+    ${section(t('diag.title'), `<p class="supporting">${e(t('diag.description'))}</p>${list(row({
+      title: t('diag.export'), subtitle: t(s.diagnosticExport ? 'diag.exporting' : 'diag.downloads'),
+      symbol: 'download', action: 'export-diagnostics', key: 'export-diagnostics',
+      disabled: Boolean(s.preview || s.diagnosticExport),
+    }))}`, { key: 'diagnose-export' })}`;
 }
 function lkmPage(s) {
   const lkm = data(s, 'lkm');
