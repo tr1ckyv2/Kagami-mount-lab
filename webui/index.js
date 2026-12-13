@@ -549,8 +549,8 @@ async function handleAction(target) {
   }
   if (action === 'hosts-sources') {
     const sources = await api.readSources();
-    showDialog({ title: t('hosts.sources'), confirm: 'Save and download', showProgress: true, body:
-      `<label class="text-field">Active HTTPS links · one per line<textarea name="sources" rows="9" spellcheck="false">${e(sources)}</textarea></label><p>Remove a link to disable it. Downloaded lists apply at the next boot with systemless hosts enabled.</p>`,
+    showDialog({ title: t('hosts.sources'), confirm: t('hosts.saveAndDownload'), showProgress: true, body:
+      `<label class="text-field">${e(t('hosts.activeLinks'))}<textarea name="sources" rows="9" spellcheck="false">${e(sources)}</textarea></label><p>${e(t('hosts.sourcesApplyHint'))}</p>`,
       async submit(form) {
         await api.saveSources(form.get('sources'));
         await api.refreshSources();

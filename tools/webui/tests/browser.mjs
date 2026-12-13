@@ -6,6 +6,7 @@ import { mkdir, readFile, readdir, stat, unlink, writeFile } from "node:fs/promi
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { installHostFixture } from "./browser.fixture.mjs";
+import { getMessages } from "../../../webui/messages.js";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const output = path.join(root, "build/webui-tests");
@@ -807,7 +808,10 @@ try {
         await check(locale, label);
         await page.reload({ waitUntil: "domcontentloaded" });
         await check(locale, label);
+        const messages = getMessages(locale);
+        await page.getByText(messages["appearance.backgroundImage"], { exact: true }).waitFor();
         await navigate(page, "hosts");
+        await page.getByRole("heading", { name: messages["hosts.card.live"], exact: true }).waitFor();
         const action = page.locator(selector("hosts-hours"));
         await action.getByText(schedule, { exact: true }).waitFor();
         await action.click();

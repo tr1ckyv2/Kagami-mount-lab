@@ -4,16 +4,22 @@ import { getTranslations, isRtlLanguage } from './i18n.js';
 import { getMessages } from './messages.js';
 
 let language = 'en';
+let activeMessages;
+let activeTranslations;
 export function getLanguage() { return language; }
 export function setLanguage(value) {
   language = value;
+  // Switch both catalogs together so the previous language is not retained.
+  activeTranslations = getTranslations(language);
+  activeMessages = getMessages(language);
   document.documentElement.lang = value;
   document.documentElement.dir = isRtlLanguage(value) ? 'rtl' : 'ltr';
 }
 const lookup = (dictionary, key) => key.split('.').reduce((value, part) => value?.[part], dictionary);
 export function t(key, values = {}) {
-  const result = String(getMessages(language)?.[key] ?? lookup(getTranslations(language), key)
-    ?? getMessages('en')[key] ?? lookup(getTranslations('en'), key) ?? key);
+  activeMessages ??= getMessages(language);
+  activeTranslations ??= getTranslations(language);
+  const result = String(activeMessages?.[key] ?? lookup(activeTranslations, key) ?? key);
   // Most labels contain no placeholders.
   return result.includes('{') ? result.replace(/\{(\w+)\}/g, (_, name) => String(values[name] ?? `{${name}}`)) : result;
 }

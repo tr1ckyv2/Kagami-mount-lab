@@ -334,10 +334,10 @@ function hostsPage(s) {
     : status.mode;
   const mountNames = { kasumi: 'Kasumi', overlay: 'OverlayFS', magic: 'Magic Mount' };
   const runtimeLabel = {
-    loaded: 'Hosts loaded', unloaded: 'Hosts not loaded', interrupted: 'Hosts load interrupted',
-    not_mounted: 'Hosts not mounted', not_prepared: 'Hosts not prepared',
-    unverified: 'Hosts status unverified', conflict: 'Hosts conflict',
-  }[status.live] ?? 'Hosts status unknown';
+    loaded: 'loaded', unloaded: 'notLoaded', interrupted: 'interrupted',
+    not_mounted: 'notMounted', not_prepared: 'notPrepared',
+    unverified: 'unverified', conflict: 'conflict',
+  }[status.live] ?? 'unknown';
   const liveOperation = status.live === 'loaded' ? 'unload' : 'load';
   const canToggle = ['loaded', 'unloaded', 'interrupted'].includes(status.live) &&
     ['kasumi', 'magic'].includes(status.mounted) &&
@@ -358,27 +358,27 @@ function hostsPage(s) {
     magic: 'Magic Mount uses a bind mount to present your hosts file at the system path.',
   }[status.mode];
   return (note ? `<p class="hosts-note">${e(note)}</p>` : '') + dnsRouting(s) + error(s, 'hosts') +
-    section('Live hosts', `<div class="runtime-overview" data-key="hosts-live-status"><span class="runtime-symbol">${icon('activity')}</span><div><h2>${e(runtimeLabel)}</h2><p>${e(mountNames[status.mounted] ?? 'No verified mount')}</p></div></div>` +
-      info([['Saved backend', mountNames[status.mode] ?? 'Off'], ['Prepared at boot', mountNames[status.prepared]],
-        ['Mount target', status.mounted ? '/system/etc/hosts' : null, true]]) +
+    section(t('hosts.card.live'), `<div class="runtime-overview" data-key="hosts-live-status"><span class="runtime-symbol">${icon('activity')}</span><div><h2>${e(t('hosts.card.' + runtimeLabel))}</h2><p>${e(mountNames[status.mounted] ?? t('hosts.card.unverifiedMount'))}</p></div></div>` +
+      info([[t('hosts.card.savedBackend'), mountNames[status.mode] ?? t('hosts.scheduleOff')], [t('hosts.card.preparedAtBoot'), mountNames[status.prepared]],
+        [t('hosts.card.mountTarget'), status.mounted ? '/system/etc/hosts' : null, true]]) +
       (bootFallback ? '<p class="supporting">Using OverlayFS fallback this boot.</p>' : '') +
       (status.mounted === 'overlay'
         ? '<p class="supporting">Live switching is unavailable for the staged OverlayFS copy.</p>'
         : '<p class="supporting">Live controls reuse this boot’s prepared list. Backend changes apply after reboot.</p>'),
-      { key: 'hosts-live', action: button('hosts-live', liveOperation === 'load' ? 'Load hosts' : 'Unload hosts',
+      { key: 'hosts-live', action: button('hosts-live', t(liveOperation === 'load' ? 'hosts.card.load' : 'hosts.card.unload'),
         { 'data-operation': liveOperation, disabled: !canToggle }) }) +
-    section('Blocking records', info([['Unique domains in last prepared hosts file', status.count?.toLocaleString()]]),
+    section(t('hosts.card.blockingRecords'), info([[t('hosts.card.uniqueDomains'), status.count?.toLocaleString()]]),
       { key: 'hosts-blocking' }) +
-    section('Protocol selection', list([['off', 'Off'], ['kasumi', kasumiReady ? 'Kasumi (Recommended)' : 'Kasumi (Load Kernel Module First)'],
+    section(t('hosts.card.protocol'), list([['off', t('hosts.scheduleOff')], ['kasumi', kasumiReady ? 'Kasumi (Recommended)' : 'Kasumi (Load Kernel Module First)'],
       ['overlay', 'OverlayFS'], ['magic', 'Magic Mount']].map(([value, label]) =>
-      row({ title: label, subtitle: value === 'overlay' && automaticFallback ? 'Automatic fallback' : '',
+      row({ title: label, subtitle: value === 'overlay' && automaticFallback ? t('hosts.card.automaticFallback') : '',
         action: 'hosts-protocol', data: { 'data-mode': value, 'aria-pressed': String(value === selected) },
         trailing: value === selected ? icon('check') : '<span></span>',
         disabled: !s.resources.hosts.ready || Boolean(s.resources.hosts.error || (status.conflict && value !== 'off') || (value === 'kasumi' && !kasumiReady)) })).join('')) +
       `<p class="supporting">${e(status.conflict ? `Remove ${status.conflict} to enable hosts.`
         : automaticFallback && !bootFallback ? 'OverlayFS will be used at boot if Kasumi is unavailable.'
           : t('ui.nextBoot'))}</p>`) +
-    section('Systemless hosts', list(actions.map(([title, subtitle, action]) => row({ title, subtitle, action, symbol: 'list', disabled: action === 'hosts-hours' && hours == null })).join(''))) +
+    section(t('hosts.card.systemless'), list(actions.map(([title, subtitle, action]) => row({ title, subtitle, action, symbol: 'list', disabled: action === 'hosts-hours' && hours == null })).join(''))) +
     section(t('hosts.lastDownload'), info((status.feeds || []).map(({ url, stamp }) => [url, stamp ? new Date(stamp * 1000).toLocaleString() : t('hosts.never')])),
       { key: 'hosts-downloads' });
 }
@@ -401,24 +401,24 @@ function settingsPage(s) {
       <small id="blur-hint">${e(t('appearance.blurHint'))}</small></span>
     <md-switch data-ui-blur aria-labelledby="blur-label" aria-describedby="blur-hint" ${!s.blur ? 'selected' : ''}></md-switch>
   </label>`;
-  const backgroundStatus = s.backgroundBusy ? 'Loading…'
-    : s.backgroundSet ? 'Custom image · Stored on this device'
+  const backgroundStatus = s.backgroundBusy ? t('appearance.loading')
+    : s.backgroundSet ? t('appearance.backgroundStored')
     : 'Night Sky Glass';
   const background = `<div class="background-options" data-key="background">
     <div class="background-copy"><span class="background-swatch" aria-hidden="true"></span>
-      <span class="row-copy"><strong>Background image</strong>
-      <small role="status">${backgroundStatus}</small>
-      <small>JPEG, PNG or WebP · Up to 12 MB and 16 MP</small></span>
+      <span class="row-copy"><strong>${e(t('appearance.backgroundImage'))}</strong>
+      <small role="status">${e(backgroundStatus)}</small>
+      <small>${e(t('appearance.backgroundLimits'))}</small></span>
     </div>
     ${s.backgroundError ? `<p role="alert" class="field-error">${e(s.backgroundError)}</p>` : ''}
     <div class="gallery">
-      <strong>Crystal Glass wallpapers</strong>
-      <small>Tap to download from GitHub and apply.</small>
+      <strong>${e(t('appearance.wallpapers'))}</strong>
+      <small>${e(t('appearance.wallpapersHint'))}</small>
       <div>${gallery.map(name => `<button type="button" data-action="gallery" data-name="${name}" ${s.backgroundBusy ? 'disabled' : ''}>${name}</button>`).join('')}</div>
     </div>
     <div class="background-buttons">
-      ${button('choose-background', s.backgroundSet ? 'Change image' : 'Choose image', { disabled: s.backgroundBusy })}
-      ${s.backgroundSet || s.backgroundError ? button('reset-background', 'Reset', { disabled: s.backgroundBusy }, 'text') : ''}
+      ${button('choose-background', t(s.backgroundSet ? 'appearance.changeImage' : 'appearance.chooseImage'), { disabled: s.backgroundBusy })}
+      ${s.backgroundSet || s.backgroundError ? button('reset-background', t('appearance.resetImage'), { disabled: s.backgroundBusy }, 'text') : ''}
     </div>
   </div>`;
   const preferences = row({ title: t('ui.theme'), subtitle: t(`ui.theme.${s.theme}`), symbol: 'moon', action: 'preference', data: { 'data-key': 'theme' } })
@@ -495,14 +495,14 @@ function aboutPage(s) {
     [t('info.ciBuilds'), 'tr1ckyscrappylab', 'download'],
     [t('info.discussionGroup'), 'tr1ckyscrappyworks', 'link'],
   ];
-  return `<div class="module-intro" data-key="brand"><button type="button" class="update-banner" data-action="check-updates" ${s.checkingUpdates ? 'disabled' : ''}><img class="project-banner" src="./banner.jpg" alt="Kagami Mount Lab" width="1280" height="640"><span>${s.checkingUpdates ? 'Checking…' : 'Check for Updates'}</span></button>
+  return `<div class="module-intro" data-key="brand"><button type="button" class="update-banner" data-action="check-updates" ${s.checkingUpdates ? 'disabled' : ''}><img class="project-banner" src="./banner.jpg" alt="Kagami Mount Lab" width="1280" height="640"><span>${e(t(s.checkingUpdates ? 'updates.checking' : 'updates.check'))}</span></button>
     <div role="status" class="update-results">${s.updateResults ? `
       <div class="build-pair">
-        <span>Installed build<strong>${e(buildNumber)}</strong></span>
-        <span>Latest CI build<strong>${s.updateResults.build.number ? '#' + s.updateResults.build.number : 'Unavailable'}</strong></span>
+        <span>${e(t('updates.installedBuild'))}<strong>${e(buildNumber)}</strong></span>
+        <span>${e(t('updates.latestBuild'))}<strong>${s.updateResults.build.number ? '#' + s.updateResults.build.number : e(t('updates.unavailable'))}</strong></span>
       </div>
       <a data-action="open-about" href="${releaseLink}" target="_blank" rel="noopener noreferrer">${e(s.updateResults.release)}</a>
-      <a data-action="open-about" href="${buildLink(s.updateResults.build.id)}" target="_blank" rel="noopener noreferrer">${e(s.updateResults.build.text || s.updateResults.build)}</a>` : ''}</div><h2>Kagami Mount Lab</h2><p>${e(t('ui.aboutDescription'))}</p></div>${error(s, 'meta')}${info([[t('ui.version'), meta.version], ['Build number', buildNumber], [t('ui.author'), meta.author || 'Anatdx & tr1ckyv2']])}
+      <a data-action="open-about" href="${buildLink(s.updateResults.build.id)}" target="_blank" rel="noopener noreferrer">${e(s.updateResults.build.text || s.updateResults.build)}</a>` : ''}</div><h2>Kagami Mount Lab</h2><p>${e(t('ui.aboutDescription'))}</p></div>${error(s, 'meta')}${info([[t('ui.version'), meta.version], [t('updates.buildNumber'), buildNumber], [t('ui.author'), meta.author || 'Anatdx & tr1ckyv2']])}
     ${section('Telegram', list(telegram.map(([label, username, symbol]) =>
       `<a class="list-row telegram-link" data-action="open-telegram" data-telegram="${username}" href="https://t.me/${username}" target="_blank" rel="noopener noreferrer"><span class="row-symbol">${icon(symbol)}</span><span class="row-copy"><strong>${e(label)}</strong><small>@${username}</small></span>${icon('external-link')}</a>`).join('')), { key: 'telegram-links' })}
     ${section(t('info.links'), list(links.map(([label, url]) => `<a class="list-row" data-action="open-about" href="${url}" target="_blank" rel="noopener noreferrer"><span class="row-symbol">${icon('link')}</span><span class="row-copy"><strong>${e(label)}</strong></span>${icon('external-link')}</a>`).join('')), { key: 'project-links' })}

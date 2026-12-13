@@ -632,7 +632,7 @@ test('frame diagnostics counts short hitches without changing the 50 ms threshol
 });
 
 
-test('locale loaders allocate only the requested locale and retain a lazy English fallback', async () => {
+test('locale loaders cache exactly one locale, including English', async () => {
   const { createLocaleLoader } = await import('../../../webui/locale-cache.js');
   const calls = [];
   const load = createLocaleLoader(Object.fromEntries(['en', 'es', 'ar', 'fr'].map(key => [key, () => {
@@ -643,10 +643,28 @@ test('locale loaders allocate only the requested locale and retain a lazy Englis
   assert.equal(load('es').label, 'es');
   assert.equal(load('es').label, 'es');
   assert.deepEqual(calls, ['es']);
-  assert.equal(load('en').label, 'en');
+  const en = load('en');
+  assert.equal(en.label, 'en');
   assert.equal(load('ar').label, 'ar');
-  assert.equal(load('en').label, 'en');
+  assert.notEqual(load('en'), en);
   assert.equal(load('constructor'), undefined);
   assert.equal(load('es').label, 'es');
-  assert.deepEqual(calls, ['es', 'en', 'ar', 'es']);
+  assert.deepEqual(calls, ['es', 'en', 'ar', 'en', 'es']);
+});
+
+test('all locales cover the English key set and keep interpolation variables', async () => {
+  const { LANGUAGE_OPTIONS, getTranslations } = await import('../../../webui/i18n.js');
+  const { getMessages } = await import('../../../webui/messages.js');
+  const flatten = (source, prefix = '') => Object.fromEntries(Object.entries(source).flatMap(([key, value]) =>
+    typeof value === 'object' ? Object.entries(flatten(value, prefix + key + '.')) : [[prefix + key, value]]));
+  const catalog = locale => ({ ...flatten(getTranslations(locale)), ...getMessages(locale) });
+  const tokens = value => [...value.matchAll(/\{\w+\}/g)].map(match => match[0]).sort();
+  const english = catalog('en');
+  for (const { value: locale } of LANGUAGE_OPTIONS) {
+    const selected = catalog(locale);
+    for (const [key, original] of Object.entries(english)) {
+      assert.ok(typeof selected[key] === 'string' && selected[key].trim(), locale + ' missing ' + key);
+      assert.deepEqual(tokens(selected[key]), tokens(original), locale + ' placeholders ' + key);
+    }
+  }
 });
