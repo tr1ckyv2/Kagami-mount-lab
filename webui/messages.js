@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Existing translations and language selection remain in i18n.js.
 const strings = [
+  ['ui.featureUnavailableThisBoot', 'Unavailable this boot', '本次启动不可用'],
+  ['ui.featureAvailabilityUnknown', 'Availability not verified', '可用性未验证'],
   ['ui.skipMount', 'Automatic mount skipped', '已跳过自动挂载'],
   ['ui.skipMountScope', 'This module declares skip_mount. Kagami skips automatic mounting. The module can manage its files through its own scripts.', '该模块声明了 skip_mount。Kagami 跳过自动挂载，模块可通过自身脚本管理文件。'],
   ['ui.checkpoint', 'Configuration checkpoint', '配置备份'],
