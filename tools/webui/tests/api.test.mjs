@@ -554,3 +554,37 @@ test("Obscura settings require a service on the current ROM", async () => {
   await api.openObscuraSettings();
   assert.match(launches[0], /--user current .*ObscuraAppSettings$/);
 });
+
+test("async Hosts status starts all independent reads and joins their results", async () => {
+  const { api } = await loadApi(() => { throw new Error("legacy exec should not run"); });
+  const pending = new Map();
+  globalThis.ksu = { spawn(command, _args, _options, reference) {
+    const key = command.endsWith("hosts-feeds.sh status") ? "feeds" :
+      command.endsWith("hosts.sh read") ? "settings" : command.endsWith("hosts.sh status") ? "runtime" : command;
+    pending.set(key, (status, lines = []) => {
+      const callback = Function(`return ${reference}`)();
+      for (const line of lines) callback.stdout.emit("data", line);
+      callback.emit("exit", status);
+    });
+  } };
+  const result = api.hostsStatus();
+  assert.deepEqual([...pending.keys()], ["feeds", "settings", "runtime"]);
+  pending.get("runtime")(0, ["loaded kasumi kasumi"]);
+  pending.get("feeds")(0, ["305441", "24", "12 https://example.test/hosts"]);
+  pending.get("settings")(0, ["provider=", "kasumi"]);
+  assert.deepEqual(await result, {
+    mode: "kasumi", conflict: "", live: "loaded", prepared: "kasumi", mounted: "kasumi",
+    count: 305441, hours: 24, feeds: [{stamp: 12, url: "https://example.test/hosts"}],
+  });
+
+  pending.clear();
+  let failed = false;
+  const report = api.hostsStatus().then(() => assert.fail("expected failed feed read"), () => { failed = true; });
+  pending.get("feeds")(1);
+  pending.get("settings")(0, ["provider=", "off"]);
+  await new Promise(setImmediate);
+  assert.equal(failed, false);
+  pending.get("runtime")(0, ["not_prepared - -"]);
+  await report;
+  assert.equal(failed, true);
+});

@@ -1,7 +1,7 @@
 import { dnsProfileArgs, parseDnsStatus } from './dns.js';
 import { sessionLog, frameSummary } from './session-log.js';
 import { isAboutLink } from './about-links.js';
-import { exec, hasKernelSU } from "./assets/kernelsu.js";
+import { exec, hasAsyncExec, hasKernelSU } from "./assets/kernelsu.js";
 
 export const PATHS = {
   BINARY: "/data/adb/modules/kagami_mount_lab/kagamid",
@@ -702,9 +702,18 @@ const realApi = {
     await checkedExec(`${dnsCommand} save ${args.map(arg => "'" + shellEscape(arg) + "'").join(' ')}`);
   },
   async hostsStatus() {
-    const [count, hours, ...rows] = (await checkedExec(`${feedCommand} status`)).stdout.trim().split("\n");
-    const { mode, conflict } = await realApi.readHosts();
-    const runtime = await exec(`${hostsCommand} status`);
+    const feeds = () => checkedExec(`${feedCommand} status`);
+    const settings = () => realApi.readHosts();
+    const active = () => exec(`${hostsCommand} status`);
+    // None of these reads depends on another. Wait for all three even on
+    // failure so a queued save cannot overtake an outstanding read.
+    const [feedInfo, { mode, conflict }, runtime] = hasAsyncExec()
+      ? (await Promise.allSettled([feeds(), settings(), active()])).map(result => {
+          if (result.status === "rejected") throw result.reason;
+          return result.value;
+        })
+      : [await feeds(), await settings(), await active()];
+    const [count, hours, ...rows] = feedInfo.stdout.trim().split("\n");
     const [reported, prepared, mounted] = (runtime.stdout || "").trim().split(/\s+/);
     const states = ["loaded", "unloaded", "interrupted", "not_prepared", "not_mounted", "unverified", "conflict"];
     const backend = value => ["overlay", "magic", "kasumi"].includes(value) ? value : null;
