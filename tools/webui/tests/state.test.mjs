@@ -491,3 +491,33 @@ test('WebUI indexes reordered rows once and keeps native disclosure state', () =
     else globalThis.document = previous;
   }
 });
+
+test('identical stable regions skip template parsing without caching interactive renders', () => {
+  const parent = fakeElement('DIV');
+  const previous = globalThis.document;
+  let parses = 0;
+  globalThis.document = {
+    activeElement: null,
+    createElement: () => ({
+      content: fakeElement('DIV'),
+      set innerHTML(markup) {
+        parses++;
+        this.content.insertBefore(fakeElement('DIV', { 'data-key': 'row', 'data-value': markup }), null);
+      },
+    }),
+  };
+  try {
+    patchHtml(parent, 'first', true);
+    for (let i = 0; i < 100; i++) patchHtml(parent, 'first', true);
+    assert.equal(parses, 1);
+    patchHtml(parent, 'second', true);
+    assert.equal(parent.firstChild.getAttribute('data-value'), 'second');
+    patchHtml(parent, 'interactive');
+    patchHtml(parent, 'second', true);
+    assert.equal(parses, 4);
+    assert.equal(parent.firstChild.getAttribute('data-value'), 'second');
+  } finally {
+    if (previous === undefined) delete globalThis.document;
+    else globalThis.document = previous;
+  }
+});
