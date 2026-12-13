@@ -270,7 +270,7 @@ try {
     });
 
     await runCase(project, "rendered-glass-surfaces", async (page) => {
-      async function checkGlass(selector) {
+      async function checkGlass(selector, min = 0.19, max = 0.23) {
         const style = await page.locator(selector).first().evaluate(el => {
           const css = getComputedStyle(el);
           // Resolve either rgba() or color() serialization to a pixel.
@@ -280,13 +280,15 @@ try {
           return { alpha: ctx.getImageData(0, 0, 1, 1).data[3] / 255,
             filter: css.backdropFilter, shadow: css.boxShadow };
         });
-        assert.ok(style.alpha > 0.25 && style.alpha <= 0.60, selector + " alpha " + style.alpha);
+        assert.ok(style.alpha >= min && style.alpha <= max, selector + " alpha " + style.alpha);
         assert.match(style.filter, /blur\(.+\) saturate\(/, selector);
         assert.match(style.shadow, /inset/, selector);
       }
       for (const colorScheme of ["light", "dark"]) {
         await page.emulateMedia({ colorScheme });
-        for (const selector of [".metric", ".mount-summary", ".bottom-nav"]) await checkGlass(selector);
+        for (const selector of [".metric", ".mount-summary"]) await checkGlass(selector);
+        await checkGlass(".bottom-nav", 0.34, 0.38);
+        await checkGlass('[data-key="overview"]', 0, 0.02);
         await navigate(page, "modules");
         await checkGlass(".module-row");
         assert.equal(await page.locator("#module-results .row-list").evaluate(el => getComputedStyle(el).backdropFilter), "none");
@@ -294,7 +296,7 @@ try {
         await checkGlass(".setting-list");
         await checkGlass(".row-list");
         await page.locator('[data-action="preference"][data-key="theme"]').click();
-        await checkGlass("#editor[open]");
+        await checkGlass("#editor[open]", 0.81, 0.85);
         await page.keyboard.press("Escape");
         await page.locator("#editor").waitFor({ state: "hidden" });
         await navigate(page, "status");
@@ -857,7 +859,9 @@ try {
       assert.equal(await page.locator('[data-key="runtime-status"]').innerText(), "OverlayFS Mounted");
       assert.equal(await opener.locator("small").innerText(), "Kasumi");
       await back(page);
-      assert.equal(await page.locator(`${selector("module-detail")}[data-id="alpha_fonts"] [data-runtime-state]`).innerText(), "OverlayFS Mounted");
+      // The URL updates before the runtime badge is published by the WebUI.
+      const runtimeBadge = page.locator(`${selector("module-detail")}[data-id="alpha_fonts"] [data-runtime-state]`);
+      await runtimeBadge.getByText("OverlayFS Mounted", { exact: true }).waitFor();
     }, { query: "?tab=modules&view=module&id=alpha_fonts" });
 
     await runCase(project, "module-runtime-backends-and-inactive", async (page) => {

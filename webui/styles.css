@@ -511,7 +511,8 @@ body { isolation: isolate; background-color: var(--sky); }
 /* Night Sky: let the illustration run continuously behind the groups. */
 :root[data-blur=on]:not([data-wallpaper]) {
   --card-blur: 3px;
-  --glass-shadow: none;
+  /* A transparent shadow can be combined with the visible inset rim. */
+  --glass-shadow: 0 0 transparent;
   --glass-rim: inset 0 1px 0 #ffffff24;
 }
 :root:not([data-wallpaper]) #wallpaper::after {
@@ -520,7 +521,7 @@ body { isolation: isolate; background-color: var(--sky); }
   inset: 0;
   background: rgba(var(--night-tint), .51);
 }
-:root[data-blur=on]:not([data-wallpaper]) :is(.page-heading h1,.section-heading h2,.supporting,.list-heading,.runtime-overview:not(.danger)) {
+:root[data-blur=on]:not([data-wallpaper]) :is(.page-heading h1,.section-heading h2,.supporting,.list-heading) {
   background: transparent;
   box-shadow: none;
   color: var(--md-sys-color-on-surface);
@@ -543,6 +544,11 @@ body { isolation: isolate; background-color: var(--sky); }
   border-radius: 2px;
   background: var(--night-accent);
   box-shadow: 10px 0 var(--night-accent), 0 10px var(--night-accent), 10px 10px var(--night-accent);
+}
+:root[data-blur=on]:not([data-wallpaper]) .runtime-overview:not(.danger) {
+  background: transparent;
+  box-shadow: var(--glass-rim);
+  color: var(--md-sys-color-on-surface);
 }
 :root[data-blur=on]:not([data-wallpaper]) .runtime-overview:not(.danger)::after { display:none; }
 :root[data-blur=on]:not([data-wallpaper]) .runtime-overview:not(.danger) .runtime-symbol { color: inherit; border-radius:50%; }
