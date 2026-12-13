@@ -45,13 +45,14 @@ for (const element of svg.svg) {
 const notice = '/* Kagami WebUI. Derived from KOWX712/ksu-webui-demo and YukiZygisk. Authors: KOWX712 and Anatdx. */';
 const result = await build({
   absWorkingDir: source,
+  define: { __KG_RUN__: JSON.stringify(process.env.GITHUB_RUN_NUMBER || '') },
   entryPoints: ['index.js', 'styles.css'],
   outdir: output,
   write: false,
   bundle: true,
   format: 'esm',
   target: 'chrome87',
-  loader: { '.svg': 'dataurl' },
+  loader: { '.svg': 'dataurl', '.webp': 'dataurl' },
   supported: { 'template-literal': false, 'inline-script': true, 'inline-style': true },
   minify: true,
   legalComments: 'eof',
