@@ -38,6 +38,45 @@ entries() {
         }'
 }
 case "${1:-}" in
+    inspect-domain)
+        [ "$#" -eq 2 ] || fail 'Enter a single domain.'
+        domain=${2%.}
+        case "$domain" in ''|*[!A-Za-z0-9.-]*) fail 'Enter a valid domain.';; esac
+        domain=$(LC_ALL=C awk -v d="$domain" 'BEGIN {
+            if(length(d)>253 || d !~ /[.]/ || d ~ /^[.0-9]+$/) exit 1
+            n=split(d,a,"[.]")
+            for(i=1;i<=n;i++) if(length(a[i])>63 || a[i]!~/^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?$/) exit 1
+            print tolower(d)
+        }') || fail 'Enter a valid domain.'
+        boot=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null || :)
+        full=$run/hosts.full
+        if [ -z "$boot" ] || [ ! -r "$run/hosts-ready" ] ||
+            ! read -r prepared mode < "$run/hosts-ready" ||
+            [ "$prepared" != "$boot" ] || [ ! -f "$full" ] || [ -L "$full" ]; then
+            echo not_ready
+            exit 0
+        fi
+        LC_ALL=C awk -v domain="$domain" '
+          /^[ \t]*#/ || NF<2 { next }
+          {
+              ip=$1
+              if (length(ip)>45 || ip !~ /^[0-9A-Fa-f:.]+$/ || ip !~ /[:.]/) next
+              for (i=2;i<=NF;i++) {
+                  if ($i ~ /^#/) break
+                  name=tolower($i)
+                  sub(/\.$/, "", name)
+                  if (name!=domain) continue
+                  if (ip=="0.0.0.0" || ip=="127.0.0.1" || ip=="::" || ip=="::1") blocked=1
+                  else redirected=1
+                  if (!(ip in seen) && count<8) { seen[ip]=1; addresses[++count]=ip }
+                  break
+              }
+          }
+          END {
+              print blocked ? (redirected ? "mixed" : "blocked") : (redirected ? "redirected" : "not_listed")
+              for (i=1;i<=count;i++) print addresses[i]
+          }
+        ' "$full" ;;
     read)
         printf 'provider=%s\n' "$(conflict)"
         if [ -f "$settings" ]; then cat "$settings"; else echo off; fi ;;

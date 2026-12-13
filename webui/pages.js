@@ -337,6 +337,7 @@ function hostsPage(s) {
     s.mutations['hosts:live']?.phase !== 'saving';
   const actions = [
     ['Hosts sources', 'Manage and download blocklists', 'hosts-sources'],
+    [t('hosts.inspect.title'), t('hosts.inspect.hint'), 'hosts-inspect-domain'],
     ['Automatic updates', status.hours == null ? '—' : status.hours ? `Every ${status.hours} hours` : 'Off', 'hosts-hours'],
     ['Whitelist', 'Allow exact domains', 'hosts-allow'],
     ['Blacklist', 'Block exact domains', 'hosts-deny'],

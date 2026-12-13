@@ -9,6 +9,43 @@ import unittest
 
 
 class HostsTest(unittest.TestCase):
+    def test_inspect_domain_only_reads_current_prepared_hosts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = Path(__file__).resolve().parents[1] / "module" / "hosts.sh"
+            script = root / "hosts.sh"
+            script.write_text(source.read_text().replace("/data/adb", tmp))
+            run_dir = root / "kagami_mount_lab" / "run"
+            run_dir.mkdir(parents=True)
+            boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+            marker = run_dir / "hosts-ready"
+            full = run_dir / "hosts.full"
+            payload = (
+                "0.0.0.0 block.example Suffix.Example. # ignored.example\n"
+                "192.0.2.20 redirect.example mixed.example\n"
+                "::1 mixed.example\n"
+            )
+            full.write_text(payload, encoding="utf-8")
+            shell = os.environ.get("KAGAMI_TEST_ANDROID_SHELL", "sh")
+
+            def check(domain):
+                return subprocess.run([shell, script, "inspect-domain", domain],
+                                      capture_output=True, text=True)
+
+            self.assertEqual(check("block.example").stdout, "not_ready\n")
+            marker.write_text("old-boot kasumi\n")
+            self.assertEqual(check("block.example").stdout, "not_ready\n")
+            marker.write_text(f"{boot} kasumi\n")
+            self.assertEqual(check("SUFFIX.EXAMPLE.").stdout, "blocked\n0.0.0.0\n")
+            self.assertEqual(check("sub.block.example").stdout, "not_listed\n")
+            self.assertEqual(check("ignored.example").stdout, "not_listed\n")
+            self.assertEqual(check("redirect.example").stdout, "redirected\n192.0.2.20\n")
+            self.assertEqual(check("mixed.example").stdout, "mixed\n192.0.2.20\n::1\n")
+            self.assertNotEqual(check("https://block.example/").returncode, 0)
+            self.assertNotEqual(check("a..example").returncode, 0)
+            self.assertEqual(full.read_text(), payload)
+            self.assertFalse((run_dir / "hosts.live.lock").exists())
+
     def test_boot_settings_and_conflicts(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
