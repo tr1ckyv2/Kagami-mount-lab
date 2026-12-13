@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createStore } from '../../../webui/state.js';
 import { renderPage } from '../../../webui/pages.js';
+import { patchHtml } from '../../../webui/ui.js';
 
 function deferred() {
   let resolve, reject;
@@ -427,4 +428,66 @@ test('Settings shows the latest diagnostic export without exposing malformed fil
   assert.doesNotMatch(renderPage(state), /private\.txt/);
   state.preview = true;
   assert.doesNotMatch(renderPage(state), /Last export attempt/);
+});
+
+let keyReads = 0;
+function fakeElement(tag, attributes = {}, children = []) {
+  const attrs = new Map(Object.entries(attributes));
+  const n = {
+    nodeType: 1,
+    nodeName: tag,
+    tagName: tag,
+    id: '',
+    parent: null,
+    childNodes: [],
+    get firstChild() { return this.childNodes[0] ?? null; },
+    get nextSibling() {
+      const list = this.parent?.childNodes;
+      return list?.[list.indexOf(this) + 1] ?? null;
+    },
+    get attributes() { return Array.from(attrs, ([name, value]) => ({ name, value })); },
+    getAttribute(name) { if (name === 'data-key') keyReads++; return attrs.get(name) ?? null; },
+    hasAttribute(name) { return attrs.has(name); },
+    setAttribute(name, value) { attrs.set(name, value); },
+    removeAttribute(name) { attrs.delete(name); },
+    cloneNode() { return fakeElement(tag, Object.fromEntries(attrs), this.childNodes.map(child => child.cloneNode())); },
+    remove() {
+      if (!this.parent) return;
+      const siblings = this.parent.childNodes;
+      siblings.splice(siblings.indexOf(this), 1);
+      this.parent = null;
+    },
+    insertBefore(child, before) {
+      child.remove();
+      this.childNodes.splice(before == null ? this.childNodes.length : this.childNodes.indexOf(before), 0, child);
+      child.parent = this;
+    },
+  };
+  children.forEach(child => n.insertBefore(child, null));
+  return n;
+}
+
+test('WebUI indexes reordered rows once and keeps native disclosure state', () => {
+  const count = 300;
+  const rows = Array.from({ length: count }, (_, i) =>
+    fakeElement('DETAILS', { 'data-key': String(i) }));
+  rows[42].setAttribute('open', '');
+  const parent = fakeElement('DIV', {}, rows);
+  const template = fakeElement('DIV', {}, rows.slice().reverse().map((_, i) =>
+    fakeElement('DETAILS', { 'data-key': String(count - 1 - i) })));
+  const previous = globalThis.document;
+  globalThis.document = { activeElement: null, createElement: () => ({ content: template }) };
+  try {
+    keyReads = 0;
+    patchHtml(parent, '');
+    assert.ok(parent.childNodes.every((row, i) => row === rows[count - 1 - i]));
+    assert.equal(rows[42].hasAttribute('open'), true);
+    assert.ok(keyReads < count * 8, 'reordering should not repeatedly search all siblings');
+    keyReads = 0;
+    patchHtml(parent, '');
+    assert.ok(keyReads < count * 4, 'unchanged order should not build an index');
+  } finally {
+    if (previous === undefined) delete globalThis.document;
+    else globalThis.document = previous;
+  }
 });
