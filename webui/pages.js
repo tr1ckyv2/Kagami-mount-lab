@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { projectLinks as links, releaseLink, buildLink } from './about-links.js';
+import { projectLinks as links, releaseLink } from './about-links.js';
 import { buildNumber } from './updates.js';
 import { gallery } from './background.js';
 import { LANGUAGE_OPTIONS } from './i18n.js';
@@ -511,7 +511,7 @@ function aboutPage(s) {
         <span>${e(t('updates.latestBuild'))}<strong>${s.updateResults.build.number ? '#' + s.updateResults.build.number : e(t('updates.unavailable'))}</strong></span>
       </div>
       <a data-action="open-about" href="${releaseLink}" target="_blank" rel="noopener noreferrer">${e(s.updateResults.release)}</a>
-      <a ${ciBuild.newer ? `data-action="open-telegram" data-telegram="${ciChannel}" href="https://t.me/${ciChannel}"` : `data-action="open-about" href="${buildLink(ciBuild.id)}"`} target="_blank" rel="noopener noreferrer">${e(ciBuild.text || ciBuild)}</a>` : ''}</div><h2>Kagami Mount Lab</h2><p>${e(t('ui.aboutDescription'))}</p></div>${error(s, 'meta')}${info([[t('ui.version'), meta.version], [t('updates.buildNumber'), buildNumber], [t('ui.author'), meta.author || 'Anatdx & tr1ckyv2']])}
+      <a data-action="open-telegram" data-telegram="${ciChannel}" href="https://t.me/${ciChannel}" target="_blank" rel="noopener noreferrer">${e(ciBuild.text || ciBuild)}</a>` : ''}</div><h2>Kagami Mount Lab</h2><p>${e(t('ui.aboutDescription'))}</p></div>${error(s, 'meta')}${info([[t('ui.version'), meta.version], [t('updates.buildNumber'), buildNumber], [t('ui.author'), meta.author || 'Anatdx & tr1ckyv2']])}
     ${section('Telegram', list(telegram.map(([label, username, symbol]) =>
       `<a class="list-row telegram-link" data-action="open-telegram" data-telegram="${username}" href="https://t.me/${username}" target="_blank" rel="noopener noreferrer"><span class="row-symbol">${icon(symbol)}</span><span class="row-copy"><strong>${e(label)}</strong><small>@${username}</small></span>${icon('external-link')}</a>`).join('')), { key: 'telegram-links' })}
     ${section(t('info.links'), list(links.map(([label, url]) => `<a class="list-row" data-action="open-about" href="${url}" target="_blank" rel="noopener noreferrer"><span class="row-symbol">${icon('link')}</span><span class="row-copy"><strong>${e(label)}</strong></span>${icon('external-link')}</a>`).join('')), { key: 'project-links' })}

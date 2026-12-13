@@ -41,7 +41,7 @@ async function actions() {
   const label = !installedRun ? 'Local build · CI comparison unavailable' :
     newer ? 'A new CI build is available' :
     number === installedRun ? 'You’re using the latest CI build' : 'No newer CI build available';
-  return { text: label, number, id, newer };
+  return { text: label, number };
 }
 
 export async function checkUpdates(state, render) {

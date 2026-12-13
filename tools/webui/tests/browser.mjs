@@ -631,23 +631,20 @@ try {
       assert.ok(mark.x + mark.width <= label.x, "the credit must not cover the update button text");
       await banner.click();
       const status = page.locator(".update-results");
-      if (localBundle) {
-        const link = status.getByText("Local build · CI comparison unavailable", { exact: true });
-        await link.waitFor();
-        assert.equal(await link.getAttribute("data-action"), "open-about");
-      } else {
-        const link = status.getByRole("link", { name: "A new CI build is available" });
+      const original = page.url();
+      const expected = localBundle ? ["Local build · CI comparison unavailable"] :
+        ["A new CI build is available", "You’re using the latest CI build", "No newer CI build available"];
+      for (const [i, label] of expected.entries()) {
+        if (i) { latest--; await banner.click(); }
+        const link = status.getByRole("link", { name: label, exact: true });
         assert.equal(await link.getAttribute("href"), "https://t.me/tr1ckyscrappylab");
-        const original = page.url();
+        assert.equal(await link.getAttribute("data-action"), "open-telegram");
         await link.click();
-        await waitForCommand(page, "tg://resolve?domain=tr1ckyscrappylab");
+        await page.waitForFunction(expected => window.__kagamiFixture.commands.filter(
+          command => command.includes("tg://resolve?domain=tr1ckyscrappylab")).length === expected, i + 1);
         assert.equal(page.url(), original, "Telegram opens outside the WebUI");
-        latest--;
-        await banner.click();
-        const current = status.getByRole("link", { name: "You’re using the latest CI build" });
-        assert.equal(await current.getAttribute("data-action"), "open-about");
-        assert.match(await current.getAttribute("href"), /actions\/runs\/9841$/);
       }
+      assert.equal(await status.locator('a[href*="/actions/"]').count(), 0);
       assert.equal(await status.getByRole("link").first().getAttribute("data-action"), "open-about");
       await assertNoOverflow(page);
     }, { query: "?tab=settings&view=about" });
