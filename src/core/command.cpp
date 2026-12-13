@@ -12,6 +12,7 @@
 #include "core/mount_table.hpp"
 #include "core/prepared_input.hpp"
 #include "core/runtime.hpp"
+#include "core/update_preview.hpp"
 #include "kagami/config.hpp"
 #include "kagami/kasumi_client.hpp"
 #include "kagami/kasumi_uapi.h"
@@ -1222,6 +1223,23 @@ int handle_config(output::Context& destination, Arguments args) {
     return 1;
 }
 
+int print_update_preview_json(output::Context& destination) {
+    namespace preview = kagami::update_preview;
+    const auto modules = modules_dir();
+    const auto state = preview::snapshot(data_dir(), modules, module_update_root(modules));
+    output::out(destination, "{\"schema_version\":1,\"mode\":\"same_module_id_upgrade\",",
+                "\"data_directory\":", bounded::quoted(preview::name(state.data)), ",",
+                "\"config_state\":", bounded::quoted(preview::name(state.config)), ",",
+                "\"config_expected_action\":", bounded::quoted(preview::config_action(state)), ",",
+                "\"checkpoint_state\":", bounded::quoted(preview::name(state.checkpoint)), ",",
+                "\"legacy_active\":", bounded::quoted(preview::name(state.legacy_active)), ",",
+                "\"legacy_staged\":", bounded::quoted(preview::name(state.legacy_staged)), ",",
+                "\"legacy_check\":", bounded::quoted(preview::installer_gate(state)), ",",
+                "\"module_files\":\"replace_on_install\",\"live_mounts\":\"recheck_after_reboot\",",
+                "\"config_contents_validated\":false,\"package_validated\":false}\n");
+    return 0;
+}
+
 int handle_api(output::Context& destination, Arguments args) {
     const auto sub = arg_or_default(args, 1, "");
     if (sub == "system") {
@@ -1317,6 +1335,9 @@ int handle_api(output::Context& destination, Arguments args) {
     }
     if (sub == "meta") {
         return print_meta_json(destination);
+    }
+    if (sub == "update-preview" && args.size() == 2) {
+        return print_update_preview_json(destination);
     }
     print_usage(destination);
     return 1;
