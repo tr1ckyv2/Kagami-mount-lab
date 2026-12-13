@@ -46,6 +46,18 @@ export function mutation(s, key) {
   const failed = ['error', 'applyFailed', 'unconfirmed', 'unknown'].includes(record.phase);
   return `<div class="save-status ${failed ? 'error' : ''}" data-key="save-${e(key)}" role="status">${icon(record.phase === 'saving' ? 'loader-circle' : failed ? 'circle-alert' : 'check', record.phase === 'saving' ? 'spinning' : '')}<span>${e(t(record.label))}${record.error ? `<small>${e(record.error)}</small>` : ''}</span>${failed ? button('retry-mutation', t('ui.retry'), { 'data-key': key }, 'text') : ''}</div>`;
 }
+const featureAvailability = { enable_mount_hide: 'mount_hide', enable_maps_spoof: 'maps_spoof' };
+function featureAvailabilityLabel(s, key) {
+  const name = featureAvailability[key];
+  if (!name) return '';
+  const system = s.resources.system;
+  const names = system?.data?.features?.names;
+  if (!system?.ready || system.error || system.data?.kasumiMismatch || !Array.isArray(names)) {
+    return t('ui.featureAvailabilityUnknown');
+  }
+  return system.data?.kasumiAvailable === false || !names.includes(name)
+    ? t('ui.featureUnavailableThisBoot') : '';
+}
 export function setting(s, key) {
   const field = FIELDS[key];
   const saving = s.mutations[`config:${key}`]?.phase === 'saving';
@@ -53,8 +65,9 @@ export function setting(s, key) {
   const value = configValue(s, key);
   const summary = field.type === 'mode' ? modeLabel(value) : field.choices ? t(field.choices.find(([choice]) => choice === value)?.[1] ?? String(value ?? 'ui.unknown')) : String(value ?? '');
   const description = field.description ? t(field.description) : '';
+  const availability = featureAvailabilityLabel(s, key);
   return `<div class="setting-item" data-key="field-${e(key)}">${field.type === 'switch'
-    ? `<label class="setting-row ${disabled ? 'disabled' : ''}"><span class="row-symbol">${icon(field.icon)}</span><span class="row-copy"><strong id="label-${e(key)}">${e(t(field.title))}</strong>${description ? `<small>${e(description)}</small>` : ''}</span><md-switch data-field="${e(key)}" aria-labelledby="label-${e(key)}" ${value ? 'selected' : ''} ${disabled ? 'disabled' : ''}></md-switch></label>`
+    ? `<label class="setting-row ${disabled ? 'disabled' : ''}"><span class="row-symbol">${icon(field.icon)}</span><span class="row-copy"><strong id="label-${e(key)}">${e(t(field.title))}</strong>${description ? `<small>${e(description)}</small>` : ''}${availability ? `<span class="badges" id="availability-${e(key)}">${badge(availability, 'warning')}</span>` : ''}</span><md-switch data-field="${e(key)}" aria-labelledby="label-${e(key)}"${availability ? ` aria-describedby="availability-${e(key)}"` : ''} ${value ? 'selected' : ''} ${disabled ? 'disabled' : ''}></md-switch></label>`
     : row({ title: t(field.title), subtitle: summary || t('ui.default'), symbol: field.icon, action: 'config-edit', data: { 'data-field': key }, disabled })}${mutation(s, `config:${key}`)}</div>`;
 }
 function settings(s, keys) { return `<div class="setting-list">${keys.map(key => setting(s, key)).join('')}</div>`; }
