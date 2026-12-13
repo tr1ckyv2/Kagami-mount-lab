@@ -1,3 +1,5 @@
 https://adaway.org/hosts.txt
 https://raw.githubusercontent.com/r-a-y/mobile-hosts/master/AdguardDNS.txt
 https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts
+https://raw.githubusercontent.com/hagezi/dns-blocklists-legacy/main/hosts/pro.txt
+https://raw.githubusercontent.com/hagezi/dns-blocklists-legacy/main/hosts/tif.txt
