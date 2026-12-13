@@ -252,3 +252,23 @@ progress::-webkit-progress-value { background: var(--md-sys-color-primary); bord
   color: #623689;
   background: #f9ecff;
 }
+
+@supports (color: color-mix(in srgb, black, white)) {
+  :root[data-theme="dark"][data-monet="true"] .runtime-overview:not(.danger) {
+    color: #f7f1ff;
+    background: linear-gradient(112deg,
+      color-mix(in srgb, var(--kg-monet-seed) 15%, #11192b),
+      color-mix(in srgb, var(--kg-monet-seed) 23%, #1c2237) 58%,
+      color-mix(in srgb, var(--kg-monet-tertiary) 27%, #222036));
+    border-inline-start-color: var(--kg-primary);
+  }
+  :root[data-theme="dark"][data-monet="true"] .runtime-overview:not(.danger)::after {
+    border-color: color-mix(in srgb, var(--kg-primary) 33%, transparent);
+    box-shadow: 9px 9px 0 -1px transparent, 9px 9px color-mix(in srgb, var(--kg-primary) 30%, transparent),
+                18px 18px 0 -1px transparent, 18px 18px color-mix(in srgb, var(--kg-primary) 23%, transparent);
+  }
+  :root[data-theme="dark"][data-monet="true"] .runtime-overview:not(.danger) .runtime-symbol {
+    color: var(--kg-primary);
+    background: var(--kg-surface-container-lowest);
+  }
+}
