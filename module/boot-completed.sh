@@ -9,5 +9,8 @@
 
 MODDIR="${0%/*}"
 "$MODDIR/kagamid" recovery boot-completed >/dev/null 2>&1 || true
+if [ -f /data/adb/kagami_mount_lab/diagnostic-logging.enabled ]; then
+    (sh "$MODDIR/boot-history.sh" capture >/dev/null 2>&1) </dev/null &
+fi
 (sh "$MODDIR/hosts-feeds.sh" worker >/dev/null 2>&1) </dev/null &
 exit 0

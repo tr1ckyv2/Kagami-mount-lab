@@ -1001,6 +1001,18 @@ async function handleAction(target) {
     }, { reload: ['config', 'system'], success: 'ui.nextBoot' }); return;
   }
   if (action === 'kmi-edit') { editKmi(); return; }
+  if (action === 'boot-inventory') {
+    try {
+      const report = await readForDialog('boot-inventory', () => api.compareSuccessfulBoot());
+      if (!report) return;
+      const body = report.status === 'observed'
+        ? '<p>' + e(t('bootInventory.summary', report)) + '</p><p>' + e(t('bootInventory.scope')) + '</p>'
+        : '<p>' + e(t('bootInventory.noBaseline')) + '</p>';
+      showDialog({ logClass: 'boot-inventory', title: t('bootInventory.title'), body,
+        confirm: t('ui.close'), submit: () => true });
+    } catch { showToast(t('bootInventory.unavailable')); }
+    return;
+  }
   if (action === 'recovery-reset') {
     confirmAction('recovery-reset', t('ui.recoveryResetConfirm'), t('ui.recoveryResetConfirmDesc'), 'recovery:reset', () => api.resetRecovery(), { reload: ['recovery', 'system', 'modules'], success: 'ui.recoveryResetDone' });
     return;

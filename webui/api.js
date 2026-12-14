@@ -1,3 +1,4 @@
+import { validateBootHistory } from "./boot-history.js";
 import { dnsProfileArgs, parseDnsStatus } from './dns.js';
 import { protocolVersion, detectedKmi, androidVersion } from './kernel-diagnostics.js';
 import { rememberMountPreferences } from './mount-health.js';
@@ -621,6 +622,10 @@ const mockApi = {
     return clone(mockState.recovery);
   },
 
+  async compareSuccessfulBoot() {
+    return { schema: 1, status: "no_baseline" };
+  },
+
   async resetRecovery() {
     mockState.recovery.boot_attempts = 0;
     mockState.recovery.mounting_disabled = false;
@@ -1204,6 +1209,11 @@ const realApi = {
       max_attempts: data.max_attempts,
       mounting_disabled: data.mounting_disabled,
     };
+  },
+
+  async compareSuccessfulBoot() {
+    const cmd = "/system/bin/sh /data/adb/modules/kagami_mount_lab/boot-history.sh compare";
+    return validateBootHistory(await execJson(cmd, 10000));
   },
 
   async resetRecovery() {

@@ -92,3 +92,13 @@ that autoload loaded it. Logging and writable-overlay preferences are marked as
 unverified at runtime; no files are written to test them. The check does not
 exercise concealment, spoofing or policy controls and is not run automatically.
 The elapsed time includes the command queue and bridge overhead.
+
+### Changes since a successful boot
+
+With diagnostic logging enabled, the boot-completed hook keeps at most two
+private, bounded module inventories. Status → Boot protection → Changes since
+a successful boot reads the installed module IDs, version codes and lifecycle
+markers on demand and shows only counts of additions, changes and removals.
+This is not proof of a mount, a verification of module bytes, or attribution of
+a boot problem. If there is no usable prior inventory the result is unavailable.
+Disabling diagnostic logging stops new captures; it does not change modules.

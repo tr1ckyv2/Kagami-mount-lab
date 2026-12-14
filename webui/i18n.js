@@ -52,6 +52,13 @@ const RTL_LANGUAGES = new Set(["ar"]);
 // Dictionary factories do not allocate data until called by the selected locale.
 const factories = {
   "en": () => ({
+    "bootInventory": {
+      "title": "Changes since a successful boot",
+      "summary": "Added: {added} · Changed: {changed} · Removed: {removed}",
+      "scope": "Compares installed module versions and markers. It does not identify the cause of a failed boot or verify mounts.",
+      "noBaseline": "No earlier successful boot inventory. Enable diagnostic logging and complete a boot to start collecting one.",
+      "unavailable": "Could not compare the boot inventory."
+    },
     "common": {
       "save": "Save",
       "cancel": "Cancel",
@@ -388,6 +395,13 @@ const factories = {
     }
   }),
   "zh-CN": () => ({
+    "bootInventory": {
+      "title": "与成功启动比较",
+      "summary": "新增：{added} · 变更：{changed} · 移除：{removed}",
+      "scope": "仅比较已安装模块的版本和标记，不验证挂载或判断启动故障原因。",
+      "noBaseline": "没有较早的成功启动记录。启用诊断日志并完成一次启动后收集。",
+      "unavailable": "无法比较启动记录。"
+    },
     "common": {
       "save": "保存",
       "cancel": "取消",
@@ -724,6 +738,13 @@ const factories = {
     }
   }),
   "zh-TW": () => ({
+    "bootInventory": {
+      "title": "與成功開機比較",
+      "summary": "新增：{added} · 變更：{changed} · 移除：{removed}",
+      "scope": "僅比較已安裝模組的版本和標記，不驗證掛載或判定開機故障原因。",
+      "noBaseline": "尚無較早的成功開機記錄。啟用診斷記錄並完成一次開機後收集。",
+      "unavailable": "無法比較開機記錄。"
+    },
     "common": {
       "save": "儲存",
       "cancel": "取消",
@@ -1060,6 +1081,13 @@ const factories = {
     }
   }),
   "fr": () => ({
+    "bootInventory": {
+      "title": "Changements depuis un démarrage réussi",
+      "summary": "Ajouts : {added} · Modifications : {changed} · Suppressions : {removed}",
+      "scope": "Compare les versions et marqueurs des modules, sans vérifier les montages ni attribuer un échec.",
+      "noBaseline": "Aucun relevé antérieur. Activez les journaux de diagnostic et terminez un démarrage.",
+      "unavailable": "Impossible de comparer les relevés de démarrage."
+    },
     "common": {
       "save": "Enregistrer",
       "cancel": "Annuler",
@@ -1391,6 +1419,13 @@ const factories = {
     }
   }),
   "es": () => ({
+    "bootInventory": {
+      "title": "Cambios desde un arranque correcto",
+      "summary": "Añadidos: {added} · Cambiados: {changed} · Eliminados: {removed}",
+      "scope": "Compara versiones y marcadores, sin verificar montajes ni atribuir fallos.",
+      "noBaseline": "No hay un registro anterior. Activa el registro de diagnóstico y completa un arranque.",
+      "unavailable": "No se pudo comparar el inventario de arranque."
+    },
     "common": {
       "save": "Guardar",
       "cancel": "Cancelar",
@@ -1717,6 +1752,13 @@ const factories = {
     }
   }),
   "ru": () => ({
+    "bootInventory": {
+      "title": "Изменения после успешной загрузки",
+      "summary": "Добавлено: {added} · Изменено: {changed} · Удалено: {removed}",
+      "scope": "Сравниваются версии и отметки модулей, без проверки монтирования или диагностики причин сбоя.",
+      "noBaseline": "Нет предыдущей записи. Включите диагностический журнал и завершите загрузку.",
+      "unavailable": "Не удалось сравнить записи загрузки."
+    },
     "common": {
       "save": "Сохранить",
       "cancel": "Отмена",
@@ -2043,6 +2085,13 @@ const factories = {
     }
   }),
   "ja": () => ({
+    "bootInventory": {
+      "title": "正常起動後の変更",
+      "summary": "追加: {added} · 変更: {changed} · 削除: {removed}",
+      "scope": "モジュールのバージョンと状態のみを比較します。マウントや起動失敗の原因は確認しません。",
+      "noBaseline": "以前の記録がありません。診断ログを有効にして起動を完了してください。",
+      "unavailable": "起動記録を比較できませんでした。"
+    },
     "common": {
       "save": "保存",
       "cancel": "キャンセル",
@@ -2369,6 +2418,13 @@ const factories = {
     }
   }),
   "ko": () => ({
+    "bootInventory": {
+      "title": "성공한 부팅 이후 변경 사항",
+      "summary": "추가: {added} · 변경: {changed} · 삭제: {removed}",
+      "scope": "모듈 버전과 상태만 비교하며 마운트나 부팅 실패 원인을 확인하지 않습니다.",
+      "noBaseline": "이전 기록이 없습니다. 진단 로그를 켜고 부팅을 완료하세요.",
+      "unavailable": "부팅 기록을 비교할 수 없습니다."
+    },
     "common": {
       "save": "저장",
       "cancel": "취소",
@@ -2695,6 +2751,13 @@ const factories = {
     }
   }),
   "ar": () => ({
+    "bootInventory": {
+      "title": "التغييرات منذ إقلاع ناجح",
+      "summary": "المضافة: {added} · المتغيرة: {changed} · المحذوفة: {removed}",
+      "scope": "يقارن إصدارات الوحدات وعلاماتها فقط؛ لا يتحقق من نقاط التركيب أو سبب فشل الإقلاع.",
+      "noBaseline": "لا يوجد سجل سابق. فعّل سجل التشخيص وأكمل الإقلاع.",
+      "unavailable": "تعذّرت مقارنة سجل الإقلاع."
+    },
     "common": {
       "save": "حفظ",
       "cancel": "إلغاء",

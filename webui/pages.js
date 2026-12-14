@@ -169,7 +169,8 @@ function status(s) {
     ${section(t('ui.bootProtection'), info([[t('nav.status'), t(protectionState)],
       [t('ui.unconfirmedBoots'), recoveryReady ? `${recovery.boot_attempts} / ${recovery.max_attempts}` : '—']]) +
       (recoveryDisabled ? notice(t('ui.recoveryTitle'), t('ui.recoveryDesc'), 'danger', button('recovery-reset', t('ui.recoveryReset'), { disabled: s.mutations['recovery:reset']?.phase === 'saving' }, 'filled')) : '') +
-      mutation(s, 'recovery:reset') + error(s, 'recovery'), { key: 'boot-protection' })}
+      mutation(s, 'recovery:reset') + error(s, 'recovery') +
+      list(row({ title: t('bootInventory.title'), symbol: 'activity', action: 'boot-inventory' })), { key: 'boot-protection' })}
     ${bootErrorCard(s)}
     ${error(s, 'system')}${error(s, 'modules')}
     <div class="metrics" data-key="metrics"><div class="metric" data-key="mounted-count">${icon('layers')}<strong>${mounted}</strong><span>${e(t('ui.moduleCount'))}</span></div><div class="metric" data-key="module-count">${icon('boxes')}<strong>${count('modules')}</strong><span>${e(t('ui.moduleTotal'))}</span></div></div>
