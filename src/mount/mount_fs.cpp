@@ -204,9 +204,9 @@ bool copy_tree_impl(const std::string& src, const std::string& dst, CopiedTree* 
     bool whiteout = S_ISCHR(st.st_mode) && st.st_rdev == makedev(0, 0);
     if (S_ISREG(st.st_mode) && st.st_size == 0) {
         const ssize_t count = lgetxattr(src.c_str(), "trusted.overlay.whiteout", nullptr, 0);
-        if (count >= 0)
+        if (count >= 0) {
             whiteout = true;
-        else if (errno != ENODATA && errno != EOPNOTSUPP) {
+        } else if (errno != ENODATA && errno != EOPNOTSUPP) {
             mlog("read whiteout attribute " + src + ": " + std::strerror(errno),
                  logging::Level::Error);
             return false;

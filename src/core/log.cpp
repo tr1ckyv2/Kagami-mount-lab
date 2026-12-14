@@ -102,8 +102,9 @@ bool prepare_locked(const std::string& path, const std::string& boot, std::strin
         if (!(input >> state.boot >> state.phase >> state.device >> state.inode) ||
             (state.phase != 'R' && state.phase != 'P'))
             state = {};
-    } else if (errno != ENOENT)
+    } else if (errno != ENOENT) {
         return false;
+    }
     struct stat st{};
     const bool exists = lstat(path.c_str(), &st) == 0;
     if (!exists && errno != ENOENT)
