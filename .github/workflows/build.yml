@@ -139,8 +139,8 @@ jobs:
       - name: Checkout Kasumi API 19 source
         uses: actions/checkout@v5
         with:
-          repository: Rouyashiki/Kasumi
-          ref: 56d4c7995f9065c6a2e53941c945c10bd3cbed75
+          repository: tr1ckyv2/kasumi-next
+          ref: main
           path: kasumi
           fetch-depth: 1
 
