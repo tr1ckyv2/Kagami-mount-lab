@@ -635,6 +635,42 @@ function rroReportSummary(report) {
   ]) + button('offline-copy', t('offline.copy')), { key: 'rro-report' });
 }
 
+function kasumiOfflineSummary(report) {
+  const support = report.kind === 'kasumi-next-support-summary';
+  const scope = `<p class="supporting">${e(t('ksReport.scope'))}</p>`;
+  let fields;
+  if (support) {
+    const { package: pkg, stock_arm64_qemu: guest } = report;
+    const checkLabels = { package_sha256_check: 'ZIP SHA-256', vermagic_check: 'vermagic', crc_integrity: 'CRC' };
+    const checks = Object.entries(checkLabels).flatMap(([key, label]) => {
+      const verdict = pkg?.checks[key];
+      return verdict && verdict !== 'unmeasured'
+        ? [[label, t(`offline.count.${verdict === 'passed' ? 'pass' : 'fail'}`)]] : [];
+    });
+    fields = [
+      [t('ksReport.package'), pkg?.status ?? null, true],
+      ...(pkg?.kmi ? [[t('ui.detectedKmi'), pkg.kmi, true]] : []),
+      ...(pkg?.counts ? [[t('offline.count.pass'), pkg.counts.candidate_found],
+        [t('offline.count.fail'), Object.values(pkg.counts).reduce((sum, n) => sum + n, 0) - pkg.counts.candidate_found]] : []),
+      ...checks,
+      ['Stock ARM64 QEMU', guest ? t(`offline.count.${guest.status === 'passed' ? 'pass' : 'fail'}`) : null],
+      [t('ui.mountState'), t('offline.count.unmeasured')],
+    ];
+  } else {
+    const c = report.comparison;
+    fields = [
+      [t('ksReport.operations'), report.operation_count],
+      [t('offline.count.conflicts'), report.exact_conflicts],
+      [t('ksReport.fileDirectory'), report.file_ancestor_conflicts],
+      ...(c ? [[t('offline.diff.added'), c.new], [t('offline.diff.resolved'), c.resolved],
+        [t('offline.diff.changed'), c.changed]] : []),
+      ...(report.regressions !== null ? [[t('ksReport.regressions'), report.regressions]] : []),
+    ];
+  }
+  return section(t(support ? 'ksReport.support' : 'ksReport.plan'), scope + info(fields) +
+    button('offline-copy', t('offline.copy')), { key: report.kind });
+}
+
 function offlineReport(s) {
   const report = s.offlineReport;
   const controls = `<label class="text-field"><span>${e(t('offline.paste'))}</span><textarea id="offline-json" rows="4" maxlength="1000000" autocomplete="off" spellcheck="false"></textarea></label><input id="offline-file" type="file" accept=".json,application/json" hidden>
@@ -642,6 +678,9 @@ function offlineReport(s) {
   const input = section(t('offline.title'), `<p class="supporting">${e(t('offline.description'))}</p>${controls}${s.offlineReportError ? notice(t('offline.invalid'), '', 'danger') : ''}`, { key: 'offline-report' });
   if (!report) return input;
   if (report.kind === 'kagami-rro-preflight') return input + rroReportSummary(report);
+  if (report.kind === 'kasumi-next-support-summary' || report.kind === 'kasumi-next-plan-summary') {
+    return input + kasumiOfflineSummary(report);
+  }
   const warnings = (report.complete === false ? notice(t('offline.incomplete'), '', 'danger') : '') +
     (report.details_truncated ? notice(t('offline.truncated')) : '');
   const hasConflicts = report.kind === 'kagami-module-inventory' && report.counts.conflicts > 0;

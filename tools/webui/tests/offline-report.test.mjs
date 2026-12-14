@@ -131,3 +131,45 @@ test('IPv4 DNS reports saved, pending and verified boot states separately', asyn
   assert.deepEqual(verified, { profile: 'off', custom: ['1.1.1.1', '1.0.0.1'], applied: 'quad9', state: 'connected' });
   assert.equal(parseDnsStatus(lines('constructor')).state, 'unknown');
 });
+
+test("Kasumi support summaries preserve only fixed evidence and are re-importable", () => {
+  const pkg = { scope: "device_label", status: "candidate_found", kmi: "android16-6.12", asset: "private-path",
+    checks: { package_sha256_check: "unmeasured", vermagic_check: "failed", label_match: "passed", elf_header: "passed", crc_integrity: "unmeasured" } };
+  const qemu = { status: "passed", output: "private-log", checks: { guest_init: "passed", fixture_read: "passed",
+    guest_end: "passed", clean_shutdown: "passed", kernel_fault_scan: "passed" } };
+  const raw = { schema: 1, evidence: "supplied_offline_reports", package: pkg, stock_arm64_qemu: qemu,
+    kasumi_runtime: "unmeasured", android_device_compatibility: "unmeasured" };
+  const parsed = parse(raw);
+  assert.equal(parsed.kind, "kasumi-next-support-summary");
+  assert.equal(parsed.package.checks.vermagic_check, "failed");
+  assert.equal(parsed.stock_arm64_qemu.status, "passed");
+  const shared = redactOfflineReport(parsed);
+  assert.doesNotMatch(JSON.stringify(shared), /private-/);
+  assert.deepEqual(parse(shared), parsed);
+  assert.equal(compareOfflineReports(parsed, parsed), null);
+  for (const bad of [{ ...raw, kasumi_runtime: "passed" }, { ...raw, package: { ...pkg, status: "custom" } },
+                     { ...raw, package: { ...pkg, kmi: "/private/" } },
+                     { ...raw, stock_arm64_qemu: { ...qemu, checks: { ...qemu.checks, guest_end: "failed" } } }]) {
+    assert.throws(() => parse(bad), /invalid/i);
+  }
+});
+
+test("Kasumi plan reports keep counts but never target paths or module IDs", () => {
+  const privateRow = { target: "/private/file", modules: ["private-a", "private-b"] };
+  const raw = { schema: 1, status: "conflicts_found", live_mounts: "not_inspected", operation_count: 4,
+    exact_conflicts: [privateRow], file_ancestor_conflicts: [privateRow],
+    comparison: { new: [privateRow], resolved: [privateRow], changed: [], unchanged: 0 },
+    regressions: [privateRow] };
+  const parsed = parse(raw);
+  assert.equal(parsed.kind, "kasumi-next-plan-summary");
+  assert.equal(parsed.exact_conflicts, 1);
+  assert.equal(parsed.file_ancestor_conflicts, 1);
+  assert.equal(parsed.regressions, 1);
+  assert.deepEqual(parsed.comparison, { new: 1, resolved: 1, changed: 0, unchanged: 0 });
+  assert.equal(compareOfflineReports(parsed, parsed), null);
+  const shared = redactOfflineReport(parsed);
+  assert.doesNotMatch(JSON.stringify(shared), /private/);
+  assert.deepEqual(parse(shared), parsed);
+  assert.throws(() => parse({ ...raw, status: "no_declared_conflicts" }), /invalid/i);
+  assert.throws(() => parse({ ...raw, live_mounts: "verified" }), /invalid/i);
+});

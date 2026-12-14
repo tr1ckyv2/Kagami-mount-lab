@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "ksReport.support": "Kasumi Next 지원 요약",
+  "ksReport.plan": "Kasumi Next 마운트 계획",
+  "ksReport.scope": "가져온 정보만 표시합니다. 활성 마운트를 검사하거나 로드하지 않았습니다.",
+  "ksReport.package": "패키지 결과",
+  "ksReport.operations": "계획된 작업",
+  "ksReport.fileDirectory": "파일 및 디렉터리 충돌",
+  "ksReport.regressions": "새로 발생한 충돌",
   "engineLink.title": "컨트롤러 연결",
   "engineLink.connected": "연결됨",
   "engineLink.unreachable": "로드되었지만 응답 없음",
@@ -282,7 +289,7 @@ export default () => ({
   "ui.recoveryResetConfirmDesc": "다음 부팅부터 모듈 마운트가 재개됩니다.",
   "ui.recoveryResetDone": "부트루프 보호를 초기화했습니다. 마운트를 재개하려면 재부팅하세요.",
   "offline.title": "오프라인 보고서",
-  "offline.description": "인벤토리, 소스 상태 또는 RRO 사전 점검 JSON을 기기에서 미리 봅니다.",
+  "offline.description": "인벤토리, 소스 상태, RRO 또는 Kasumi Next 보고서를 로컬에서 봅니다.",
   "offline.paste": "보고서 JSON 붙여넣기",
   "offline.preview": "미리보기",
   "offline.file": "JSON 파일 선택",

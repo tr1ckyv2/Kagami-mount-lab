@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "ksReport.support": "Kasumi Next 支援摘要",
+  "ksReport.plan": "Kasumi Next 掛載計畫",
+  "ksReport.scope": "僅顯示匯入的資訊；未檢查目前掛載，也未載入任何內容。",
+  "ksReport.package": "套件結果",
+  "ksReport.operations": "計畫操作",
+  "ksReport.fileDirectory": "檔案與目錄衝突",
+  "ksReport.regressions": "新增衝突",
   "engineLink.title": "控制器連線",
   "engineLink.connected": "已連線",
   "engineLink.unreachable": "已載入但未回應",
@@ -272,7 +279,7 @@ export default () => ({
   "ui.recoveryResetConfirmDesc": "模組掛載將在下次啟動時還原。",
   "ui.recoveryResetDone": "已重設啟動循環保護，請重新啟動裝置以還原掛載。",
   "offline.title": "離線報告",
-  "offline.description": "在本機預覽模組清單、來源健康檢查或 RRO 預檢的 JSON 報告。",
+  "offline.description": "在本機預覽清單、來源狀態、RRO 或 Kasumi Next 報告。",
   "offline.paste": "貼上報告 JSON",
   "offline.preview": "預覽",
   "offline.file": "選擇 JSON 檔案",

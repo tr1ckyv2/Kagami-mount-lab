@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "ksReport.support": "Отчёт поддержки Kasumi Next",
+  "ksReport.plan": "План монтирования Kasumi Next",
+  "ksReport.scope": "Только импортированные данные. Активные монтирования не проверялись, ничего не загружалось.",
+  "ksReport.package": "Результат проверки пакета",
+  "ksReport.operations": "Запланированные операции",
+  "ksReport.fileDirectory": "Конфликты файлов и каталогов",
+  "ksReport.regressions": "Новые конфликты",
   "engineLink.title": "Связь с контроллером",
   "engineLink.connected": "Подключено",
   "engineLink.unreachable": "Загружено, но не отвечает",
@@ -282,7 +289,7 @@ export default () => ({
   "ui.recoveryResetConfirmDesc": "Монтирование модулей возобновится при следующей загрузке.",
   "ui.recoveryResetDone": "Защита от циклической загрузки сброшена. Перезагрузите устройство, чтобы возобновить монтирование.",
   "offline.title": "Офлайн-отчёты",
-  "offline.description": "Просматривайте JSON-отчёты о составе модулей, состоянии источников или предварительной проверке RRO прямо на устройстве.",
+  "offline.description": "Локальный просмотр отчётов об инвентаризации, источниках, RRO или Kasumi Next.",
   "offline.paste": "Вставить JSON отчёта",
   "offline.preview": "Предпросмотр",
   "offline.file": "Выбрать файл JSON",

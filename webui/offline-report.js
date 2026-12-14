@@ -31,10 +31,89 @@ function rroSummary(input) {
   return summary;
 }
 
+export const KASUMI_SUPPORT_KIND = 'kasumi-next-support-summary';
+export const KASUMI_PLAN_KIND = 'kasumi-next-plan-summary';
+const kmiStatuses = ['candidate_found', 'asset_missing', 'ambiguous_asset', 'invalid_elf_header',
+  'asset_size_limit', 'asset_integrity_failed', 'asset_unreadable'];
+const deviceStatuses = [...kmiStatuses, 'unrecognized_kernel_release', 'unsupported_architecture',
+  'unsupported_kmi_target', 'package_sha256_size_limit', 'package_sha256_mismatch'];
+const reportStates = ['passed', 'failed', 'unmeasured'];
+const qemuChecks = ['guest_init', 'fixture_read', 'guest_end', 'clean_shutdown', 'kernel_fault_scan'];
+const packageChecks = ['package_sha256_check', 'vermagic_check'];
+const arrayCount = (value, max) => Array.isArray(value) && value.length <= max ? value.length : invalid();
+const boundedCount = (value, max) => count(value) && value <= max ? value : invalid();
+const fixedChecks = (value, keys) => {
+  if (!object(value) || !keys.every(key => reportStates.includes(value[key]))) return invalid();
+  return Object.fromEntries(keys.map(key => [key, value[key]]));
+};
+
+function kasumiSupportSummary(input) {
+  if (input.schema !== 1 || input.evidence !== 'supplied_offline_reports' ||
+      input.kasumi_runtime !== 'unmeasured' || input.android_device_compatibility !== 'unmeasured' ||
+      (input.package === null && input.stock_arm64_qemu === null)) return invalid();
+  let pkg = null, qemu = null;
+  if (input.package !== null) {
+    const p = input.package;
+    if (!object(p)) return invalid();
+    if (p.scope === 'matrix') {
+      const counts = takeCounts(p.counts, kmiStatuses);
+      const total = Object.values(counts).reduce((n, value) => n + value, 0);
+      if (total < 1 || total > 256 || p.status !==
+          (counts.candidate_found === total ? 'matrix_complete' : 'matrix_incomplete')) return invalid();
+      pkg = { scope: 'matrix', status: p.status, counts, checks: fixedChecks(p.checks, packageChecks) };
+    } else if (p.scope === 'device_label') {
+      if (!deviceStatuses.includes(p.status) || (p.kmi !== null &&
+          (typeof p.kmi !== 'string' || !/^android[0-9]{1,3}-[0-9]{1,3}\.[0-9]{1,3}$/.test(p.kmi)))) return invalid();
+      const checks = fixedChecks(p.checks, [...packageChecks, 'label_match', 'elf_header', 'crc_integrity']);
+      if (p.status === 'candidate_found' &&
+          (p.kmi === null || checks.label_match !== 'passed' || checks.elf_header !== 'passed')) return invalid();
+      pkg = { scope: 'device_label', status: p.status, kmi: p.kmi, checks };
+    } else return invalid();
+  }
+  if (input.stock_arm64_qemu !== null) {
+    const q = input.stock_arm64_qemu;
+    if (!object(q) || !['passed', 'failed'].includes(q.status)) return invalid();
+    const checks = fixedChecks(q.checks, qemuChecks);
+    if (q.status === 'passed' && Object.values(checks).some(value => value !== 'passed')) return invalid();
+    qemu = { status: q.status, checks };
+  }
+  return { schema: 1, kind: KASUMI_SUPPORT_KIND, evidence: 'supplied_offline_reports',
+    package: pkg, stock_arm64_qemu: qemu, kasumi_runtime: 'unmeasured', android_device_compatibility: 'unmeasured' };
+}
+
+function kasumiPlanSummary(input) {
+  if (input.schema !== 1 || input.live_mounts !== 'not_inspected') return invalid();
+  const operation_count = boundedCount(input.operation_count, 10000);
+  const normalized = input.kind === KASUMI_PLAN_KIND;
+  const sizes = normalized ? boundedCount : arrayCount;
+  const exact = sizes(input.exact_conflicts, operation_count);
+  const ancestors = sizes(input.file_ancestor_conflicts, operation_count);
+  const status = exact || ancestors ? 'conflicts_found' : 'no_declared_conflicts';
+  if (input.status !== status) return invalid();
+  let comparison = null;
+  if (input.comparison !== undefined && input.comparison !== null) {
+    const c = input.comparison;
+    if (!object(c)) return invalid();
+    comparison = { new: sizes(c.new, operation_count), changed: sizes(c.changed, operation_count),
+      resolved: sizes(c.resolved, 20000), unchanged: boundedCount(c.unchanged, 20000) };
+  }
+  const regressions = input.regressions == null ? null : sizes(input.regressions, exact + ancestors);
+  return { schema: 1, kind: KASUMI_PLAN_KIND, status, operation_count,
+    exact_conflicts: exact, file_ancestor_conflicts: ancestors, comparison, regressions,
+    live_mounts: 'not_inspected' };
+}
+
 export function parseOfflineReport(text) {
   if (typeof text !== 'string' || text.length > MAX_REPORT_LENGTH) return invalid();
   const input = JSON.parse(text);
-  if (!object(input) || input.schema_version !== 1) return invalid();
+  if (!object(input)) return invalid();
+  if (input.evidence === 'supplied_offline_reports' || input.kind === KASUMI_SUPPORT_KIND) {
+    return kasumiSupportSummary(input);
+  }
+  if (input.kind === KASUMI_PLAN_KIND || (input.kind === undefined && input.live_mounts === 'not_inspected')) {
+    return kasumiPlanSummary(input);
+  }
+  if (input.schema_version !== 1) return invalid();
   if (input.kind === RRO_KIND) return rroSummary(input);
   if (!elapsed(input.elapsed_ms)) return invalid();
   const base = { schema_version: 1, elapsed_ms: input.elapsed_ms };
@@ -68,6 +147,8 @@ export function parseOfflineReport(text) {
 
 export function redactOfflineReport(report) {
   if (report.kind === RRO_KIND) return rroSummary(report);
+  if (report.kind === KASUMI_SUPPORT_KIND) return kasumiSupportSummary(report);
+  if (report.kind === KASUMI_PLAN_KIND) return kasumiPlanSummary(report);
   const { schema_version, elapsed_ms, kind, counts, complete, details_truncated } = report;
   const summary = { schema_version, kind, counts, elapsed_ms };
   return kind === 'kagami-module-inventory' ? { ...summary, complete, details_truncated, conflicts: [] } : summary;
@@ -76,7 +157,8 @@ export function redactOfflineReport(report) {
 // Only parsed reports reach this function. A missing target is evidence of a
 // change only when both scans include the whole comparison scope.
 export function compareOfflineReports(before, after) {
-  if (!before || !after || before.kind !== after.kind || before.kind === RRO_KIND) return null;
+  if (!before || !after || before.kind !== after.kind ||
+      !['kagami-module-inventory', 'kagami-source-health-summary'].includes(before.kind)) return null;
   const inventory = before.kind === 'kagami-module-inventory';
   const complete = !inventory || (before.complete && after.complete);
   const counts = Object.fromEntries(Object.keys(before.counts).map(key => [key, {

@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "ksReport.support": "Kasumi Next support summary",
+  "ksReport.plan": "Kasumi Next mount plan",
+  "ksReport.scope": "Imported evidence only. No live mounts were checked and nothing was loaded.",
+  "ksReport.package": "Package result",
+  "ksReport.operations": "Planned operations",
+  "ksReport.fileDirectory": "File and directory conflicts",
+  "ksReport.regressions": "New conflict regressions",
   "engineLink.title": "Controller connection",
   "engineLink.connected": "Connected",
   "engineLink.unreachable": "Loaded, but not responding",
@@ -261,7 +268,7 @@ export default () => ({
   "ui.recoveryResetConfirmDesc": "Module mounting will resume on the next boot.",
   "ui.recoveryResetDone": "Bootloop protection reset. Reboot to restore mounting.",
   "offline.title": "Offline reports",
-  "offline.description": "Preview inventory, source-health, or RRO preflight JSON locally.",
+  "offline.description": "Preview inventory, source-health, RRO or Kasumi Next reports locally.",
   "offline.paste": "Paste report JSON",
   "offline.preview": "Preview",
   "offline.file": "Choose JSON file",

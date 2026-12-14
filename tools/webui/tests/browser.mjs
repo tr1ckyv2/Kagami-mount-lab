@@ -1440,6 +1440,52 @@ try {
       await page.getByText('This report contains counts only', { exact: false }).waitFor();
     });
 
+    await runCase(project, "offline-kasumi-next-import", async page => {
+      await navigate(page, "status");
+      await openView(page, "offline-report");
+      const input = page.locator("#offline-json");
+      const preview = page.locator(selector("offline-import"));
+      await page.evaluate(() => Object.defineProperty(navigator, "clipboard", {
+        configurable: true, value: { writeText: async text => { window.copiedKasumiReport = text; } },
+      }));
+      await input.fill(JSON.stringify({
+        schema: 1, evidence: "supplied_offline_reports", kasumi_runtime: "unmeasured",
+        package: { scope: "device_label", status: "candidate_found", kmi: "android16-6.12", checks: {
+          package_sha256_check: "unmeasured", vermagic_check: "failed", label_match: "passed",
+          elf_header: "passed", crc_integrity: "unmeasured",
+        } },
+        android_device_compatibility: "unmeasured", stock_arm64_qemu: {
+          status: "passed", reason: "private test reason", checks: { guest_init: "passed",
+            fixture_read: "passed", guest_end: "passed", clean_shutdown: "passed", kernel_fault_scan: "passed" },
+        },
+      }));
+      await preview.click();
+      const support = page.locator('[data-key="kasumi-next-support-summary"]');
+      await support.getByText("Stock ARM64 QEMU", { exact: true }).waitFor();
+      const vermagic = support.locator("dl > div").filter({ hasText: "vermagic" });
+      await vermagic.getByText("Failed", { exact: true }).waitFor();
+      await support.locator(selector("offline-copy")).click();
+      await page.waitForFunction(() => Boolean(window.copiedKasumiReport));
+      assert.doesNotMatch(await page.evaluate(() => window.copiedKasumiReport), /private/);
+
+      await input.fill(JSON.stringify({
+        schema: 1, status: "conflicts_found", live_mounts: "not_inspected", operation_count: 2,
+        exact_conflicts: [{ target: "/private/target", modules: ["private-a", "private-b"] }],
+        file_ancestor_conflicts: [], comparison: { new: [{}], resolved: [], changed: [], unchanged: 0 },
+        regressions: [{}],
+      }));
+      await preview.click();
+      const plan = page.locator('[data-key="kasumi-next-plan-summary"]');
+      await plan.getByText("New conflict regressions", { exact: true }).waitFor();
+      assert.equal(await page.getByText("/private/target", { exact: true }).count(), 0);
+      await plan.locator(selector("offline-copy")).click();
+      await page.waitForFunction(() => JSON.parse(window.copiedKasumiReport).kind === "kasumi-next-plan-summary");
+      const clipboard = await page.evaluate(() => window.copiedKasumiReport);
+      assert.doesNotMatch(clipboard, /private/);
+      assert.equal(JSON.parse(clipboard).regressions, 1);
+      await assertNoOverflow(page);
+    });
+
     await runCase(project, "offline-report-compare", async page => {
       await page.getByText("Monitoring", { exact: true }).waitFor();
       await openView(page, "offline-report");

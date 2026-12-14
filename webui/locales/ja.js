@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "ksReport.support": "Kasumi Next サポート概要",
+  "ksReport.plan": "Kasumi Next マウント計画",
+  "ksReport.scope": "取り込んだ情報のみです。実行中のマウントは確認せず、何も読み込んでいません。",
+  "ksReport.package": "パッケージ結果",
+  "ksReport.operations": "計画された操作",
+  "ksReport.fileDirectory": "ファイルとディレクトリの競合",
+  "ksReport.regressions": "新規競合",
   "engineLink.title": "コントローラー接続",
   "engineLink.connected": "接続済み",
   "engineLink.unreachable": "読み込み済みですが応答がありません",
@@ -282,7 +289,7 @@ export default () => ({
   "ui.recoveryResetConfirmDesc": "次回起動時にモジュールのマウントが再開されます。",
   "ui.recoveryResetDone": "ブートループ保護をリセットしました。マウントを再開するには再起動してください。",
   "offline.title": "オフラインレポート",
-  "offline.description": "インベントリ、ソース健全性、RRO 事前チェックの JSON をローカルでプレビューできます。",
+  "offline.description": "インベントリ、ソース、RRO、Kasumi Next のレポートをローカルで確認します。",
   "offline.paste": "レポートの JSON を貼り付け",
   "offline.preview": "プレビュー",
   "offline.file": "JSON ファイルを選択",
