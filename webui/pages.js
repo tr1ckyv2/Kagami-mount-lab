@@ -4,7 +4,7 @@ import { projectLinks as links, releaseLink } from './about-links.js';
 import { buildNumber } from './updates.js';
 import { gallery } from './background.js';
 import { LANGUAGE_OPTIONS } from './i18n.js';
-import { bootReport } from './boot-report.js';
+import { bootReport, bootTiming } from './boot-report.js';
 import { kernelDiagnostics, linkKey, moduleKey } from './kernel-diagnostics.js';
 import { e, t, getLanguage, icon, iconButton, button, row, section, info, badge, empty, notice, resourceState, modeLabel, search } from './ui.js';
 
@@ -152,6 +152,7 @@ function status(s) {
     Number.isSafeInteger(kasumiPaths) && kasumiPaths >= 0 ? kernelMounts + kasumiPaths : null;
   const stats = ready ? system.mountStats : null;
   const bootBackends = ready ? system.bootMount?.backends : null;
+  const timing = bootTiming(s.resources);
   const backendState = result => {
     if (result?.state === 'ok') return t('ui.completed');
     if (result?.state === 'failed') return t(result.cleanup_incomplete === true
@@ -181,6 +182,8 @@ function status(s) {
         ['OverlayFS', stats?.overlayfs_mounts], ['Kasumi', ready ? t(system.kasumiAvailable ? 'ui.available' : 'ui.unavailable') : null],
         [t('ui.lkmManagement'), s.resources.lkm.error ? t('ui.unknown') : lkm.builtin ? t('ui.builtin') : lkm.loaded === true ? t('kasumi.lkm.loaded') : lkm.loaded === false ? t('kasumi.lkm.notLoaded') : null]])}
     </details>`, { key: 'mounts' })}
+    ${timing ? section(t('boot.timing'), info(Object.entries(timing).map(([key, ms]) =>
+      [t(`boot.timing.${key}`), `${ms.toLocaleString()} ms`])), { key: 'boot-timing' }) : ''}
     ${bootBackends && section(t('status.bootBackends'), info([['Magic Mount', backendState(bootBackends.magic)], ['OverlayFS', backendState(bootBackends.overlay)], ['Kasumi', backendState(bootBackends.kasumi)], [t('status.magicSymlinks'), bootBackends.magic?.module_symlinks_created]]), { key: 'boot-backends' }) || ''}
     ${error(s, 'lkm')}${section(t('status.storage'), `${error(s, 'storage')}<div class="storage-panel"><div><strong>${storage.percent == null ? '—' : `${Number(storage.percent).toFixed(0)}%`}</strong><span>${e(storage.used || '—')} / ${e(storage.size || '—')} · ${e(storage.mode || t('ui.unknown'))}</span></div><progress max="100" value="${Math.max(0, Math.min(100, storage.percent ?? 0))}" aria-label="${e(t('status.storage'))}"></progress></div>`, { key: 'storage' })}
     ${section(t('ui.diagnostics'), list(row({ title: t('ui.copyDiagnostics'), symbol: 'copy', action: 'copy-diagnostics' }) + viewRow('logs', '', t('logs.systemLog'), 'logs') + viewRow('offline-report', '', t('offline.description'), 'logs')), { key: 'diagnostics' })}

@@ -33,6 +33,14 @@ int main() {
         phase = diagnostics::read_mount_stage(input, "current");
         assert(phase.result == "running" && phase.phase.empty());
     }
+    std::istringstream timing("current 0 15 250");
+    const auto times = diagnostics::read_timing<3>(timing, "current");
+    assert(times && (*times)[0] == 0 && (*times)[1] == 15 && (*times)[2] == 250);
+    for (const auto* value : {"prior 0 15 250", "current 0 15 600001", "current -1 0 15",
+                              "current 0 15", "current 0 15 250 extra"}) {
+        std::istringstream bad(value);
+        assert(!diagnostics::read_timing<3>(bad, "current"));
+    }
     std::istringstream ok("current ok 9\n");
     const auto result = diagnostics::read_result(ok, "current");
     assert(result && result->state == "ok" && result->symlinks_created == 9);

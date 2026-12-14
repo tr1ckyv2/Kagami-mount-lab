@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <limits.h>
 #include <sys/stat.h>
 #include <charconv>
@@ -81,6 +82,30 @@ inline MountStage read_mount_stage(std::istream& input, std::string_view current
         }
     }
     return stage;
+}
+
+template <std::size_t Size>
+std::optional<std::array<unsigned, Size>> read_timing(std::istream& input,
+                                                     std::string_view current_boot) {
+    std::string token;
+    if (current_boot.empty() || !(input >> token) || token != current_boot) {
+        return std::nullopt;
+    }
+    std::array<unsigned, Size> result{};
+    for (auto& value : result) {
+        if (!(input >> token) || token.size() > 6) {
+            return std::nullopt;
+        }
+        const auto* end = token.data() + token.size();
+        const auto parsed = std::from_chars(token.data(), end, value);
+        if (parsed.ec != std::errc{} || parsed.ptr != end || value > 600000) {
+            return std::nullopt;
+        }
+    }
+    if (input >> token) {
+        return std::nullopt;
+    }
+    return result;
 }
 
 struct BackendResult {

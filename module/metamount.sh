@@ -42,6 +42,30 @@ record_result() {
 record_phase() {
     [ ! -f "$BASE_DIR/diagnostic-logging.enabled" ] || record_result running "$1"
 }
+# Opt-in, monotonic measurements; no sampling loop or subprocess per clock read.
+boot_clock() {
+    local uptime idle seconds fraction
+    IFS=' ' read -r uptime idle </proc/uptime || return 1
+    seconds=${uptime%.*}
+    fraction=${uptime#*.}
+    case "$seconds" in ''|*[!0-9]*) return 1 ;; esac
+    [ "${#seconds}" -le 8 ] || return 1
+    case "$fraction" in [0-9][0-9]) ;; *) return 1 ;; esac
+    clock_ticks=$((seconds * 100 + 1$fraction - 100))
+}
+write_timing() {
+    [ -n "$boot_id" ] || return
+    local tmp
+    tmp=$(mktemp "$BASE_DIR/run/mount-times.XXXXXX") || return
+    if printf '%s %s %s %s\n' "$boot_id" "$1" "$2" "$3" >"$tmp" &&
+        mv -f "$tmp" "$BASE_DIR/run/mount-times"; then
+        return
+    fi
+    rm -f "$tmp"
+}
+timing=0
+rm -f "$BASE_DIR/run/mount-times" "$BASE_DIR/run/module-scan-time"
+if [ -f "$BASE_DIR/diagnostic-logging.enabled" ]; then timing=1; fi
 record_result running start
 if [ -x "$MODDIR/kagamid" ]; then
     set --
@@ -49,13 +73,22 @@ if [ -x "$MODDIR/kagamid" ]; then
         set -- --late-load
     fi
     record_phase prepare-apks
+    if [ "$timing" = 1 ]; then boot_clock && start=$clock_ticks || timing=0; fi
     prepare_component apks.sh 'APK preparation failed'
     record_phase prepare-hosts
+    if [ "$timing" = 1 ]; then boot_clock && after_apks=$clock_ticks || timing=0; fi
     prepare_component hosts.sh 'Built-in hosts preparation skipped'
 
     record_phase mount-all
+    if [ "$timing" = 1 ]; then boot_clock && after_hosts=$clock_ticks || timing=0; fi
     KAGAMI_ALLOW_DAEMON_START=1 "$MODDIR/kagamid" module mount-all "$@" >/dev/null 2>&1
-    record_result "$?" mount-finished
+    result=$?
+    if [ "$timing" = 1 ] && boot_clock &&
+        [ "$start" -le "$after_apks" ] && [ "$after_apks" -le "$after_hosts" ] &&
+        [ "$after_hosts" -le "$clock_ticks" ]; then
+        write_timing "$(((after_apks - start) * 10))" "$(((after_hosts - after_apks) * 10))" "$(((clock_ticks - after_hosts) * 10))"
+    fi
+    record_result "$result" mount-finished
 else
     record_result 127 controller-missing
 fi

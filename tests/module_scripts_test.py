@@ -251,6 +251,17 @@ def main():
                 [arguments, "1"],
                 [["kernel", "notify-module-mounted"], None],
             ]
+        times_file = state / "run" / "mount-times"
+        assert not times_file.exists()
+        (state / "diagnostic-logging.enabled").touch()
+        status, _ = run("metamount.sh")
+        assert status == 0
+        boot, *durations = times_file.read_text().split()
+        assert boot == Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+        assert len(durations) == 3 and all(int(value) >= 0 for value in durations)
+        (state / "diagnostic-logging.enabled").unlink()
+        status, _ = run("metamount.sh")
+        assert status == 0 and not times_file.exists()
     print("PASS: initialization, saved config, preparation failure and late-load mount arguments")
 
 

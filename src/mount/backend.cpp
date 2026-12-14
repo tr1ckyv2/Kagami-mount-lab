@@ -572,7 +572,23 @@ MountReport mount_all_enabled_impl(const Config& config) {
         }
     }
     int scan_error = 0;
+    std::error_code timing_error;
+    const bool time_scan =
+        fs::exists(runtime_data_dir() / "diagnostic-logging.enabled", timing_error);
+    const auto scan_start = time_scan ? std::chrono::steady_clock::now()
+                                      : std::chrono::steady_clock::time_point{};
     const auto modules = enumerate_mountable_modules(config, scan_error);
+    if (time_scan) {
+        const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+                                 std::chrono::steady_clock::now() - scan_start).count();
+        const auto boot = current_boot_id();
+        if (!boot.empty() && elapsed >= 0 && elapsed <= 600000) {
+            std::string error;
+            const auto path = runtime_data_dir() / "run" / "module-scan-time";
+            (void)write_file_atomic(path.string(), boot + " " + std::to_string(elapsed) + "\n",
+                                    error);
+        }
+    }
     if (scan_error) {
         report.detail = "module enumeration failed: " + std::string(std::strerror(scan_error));
         return report;

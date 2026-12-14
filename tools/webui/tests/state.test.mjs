@@ -940,3 +940,19 @@ test('surfaces unexplained mount cleanup without treating stale snapshots as liv
   state.resources.system.error = 'stale';
   assert.doesNotMatch(renderPage(state), /could not finish cleanup/);
 });
+
+test('boot timing only shows bounded current evidence and identifies scan as part of mount', async () => {
+  const { bootReport, bootTiming } = await import('../../../webui/boot-report.js');
+  const meta = {ready: true, data: {boot_timing_ms: {apks: 0, hosts: 20, mount: 300, scan: 45, private: 'raw'}}};
+  const {state} = createStore({});
+  state.route = {tab: 'status', view: '', id: ''};
+  state.resources.meta = meta;
+  assert.match(renderPage(state), /Module discovery \(within mount pipeline\)/);
+  assert.deepEqual(bootReport(state.resources).timing_ms, {apks: 0, hosts: 20, mount: 300, scan: 45});
+  meta.data.boot_timing_ms.scan = 500;
+  assert.equal(bootTiming(state.resources).scan, undefined);
+  meta.data.boot_timing_ms.mount = 600001;
+  assert.equal(bootTiming(state.resources), null);
+  meta.error = 'stale';
+  assert.doesNotMatch(renderPage(state), /Mount startup timings/);
+});

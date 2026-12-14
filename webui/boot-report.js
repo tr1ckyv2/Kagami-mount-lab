@@ -2,8 +2,17 @@
 const current = resource => resource?.ready && !resource.error ? resource.data : null;
 const count = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
 
+export function bootTiming(resources) {
+  const raw = current(resources.meta)?.boot_timing_ms;
+  const valid = value => count(value) !== null && value <= 600000;
+  if (!raw || !['apks', 'hosts', 'mount'].every(key => valid(raw[key]))) return null;
+  const { apks, hosts, mount, scan } = raw;
+  return { apks, hosts, mount, ...(valid(scan) && scan <= mount ? { scan } : {}) };
+}
+
 export function bootReport(resources, includePhase = false) {
   const recovery = current(resources.recovery);
+  const timing = bootTiming(resources);
   const stage = current(resources.meta)?.mount_stage_result;
   const code = typeof stage === 'string' && /^(0|[1-9][0-9]{0,2})$/.test(stage) && Number(stage) <= 255 ? Number(stage) : null;
   const mountStatus = stage === 'running' ? 'running' : code === null ? 'unknown' : code === 0 ? 'completed' : 'failed';
@@ -20,5 +29,6 @@ export function bootReport(resources, includePhase = false) {
   const knownPhase = includePhase && ['start', 'prepare-apks', 'prepare-hosts', 'mount-all', 'mount-finished', 'controller-missing'].includes(phase);
   return { schema_version: 1, signals, mount_status: mountStatus, mount_exit_code: code,
     ...(knownPhase ? { mount_phase: phase } : {}),
+    ...(timing ? { timing_ms: timing } : {}),
     protection_status: recoveryStatus, unconfirmed_boots: count(recovery?.boot_attempts), threshold: count(recovery?.max_attempts) };
 }
