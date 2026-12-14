@@ -2,9 +2,11 @@
 #include "core/runtime.hpp"
 
 #include "mount/mount_fs.hpp"
+#include "mount/storage_capacity.hpp"
 
 #include <sys/mount.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -84,9 +86,23 @@ bool run_tool(const std::vector<std::string>& argv) {
 
 bool make_ext4_image(const std::string& img, int size_mb) {
     const std::string size = std::to_string(size_mb) + "M";
-    if (!run_tool({"truncate", "-s", size, img}) && !run_tool({"fallocate", "-l", size, img})) {
-        mlog("storage: failed to allocate image " + img, logging::Level::Error);
-        return false;
+    if (!run_tool({"truncate", "-s", size, img})) {
+        // Sparse truncate does not require the whole nominal image size. This
+        // check is deliberately scoped to the full-allocation fallback.
+        const auto parent = fs::path(img).parent_path();
+        struct statvfs capacity{};
+        if (size_mb > 0 && statvfs(parent.empty() ? "." : parent.c_str(), &capacity) == 0 &&
+            full_allocation_capacity(static_cast<std::uint64_t>(size_mb) * 1024 * 1024,
+                                     capacity.f_frsize,
+                                     capacity.f_bfree) == Capacity::Insufficient) {
+            mlog("storage: insufficient free blocks for full ext4 image allocation (" + size + ")",
+                 logging::Level::Error);
+            return false;
+        }
+        if (!run_tool({"fallocate", "-l", size, img})) {
+            mlog("storage: failed to allocate image " + img, logging::Level::Error);
+            return false;
+        }
     }
     if (!run_tool({"mke2fs", "-t", "ext4", "-O", "^has_journal", "-F", img}) &&
         !run_tool({"mkfs.ext4", "-O", "^has_journal", "-F", img})) {

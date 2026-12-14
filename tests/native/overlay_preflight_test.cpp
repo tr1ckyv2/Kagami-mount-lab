@@ -1,5 +1,6 @@
 #include "mount/overlay_preflight.hpp"
 #include "mount/overlay_mountinfo.hpp"
+#include "mount/storage_capacity.hpp"
 
 #include <cassert>
 #include <cstdlib>
@@ -8,6 +9,13 @@
 #include <sstream>
 
 namespace {
+using kagami::mount::storage::Capacity;
+using kagami::mount::storage::full_allocation_capacity;
+static_assert(full_allocation_capacity(8192, 4096, 2) == Capacity::Enough);
+static_assert(full_allocation_capacity(8193, 4096, 2) == Capacity::Insufficient);
+static_assert(full_allocation_capacity(8192, 0, 2) == Capacity::Unknown);
+static_assert(full_allocation_capacity(UINT64_MAX, 2, UINT64_MAX / 2) == Capacity::Insufficient);
+
 void mountinfo_children() {
     using kagami::mount::overlay::collect_child_mounts;
     const std::string mountinfo = "1 0 0:1 / /system rw - ext4 /dev/a rw\n"
