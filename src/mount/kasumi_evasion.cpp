@@ -32,7 +32,7 @@ int get_control_fd() {
 }
 
 bool invoke_ioctl(int request, void* arg = nullptr) {
-    int fd = get_control_fd();
+    const int fd = get_control_fd();
     if (fd < 0) {
         return false;
     }
@@ -40,7 +40,7 @@ bool invoke_ioctl(int request, void* arg = nullptr) {
 }
 
 void strscpy_safe(char* dest, const std::string& src, size_t max_len) {
-    size_t len = std::min(src.size(), max_len - 1);
+    const size_t len = std::min(src.size(), max_len - 1);
     std::memcpy(dest, src.c_str(), len);
     dest[len] = '\0';
 }
@@ -133,7 +133,7 @@ bool set_statx_policy(bool clear_mount_root, bool clear_mount_point) {
 
 bool has_evasion_features() {
     // Check if the kernel supports any of the evasion features
-    int features = kagami::kasumi::features();
+    const int features = kagami::kasumi::features();
     return (features &
             (KSM_FEATURE_PROCESS_CAMO | KSM_FEATURE_WHITEOUT | KSM_FEATURE_STATX_OVERRIDE |
              KSM_FEATURE_DPATH_CLEAN | KSM_FEATURE_PROPERTY_SPOOF)) != 0;
