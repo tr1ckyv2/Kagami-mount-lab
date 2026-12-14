@@ -84,6 +84,10 @@ md-ripple { position: absolute; inset: 0; border-radius: inherit; pointer-events
 .telegram-link { color: var(--md-sys-color-on-secondary-container); background: var(--md-sys-color-secondary-container); }
 .telegram-link .row-symbol { color: var(--md-sys-color-on-primary); background: var(--md-sys-color-primary); }
 .telegram-link .row-copy small { color: inherit; }
+.conflict-owners { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; margin-top: 4px; }
+.conflict-owners small { margin: 0; }
+.conflict-owner-link { max-width: 100%; min-height: 44px; padding-inline: 10px; border: 0; border-radius: 12px; background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); font: inherit; font-size: 13px; text-align: start; overflow-wrap: anywhere; cursor: pointer; }
+.conflict-owner-link:focus-visible { outline: 2px solid var(--md-sys-color-primary); outline-offset: 2px; }
 .telegram-link:focus-visible { outline: 2px solid var(--md-sys-color-primary); outline-offset: -3px; }
 .row-trailing { display: flex; gap: 8px; align-items: center; flex: 0 1 auto; max-width: 40%; }
 .chevron { width: 20px; height: 20px; color: var(--md-sys-color-on-surface-variant); }

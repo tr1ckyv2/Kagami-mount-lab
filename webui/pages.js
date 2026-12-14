@@ -493,6 +493,16 @@ function logsPage(s) {
     <div class="toolbar" data-key="log-toolbar">${search('log-search', s.logSearch, t('ui.searchLogs'))}${iconButton('copy-logs', 'copy', t('ui.copy'), { disabled: !s.resources.logs.ready || Boolean(s.resources.logs.error) })}${s.logType === 'system' ? iconButton('clear-logs', 'trash-2', t('logs.clear'), { disabled: s.mutations['logs:clear']?.phase === 'saving' }) : ''}</div>
     ${error(s, 'logs')}${mutation(s, 'logs:clear')}<div id="log-results" data-key="log-results">${logResults(s)}</div>`;
 }
+function conflictTargetRow(item, modules, symbol, key) {
+  const owners = item.modules.map(id => {
+    const module = modules.get(id);
+    return module
+      ? `<button type="button" class="conflict-owner-link" data-action="module-detail" data-id="${e(id)}" aria-label="${e(`${t('ui.moduleInfo')}: ${id}`)}" dir="ltr">${e(id)}</button>`
+      : `<small dir="ltr">${e(id)}</small>`;
+  }).join('');
+  return `<div class="list-row conflict-target" data-key="${e(key)}"><span class="row-symbol">${icon(symbol)}</span>
+    <span class="row-copy"><strong dir="ltr">${e(item.file)}</strong><span class="conflict-owners">${owners}</span></span></div>`;
+}
 function conflictsPage(s) {
   const resource = s.resources.conflicts;
   const scope = `<p class="supporting">${e(t('conflictPreview.scope'))}</p>`;
@@ -502,14 +512,14 @@ function conflictsPage(s) {
   if (resource.error) return scope + resourceState({ ...resource, ready: false }, 'conflicts');
   if (!resource.ready) return scope + resourceState(resource, 'conflicts');
   const conflicts = data(s, 'conflicts', []);
+  const modules = new Map(s.resources.modules.error ? [] : data(s, 'modules', []).map(module => [module.id, module]));
   const rows = conflicts.map(item => {
     if (!item.descendants) {
-      return row({ title: item.file, subtitle: item.modules.join(' · '), symbol: 'circle-alert', key: `exact:${item.file}` });
+      return conflictTargetRow(item, modules, 'circle-alert', `exact:${item.file}`);
     }
     return section(t('conflictPreview.fileAncestor'), list([
-      row({ title: item.file, subtitle: item.modules.join(' · '), symbol: 'circle-alert', key: `ancestor:${item.file}` }),
-      ...item.descendants.map(child => row({ title: child.file, subtitle: child.modules.join(' · '),
-        symbol: 'file-text', key: `descendant:${child.file}` })),
+      conflictTargetRow(item, modules, 'circle-alert', `ancestor:${item.file}`),
+      ...item.descendants.map(child => conflictTargetRow(child, modules, 'file-text', `descendant:${child.file}`)),
     ].join('')), { key: `group:${item.file}` });
   }).join('');
   return scope + (conflicts.length ? list(rows) : empty(t('modules.noConflicts'), 'shield-check'));

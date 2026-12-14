@@ -854,6 +854,31 @@ try {
       await assertNoOverflow(page);
     });
 
+    await runCase(project, "conflict-preview-module-links", async (page) => {
+      await page.evaluate(() => {
+        window.__kagamiFixture.moduleConflicts = [
+          { file: "/system/etc/qa", modules: ["alpha_fonts", "removed-module"], descendants: [
+            { file: "/system/etc/qa/sample", modules: ["beta_audio"] },
+          ] },
+        ];
+      });
+      await openView(page, "conflicts");
+      const removed = page.getByText("removed-module", { exact: true });
+      await removed.waitFor();
+      assert.equal(await page.locator('[data-action="module-detail"][data-id="removed-module"]').count(), 0);
+      await page.locator('.conflict-owner-link[data-id="beta_audio"]').click();
+      await page.waitForFunction(() => new URL(location.href).searchParams.get("id") === "beta_audio");
+      await page.locator(".module-intro h2").waitFor();
+      await page.locator(selector("back")).click();
+      await page.waitForFunction(() => new URL(location.href).searchParams.get("view") === "conflicts");
+      await page.getByText("/system/etc/qa/sample", { exact: true }).waitFor();
+      await page.locator('.conflict-owner-link[data-id="alpha_fonts"]').click();
+      await page.waitForFunction(() => new URL(location.href).searchParams.get("id") === "alpha_fonts");
+      assert.equal(await page.evaluate(() => window.__kagamiFixture.commands.some(
+        command => /module (set-|apply|hot-|delete|add-rule|remove-rule)/.test(command))), false);
+      await assertNoOverflow(page);
+    }, { query: "?tab=modules" });
+
     await runCase(project, "conflict-preview-timeout", async (page) => {
       await page.evaluate(() => { window.__kagamiFixture.held = ["module check-conflicts"]; });
       await openView(page, "conflicts");
