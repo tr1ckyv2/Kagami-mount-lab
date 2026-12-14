@@ -149,6 +149,12 @@ printf '200:0'
                          if len(f.name) == 64}
             self.assertEqual(old_files, new_files)
             self.assertEqual(cmd("status", "health-v2").stdout.count("unchanged"), 2)
+            for line in cmd("status", "health-v3").stdout.splitlines()[2:]:
+                changed_at, checked_at, succeeded_at, outcome, reason, _ = line.split()
+                self.assertGreater(int(changed_at), 0)
+                self.assertGreaterEqual(int(checked_at), int(changed_at))
+                self.assertEqual(checked_at, succeeded_at)
+                self.assertEqual((outcome, reason), ("unchanged", "unknown"))
             self.assertEqual(set(cache.glob(".gen.*")), {
                 cache / generation, cache / ".gen.external_data",
             })

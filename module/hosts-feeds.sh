@@ -54,7 +54,18 @@ current_generation() {
 open_snapshot() {
     [ -d "$cache_root" ] || return 0
     exec 8>"$cache_root/snapshot.lock" || return 1
-    feed_flock -s -n <&8 || return 1
+    if [ "${1:-}" = wait ]; then
+        # Boot reads can overlap the short publication rename; don't discard
+        # a prepared payload on a transient collision. Never block on fetch.
+        attempts=4
+        until feed_flock -s -n <&8; do
+            attempts=$((attempts - 1))
+            [ "$attempts" -gt 0 ] || return 1
+            sleep 0.05 || sleep 1
+        done
+    else
+        feed_flock -s -n <&8 || return 1
+    fi
     current_generation
 }
 normalize() {
@@ -168,14 +179,14 @@ refresh_source() {
         result=$(ulimit -f 65536; fetch "$source_url" "$work/raw" "$work/headers" -L) || { download_failed "$?"; return 1; }
     fi
     case "$result" in 200:*) ;; *) reason=http; return 1 ;; esac
-    (ulimit -f 131072; normalize < "$work/raw" > "$work/rows") || {
+    (ulimit -f 131072 && normalize < "$work/raw" > "$work/rows") || {
         [ "$?" -ne 42 ] || reason=invalid
         return 1
     }
     # New cache generations can be merged directly at boot. Check
     # normalization independently so an upstream parse error is never masked
     # by the success of sort.
-    (ulimit -f 131072; LC_ALL=C sort -u "$work/rows" > "$work/sorted") || return 1
+    (ulimit -f 131072 && LC_ALL=C sort -u "$work/rows" > "$work/sorted") || return 1
     if [ -f "$cached" ] && cmp -s "$work/sorted" "$cached"; then
         outcome=unchanged
         identity=$(cache_identity "$cached") || identity=''
@@ -208,6 +219,15 @@ read_outcome() {
     case "$reason" in timeout|network|http|invalid|disk) ;; *) reason=unknown ;; esac
     [ "$outcome" = failed ] || reason=unknown
 }
+read_times() {
+    checked=0
+    succeeded=0
+    if [ -f "$1.times" ]; then
+        read -r checked succeeded < "$1.times" || :
+    fi
+    case "$checked" in ''|*[!0-9]*) checked=0 ;; esac
+    case "$succeeded" in ''|*[!0-9]*) succeeded=0 ;; esac
+}
 case "${1:-}" in
     status)
         open_snapshot || exit 1
@@ -218,6 +238,10 @@ case "${1:-}" in
             stamp=0
             if [ -s "$file" ]; then stamp=$(stat -c %Y "$file" 2>/dev/null || echo 0); fi
             case "${2:-}" in
+                health-v3)
+                    read_outcome "$file"
+                    read_times "$file"
+                    printf '%s %s %s %s %s %s\n' "$stamp" "$checked" "$succeeded" "$outcome" "$reason" "$url" ;;
                 health-v2)
                     read_outcome "$file"
                     printf '%s %s %s %s\n' "$stamp" "$outcome" "$reason" "$url" ;;
@@ -307,7 +331,7 @@ case "${1:-}" in
             file=$next/$hash
             # All payload and metadata are immutable once published. Link
             # unchanged files rather than copying the blocklist bytes.
-            for extension in '' .validator .outcome .sorted; do
+            for extension in '' .validator .outcome .sorted .times; do
                 from=$previous/$hash$extension
                 [ ! -f "$from" ] || ln "$from" "$file$extension" || exit 1
             done
@@ -321,6 +345,11 @@ case "${1:-}" in
             fi
             printf '%s %s\n' "$outcome" "$reason" > "$tmp/outcome"
             mv -f "$tmp/outcome" "$file.outcome"
+            read_times "$file"
+            checked=$(date +%s)
+            [ "$outcome" = failed ] || succeeded=$checked
+            printf '%s %s\n' "$checked" "$succeeded" > "$tmp/times"
+            mv -f "$tmp/times" "$file.times"
         done < "$tmp/all"
         # Readers hold this only while collecting leaf data or hard links;
         # downloads never hold it. One rename commits the complete generation.
@@ -353,7 +382,7 @@ case "${1:-}" in
             tmp=$(mktemp -d "$cache_root/.snapshot.XXXXXX")
             trap 'rm -rf "$tmp"' EXIT
         fi
-        open_snapshot || exit 1
+        open_snapshot wait || exit 1
         sources > "$tmp/list"
         merge=true
         set --
