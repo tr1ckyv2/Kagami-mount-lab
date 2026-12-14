@@ -548,17 +548,25 @@ bool relabel_part(const std::string& dst, std::string_view part, Arguments parts
     for (std::size_t i = 0; i < tree.entries.size(); ++i) {
         const auto& entry = tree.entries[i];
         const char* name = tree.names.c_str() + entry.name_offset;
-        std::string path = dst;
-        std::string target = fsutil::partition_mount_point(part);
-        if (i != 0) {
+        std::string path;
+        std::string target;
+        if (i == 0) {
+            path = dst;
+            target = fsutil::partition_mount_point(part);
+        } else {
             while (!ancestors.empty() && ancestors.back().index != entry.parent)
                 ancestors.pop_back();
             if (ancestors.empty())
                 return false;
-            path = ancestors.back().path + "/" + name;
-            target = part == "system" && entry.parent == 0 && is_sub_partition(name, parts)
-                         ? std::string("/") + name
-                         : ancestors.back().target + "/" + name;
+            const auto& parent = ancestors.back();
+            const auto name_size = std::strlen(name);
+            path.reserve(parent.path.size() + 1 + name_size);
+            path.append(parent.path).append("/").append(name, name_size);
+            if (!(part == "system" && entry.parent == 0 && is_sub_partition(name, parts))) {
+                target.reserve(parent.target.size() + 1 + name_size);
+                target.append(parent.target);
+            }
+            target.append("/").append(name, name_size);
         }
         std::string context;
         if (!fsutil::get_context(target, context)) {
