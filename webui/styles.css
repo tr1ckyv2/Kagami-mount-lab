@@ -409,11 +409,20 @@ body { isolation: isolate; background-color: var(--sky); }
   .metric { display: flex; flex-direction: column; align-items: start; justify-content: space-between; }
 }
 
+/* Keep off-screen content in the DOM for search, accessibility and focus. */
+#module-results .module-row, .mount-outcome, .rule-details:has(> :nth-child(25)) > .disclosure {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 100px;
+}
+.log-lines {
+  display: block;
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto calc(var(--log-lines) * 1.7em);
+}
+
 /* The list can be thousands of pixels tall. Only glass the visible module cards. */
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   :root[data-blur=on] #module-results .module-row {
-    content-visibility: auto;
-    contain-intrinsic-size: auto 100px;
     -webkit-backdrop-filter: blur(var(--card-blur,10px)) saturate(145%);
     backdrop-filter: blur(var(--card-blur,10px)) saturate(145%);
   }

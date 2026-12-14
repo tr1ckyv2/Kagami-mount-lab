@@ -15,7 +15,7 @@ import { createNavigation, installEdgeStretch } from './navigation.js';
 import { bootReport } from './boot-report.js';
 import { compareOfflineReports, MAX_REPORT_LENGTH, parseOfflineReport, redactOfflineComparison, redactOfflineReport } from './offline-report.js';
 import { TABS, FIELDS, configReady, configValue, hostsKasumiReady, hostsScheduleHours, renderPage, pageTitle, pageResources, moduleResults, logResults, clearLogSearchIndex } from './pages.js';
-import { e, t, getLanguage, setLanguage, icon, iconButton, button, patchHtml, invalidatePatchedHtml, radioOptions, textField, modeLabel } from './ui.js';
+import { e, t, getLanguage, setLanguage, icon, iconButton, button, notice, patchHtml, invalidatePatchedHtml, radioOptions, textField, modeLabel } from './ui.js';
 
 function preference(key, fallback) {
   try { return localStorage.getItem(key) || fallback; } catch { return fallback; }
@@ -89,6 +89,9 @@ let toastTimer;
 let pollTimer;
 let pollGeneration = 0;
 let routeGeneration = 0;
+let dialogRequest = 0;
+let pendingDialogRead;
+let resetEdgeStretch;
 let activeMutation = null;
 
 function syncMonetPalette() {
@@ -119,7 +122,7 @@ function mountApp() {
   document.getElementById('app').className = '';
   document.getElementById('app').innerHTML = `<nav class="side-nav" aria-label="Kagami Mount Lab"><div class="side-brand"><span class="brand-mark" aria-hidden="true"></span><span class="side-brand-name">Kagami Mount Lab</span></div><div id="side-links"></div></nav><div class="workspace"><div class="page"><header class="page-heading" id="page-heading"></header><main id="page-content" tabindex="-1"></main></div></div><nav class="bottom-nav" id="bottom-links" aria-label="Kagami Mount Lab"></nav>`;
   document.querySelector('.workspace').addEventListener('scroll', () => noteInteraction('scroll'), { passive: true });
-  installEdgeStretch(document.querySelector(".workspace"));
+  resetEdgeStretch = installEdgeStretch(document.querySelector(".workspace"));
   installDockTaps(document.getElementById('bottom-links'));
   mounted = true;
   render();
@@ -143,18 +146,32 @@ function render() {
   }
   const loading = pageResources(state.route).some(name => state.resources[name].loading);
   patchHtml(document.getElementById('page-heading'), `${state.route.view ? iconButton('back', 'arrow-left', t('ui.back')) : ''}<h1>${e(title)}</h1>${state.preview ? `<span class="preview-badge">${e(t('ui.preview'))}</span>` : ''}${iconButton('refresh', 'refresh-cw', t('ui.refresh'), { disabled: loading, 'aria-busy': loading })}`, true);
-  patchHtml(document.getElementById('page-content'), renderPage(state), true);
-  trace('render', 'ok', renderStart);
+  const content = document.getElementById('page-content');
+  try {
+    patchHtml(content, renderPage(state), true);
+    trace('render', 'ok', renderStart);
+  } catch {
+    showRenderError(content, renderStart);
+  }
   queueMicrotask(() => {
     showKasumiWarning();
     showCiWelcome();
   });
 }
+function showRenderError(content, started) {
+  trace('render', 'error', started);
+  if (content.querySelector('[data-action="retry-render"]')) return;
+  invalidatePatchedHtml(content);
+  content.innerHTML = notice(t('ui.readFailed'), '', 'danger', button('retry-render', t('ui.retry'), {}, 'text'));
+}
 const navigation = createNavigation({
   onRoute(route, changed) {
-    if (changed) routeGeneration++;
+    if (changed) { routeGeneration++; resetEdgeStretch?.(); }
     if (changed && state.route.view === 'offline-report') resetOfflineReport();
-    if (changed && state.route.view === 'logs') clearLogSearchIndex();
+    if (changed && state.route.view === 'logs') {
+      clearLogSearchIndex();
+      store.resetLogs();
+    }
     if (changed) { noteInteraction('tab', route.tab, route.view ? 'view.' + route.view : undefined); trace(route.tab, 'open'); }
     state.route = route;
     if (!mounted) return;
@@ -200,9 +217,9 @@ async function refreshCurrent(reuse = false, passive = false, allowed = () => tr
   if (state.route.view === 'offline-report') return;
   const names = [...new Set([...pageResources(state.route), 'kasumiConflicts'])];
   const generation = routeGeneration;
-  return store.refresh(names, reuse, passive
-    ? () => generation === routeGeneration && !document.hidden && allowed()
-    : undefined);
+  const current = () => generation === routeGeneration && !document.hidden;
+  return store.refresh(names, reuse, passive ? () => current() && allowed() : undefined,
+    passive ? current : undefined);
 }
 function showKasumiWarning() {
   const resource = state.resources.kasumiConflicts;
@@ -256,8 +273,25 @@ function showToast(message) {
   stack.innerHTML = `<div class="toast"><span>${e(message)}</span><button class="icon-button" data-action="dismiss-toast" aria-label="${e(t('ui.close'))}">${icon('x')}</button></div>`;
   toastTimer = setTimeout(() => stack.replaceChildren(), 5000);
 }
+// Ignore data for an editor the user left or replaced while the host read ran.
+async function readForDialog(key, read) {
+  const route = routeGeneration;
+  if (pendingDialogRead?.route === route && pendingDialogRead.key === key && pendingDialogRead.request === dialogRequest) return;
+  const request = ++dialogRequest;
+  const pending = pendingDialogRead = { route, key, request };
+  const current = () => request === dialogRequest && route === routeGeneration && !document.hidden && !dialog.open;
+  try {
+    const data = await read();
+    return current() ? data : undefined;
+  } catch (error) {
+    if (current()) throw error;
+  } finally {
+    if (pendingDialogRead === pending) pendingDialogRead = undefined;
+  }
+}
 function showDialog({ logClass, title, body, submit, confirm = t('common.save'), cancel = t('common.cancel'), requiredAck = false, showProgress = false, keepOpen = false }) {
   if (dialog.open) return;
+  dialogRequest++;
   noteInteraction('dialog-open', undefined, 'dialog.' + logClass);
   dialogModel = { logClass, submit, requiredAck, showProgress, keepOpen, busy: false, resume: null };
   document.getElementById('dialog-title').textContent = title;
@@ -274,7 +308,11 @@ function showDialog({ logClass, title, body, submit, confirm = t('common.save'),
   if (languageRadio) languageRadio.autofocus = true;
   navigation.openDialog();
   dialog.showModal();
-  if (!languageRadio) requestAnimationFrame(() => (dialog.querySelector('input:not([type=radio]):enabled') || dialog.querySelector('input:checked') || dialog.querySelector('[data-action="dialog-save"]'))?.focus());
+  const model = dialogModel;
+  if (!languageRadio) requestAnimationFrame(() => {
+    if (!dialog.open || model !== dialogModel || document.hidden) return;
+    (dialog.querySelector('input:not([type=radio]):enabled') || dialog.querySelector('input:checked') || dialog.querySelector('[data-action="dialog-save"]'))?.focus();
+  });
 }
 function closeDialog() {
   if (!dialogModel || dialogModel.requiredAck || dialogModel.busy) return;
@@ -591,6 +629,7 @@ async function handleAction(target) {
     return;
   }
   if (action === 'module-detail') { navigation.open('module', target.dataset.id); return; }
+  if (action === 'retry-render') { render(); await refreshCurrent(); return; }
   if (action === 'refresh') { await refreshCurrent(); return; }
   if (action === 'retry-resource') { await store.refresh([target.dataset.resource]); return; }
   if (action === 'retry-mutation') { await state.mutations[target.dataset.key]?.retry(); return; }
@@ -628,14 +667,16 @@ async function handleAction(target) {
   }
   if (action === 'hosts-allow' || action === 'hosts-deny') {
     const kind = action.slice(6);
-    const domains = await api.hostsRules(kind);
+    const domains = await readForDialog(action, () => api.hostsRules(kind));
+    if (domains === undefined) return;
     showDialog({ logClass: kind === 'allow' ? 'hosts-allow' : 'hosts-deny', title: t(kind === 'allow' ? 'hosts.allow' : 'hosts.deny'), body:
       `<label class="text-field">One exact domain per line<textarea name="domains" rows="8" maxlength="16384" spellcheck="false">${e(domains)}</textarea></label><p>Whitelist takes priority. Changes apply at the next boot.</p>`,
       async submit(form) { await api.hostsRules(kind, form.get('domains')); return true; } });
     return;
   }
   if (action === 'hosts-sources') {
-    const sources = await api.readSources();
+    const sources = await readForDialog(action, () => api.readSources());
+    if (sources === undefined) return;
     showDialog({ logClass: 'hosts-sources', title: t('hosts.sources'), confirm: t('hosts.saveAndDownload'), showProgress: true, body:
       `<label class="text-field">${e(t('hosts.activeLinks'))}<textarea name="sources" rows="9" spellcheck="false">${e(sources)}</textarea></label><p>${e(t('hosts.sourcesApplyHint'))}</p>`,
       async submit(form) {
@@ -694,8 +735,11 @@ async function handleAction(target) {
   }
   if (action === 'checkpoint-restore') {
     if (!configReady(state)) throw new Error(t('ui.saveBlocked'));
-    await store.settled();
-    const status = await api.inspectCheckpoint();
+    const status = await readForDialog(action, async () => {
+      await store.settled();
+      return api.inspectCheckpoint();
+    });
+    if (status === undefined) return;
     if (!status.available) throw new Error(t('ui.checkpointMissing'));
     if (!status.changed_keys.length) throw new Error(t('ui.checkpointNoChanges'));
     showDialog({ logClass: 'checkpoint-restore', title: t('ui.checkpointRestore'), confirm: t('common.confirm'),
@@ -726,9 +770,8 @@ async function handleAction(target) {
   }
   if (action === 'log-type') {
     if (state.logType === target.dataset.type) return;
-    state.logType = target.dataset.type;
+    store.resetLogs(target.dataset.type);
     clearLogSearchIndex();
-    Object.assign(state.resources.logs, { ready: false, data: null, error: '' });
     render(); await store.refresh(['logs']); return;
   }
   if (action === 'offline-import') { importOfflineReport(document.getElementById('offline-json').value); return; }
@@ -865,8 +908,13 @@ document.addEventListener('click', event => {
 const searchUpdates = createFrameNotifier(() => {
   const results = document.getElementById(state.route.view === 'logs' ? 'log-results' : 'module-results');
   if (!results) return;
-  invalidatePatchedHtml(document.getElementById('page-content'));
-  patchHtml(results, state.route.view === 'logs' ? logResults(state) : moduleResults(state), true);
+  const content = document.getElementById('page-content');
+  invalidatePatchedHtml(content);
+  try {
+    patchHtml(results, state.route.view === 'logs' ? logResults(state) : moduleResults(state), true);
+  } catch {
+    showRenderError(content, performance.now());
+  }
 });
 document.addEventListener('input', event => {
   const field = event.target.dataset.field;
@@ -985,6 +1033,7 @@ function suspendView() {
   renderUpdates.cancel();
   searchUpdates.cancel();
   viewportUpdates.cancel();
+  resetEdgeStretch?.();
   clearLogSearchIndex();
   suspendTrace();
 }
@@ -1011,8 +1060,11 @@ function updateViewport() {
   viewportHeight = height;
   document.documentElement.style.setProperty('--viewport-height', `${height}px`);
 }
-window.visualViewport?.addEventListener('resize', viewportUpdates.enqueue);
-window.addEventListener('resize', viewportUpdates.enqueue);
+function scheduleViewportUpdate() {
+  if (!viewSuspended && !document.hidden) viewportUpdates.enqueue();
+}
+window.visualViewport?.addEventListener('resize', scheduleViewportUpdate);
+window.addEventListener('resize', scheduleViewportUpdate);
 updateViewport();
 applyPreferences();
 const updateBackground = backgroundController(state, render);

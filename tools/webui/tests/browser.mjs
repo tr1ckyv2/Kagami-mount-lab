@@ -835,6 +835,59 @@ try {
         .some(cmd => /hosts[^ ]*\.sh (?:status|read)/.test(cmd)), marker), false);
     }, { query: "?tab=modules" });
 
+    await runCase(project, "late-hosts-editor-does-not-open-on-another-tab", async page => {
+      const source = page.locator(selector("hosts-sources"));
+      await source.waitFor();
+      await page.evaluate(() => { window.__kagamiFixture.held = ["hosts-feeds.sh list"]; });
+      await source.evaluate(element => { element.click(); element.click(); });
+      await page.waitForFunction(() => window.__kagamiFixture.pending.length > 0);
+      assert.equal(await page.evaluate(() => window.__kagamiFixture.commands
+        .filter(command => command.includes("hosts-feeds.sh list")).length), 1);
+      await navigate(page, "settings");
+      await page.evaluate(async () => {
+        window.__kagamiFixture.release();
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      });
+      assert.equal(await page.locator("#editor").isVisible(), false);
+      const editor = page.locator('[data-action="preference"][data-key="language"]');
+      await editor.click();
+      await page.locator("#editor input[type=radio]:checked").waitFor();
+      await page.locator(selector("dialog-cancel")).click();
+      await page.locator("#editor").waitFor({ state: "hidden" });
+      await navigate(page, "hosts");
+      await source.click();
+      await page.locator("#editor textarea[name=sources]").waitFor();
+    }, { query: "?tab=hosts" });
+
+    await runCase(project, "page-render-failure-keeps-navigation-and-retries", async page => {
+      await page.evaluate(() => {
+        const original = Object.getOwnPropertyDescriptor(Element.prototype, "innerHTML");
+        Object.defineProperty(Element.prototype, "innerHTML", {
+          ...original,
+          set(value) {
+            if (this.tagName === "TEMPLATE" && String(value).includes('id="module-results"')) {
+              throw new Error("fixture render failure");
+            }
+            return original.set.call(this, value);
+          },
+        });
+        window.restoreRenderFixture = () => Object.defineProperty(Element.prototype, "innerHTML", original);
+      });
+      await navigate(page, "modules");
+      const retry = page.locator(selector("retry-render"));
+      await retry.waitFor();
+      await navigate(page, "settings");
+      await page.locator('[data-action="preference"][data-key="language"]').waitFor();
+      await navigate(page, "modules");
+      await retry.waitFor();
+      await retry.evaluate(element => {
+        window.restoreRenderFixture();
+        element.click();
+      });
+      await page.locator(selector("module-detail")).first().waitFor();
+      assert.equal(await retry.count(), 0);
+    });
+
     await runCase(project, "search-commits-only-final-input-per-frame", async page => {
       await page.locator(selector("module-detail")).first().waitFor();
       const addedIntermediateResult = await page.evaluate(async () => {
@@ -1068,6 +1121,22 @@ try {
       const output = page.locator("#log-results pre");
       await output.waitFor();
       assert.equal(await output.textContent(), text);
+      const blocks = output.locator(".log-lines");
+      assert.equal(await blocks.count(), 10, "All 1,000 lines are retained in ten chunks");
+      assert.equal(await blocks.last().evaluate(el => getComputedStyle(el).contentVisibility), "auto");
+      // The chunk border box still exists when its contents are skipped.
+      await blocks.last().evaluate(el => {
+        const probe = document.createElement("span");
+        probe.id = "culling-probe";
+        probe.textContent = ".";
+        el.prepend(probe);
+      });
+      await page.waitForFunction(() => document.getElementById("culling-probe")
+        ?.checkVisibility({ contentVisibilityAuto: true }) === false);
+      await blocks.last().evaluate(el => el.scrollIntoView({ block: "center" }));
+      await page.waitForFunction(() => document.getElementById("culling-probe")
+        ?.checkVisibility({ contentVisibilityAuto: true }) === true);
+      await page.locator("#culling-probe").evaluate(el => el.remove());
       const input = page.locator('[data-field="log-search"]');
       await input.fill("retry");
       await page.waitForFunction(() => document.querySelector("#log-results pre")?.textContent === "[ERROR] Retry operation <img src=x>");

@@ -879,3 +879,52 @@ test('edge stretch uses native scrolling and skips irrelevant geometry reads', a
   assert.deepEqual(counts, { top: 2, client: 1, height: 1 });
   assert.equal(page.style.transformOrigin, 'center top');
 });
+
+test('a passive read that finishes after its route changed cannot replace data or report an obsolete error', async () => {
+  for (const fail of [false, true]) {
+    const response = deferred(), started = deferred();
+    let current = true, reads = 0;
+    const store = createStore({ async getMeta() {
+      if (++reads === 1) return { name: 'existing' };
+      started.resolve();
+      return response.promise;
+    } });
+    await store.refresh(['meta']);
+    const pending = store.refresh(['meta'], false, () => current);
+    await started.promise;
+    current = false;
+    if (fail) response.reject(new Error('abandoned'));
+    else response.resolve({ name: 'stale' });
+    assert.equal(await pending, false);
+    assert.deepEqual(store.state.resources.meta, { data: { name: 'existing' }, ready: true, loading: false, error: '' });
+  }
+});
+
+test('switching logs system → kernel → system ignores the first system response and skips queued superseded sources', async () => {
+  const first = deferred(), started = deferred(), calls = [];
+  const store = createStore({ async readLogs(type) {
+    calls.push(type);
+    if (calls.length === 1) { started.resolve(); return first.promise; }
+    return 'new snapshot';
+  } });
+  const old = store.refresh(['logs']);
+  await started.promise;
+  store.resetLogs('kernel');
+  const obsolete = store.refresh(['logs']);
+  store.resetLogs('system');
+  const latest = store.refresh(['logs']);
+  first.resolve('old snapshot');
+  assert.deepEqual(await Promise.all([old, obsolete, latest]), [false, false, true]);
+  assert.deepEqual(calls, ['system', 'system']);
+  assert.equal(store.state.resources.logs.data, 'new snapshot');
+});
+
+test('completed mutation labels are bounded but failed operations remain retryable', async () => {
+  const store = createStore({});
+  await assert.rejects(store.mutate('retry-me', async () => { throw new Error('temporary'); }), /temporary/);
+  for (let i = 0; i < 75; i++) await store.mutate('saved:' + i, async () => {});
+  assert.equal(Object.values(store.state.mutations).filter(mutation => mutation.phase === 'saved').length, 64);
+  assert.equal(store.state.mutations['saved:0'], undefined);
+  assert.equal(store.state.mutations['saved:74'].phase, 'saved');
+  assert.equal(typeof store.state.mutations['retry-me'].retry, 'function');
+});

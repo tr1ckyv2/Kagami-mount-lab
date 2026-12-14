@@ -45,46 +45,62 @@ export function createStore(api, notify = () => {}) {
   const lifetime = new Map([['hosts', 5000], ['storage', 5000], ['meta', 10000],
     ['system', 2000], ['config', 2000], ['lkm', 2000], ['kasumiConflicts', 1000]]);
   const expires = new Map();
-  async function read(names) {
+  let logRevision = 0;
+  function resetLogs(type = state.logType) {
+    logRevision++;
+    state.logType = type;
+    Object.assign(resources.logs, { data: null, ready: false, loading: false, error: '' });
+  }
+  async function read(names, shouldCommit) {
     names = [...new Set(names)];
     if (!names.length) return true;
+    const revision = logRevision;
+    let committed = false;
     for (const name of names) resources[name].loading = true;
     notify();
-    await Promise.all(names.map(async name => {
+    const results = await Promise.all(names.map(async name => {
       const resource = resources[name];
       const started = performance.now();
-      const requestedLogType = name === 'logs' ? state.logType : null;
+      const requestedLogType = state.logType;
+      const current = () => (name !== 'logs' || (revision === logRevision && requestedLogType === state.logType)) && (!shouldCommit || shouldCommit());
       try {
         const value = await reads[name]();
+        if (!current()) return false;
+        committed = true;
         trace(name, 'ok', started);
-        if (name === 'logs' && requestedLogType !== state.logType) return;
         if (lifetime.has(name)) expires.set(name, performance.now() + lifetime.get(name));
         resource.data = value; resource.ready = true; resource.error = '';
+        return true;
       } catch (error) {
+        if (!current()) return false;
+        committed = true;
         expires.delete(name);
         trace(name, 'error', started);
-        if (name !== 'logs' || requestedLogType === state.logType) resource.error = error.message || String(error);
-      }
-      finally { noteRead(name); resource.loading = false; }
+        resource.error = error.message || String(error);
+        return false;
+      } finally { noteRead(name); resource.loading = false; }
     }));
-    state.updated = new Date().toLocaleTimeString();
+    if (committed) state.updated = new Date().toLocaleTimeString();
     notify();
-    return names.every(name => !resources[name].error);
+    return results.every(Boolean);
   }
   // Share only consecutive, identical module-list reads, even in the queue.
   // A different refresh or queued mutation begins a new observation.
   let moduleRefresh;
-  function refresh(names, reuse = false, shouldRead) {
+  function refresh(names, reuse = false, shouldRead, shouldCommit = shouldRead) {
     names = [...new Set(names)];
     const modulesOnly = !shouldRead && names.length === 1 && names[0] === 'modules';
     if (modulesOnly && moduleRefresh) return moduleRefresh;
+    const revision = logRevision;
     const promise = schedule(() => {
       // Only discard passive reads that have not started. Writes, explicit
       // refreshes and in-flight reads keep their existing queue order.
       if (shouldRead && !shouldRead()) return false;
       const now = performance.now();
-      const needed = reuse ? names.filter(name => !(expires.get(name) > now)) : names;
-      return needed.length ? read(needed) : true;
+      const relevant = revision === logRevision ? names : names.filter(name => name !== 'logs');
+      if (!relevant.length && names.length) return false;
+      const needed = reuse ? relevant.filter(name => !(expires.get(name) > now)) : relevant;
+      return needed.length ? read(needed, shouldCommit) : true;
     });
     moduleRefresh = modulesOnly ? promise : null;
     const clear = () => { if (moduleRefresh === promise) moduleRefresh = null; };
@@ -123,7 +139,13 @@ export function createStore(api, notify = () => {}) {
       } finally {
         trace('write', record.phase, started);
         // Keep the visible success label, not the completed operation's closure.
-        if (record.phase === 'saved') record.operation = record.retry = record.promise = null;
+        if (record.phase === 'saved') {
+          record.operation = record.retry = record.promise = null;
+          delete state.mutations[key];
+          state.mutations[key] = record;
+          const saved = Object.keys(state.mutations).filter(key => state.mutations[key].phase === 'saved');
+          for (const expired of saved.slice(0, -64)) delete state.mutations[expired];
+        }
         if (pendingConfig) for (const field of Object.keys(pendingConfig)) delete state.pendingConfig[field];
         notify();
       }
@@ -132,5 +154,5 @@ export function createStore(api, notify = () => {}) {
     notify();
     return promise;
   }
-  return { state, refresh, invalidate: () => expires.clear(), mutate, settled: () => queue.catch(() => {}), read };
+  return { state, refresh, resetLogs, invalidate: () => expires.clear(), mutate, settled: () => queue.catch(() => {}), read };
 }

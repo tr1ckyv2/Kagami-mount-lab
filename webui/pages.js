@@ -482,6 +482,22 @@ function partitionsPage(s) {
     ${partitions.length ? list(partitions.map(name => `<div class="rule-row" data-key="${e(name)}"><code class="rule-content" dir="ltr">${e(name)}</code>${iconButton('partition-remove', 'trash-2', t('ui.remove'), { 'data-name': name, disabled })}</div>`).join('')) : empty()}
     ${mutation(s, 'config:partitions')}`;
 }
+// Keep log text and selection intact; the browser can skip layout and paint
+// for off-screen runs without unmounting text or changing the copied log.
+function logTerminal(escaped) {
+  const chunks = [];
+  let start = 0, lines = 0;
+  for (let end = escaped.indexOf('\n'); end !== -1; end = escaped.indexOf('\n', end + 1)) {
+    if (++lines !== 100) continue;
+    chunks.push(`<span class="log-lines" style="--log-lines:100">${escaped.slice(start, end + 1)}</span>`);
+    start = end + 1;
+    lines = 0;
+  }
+  if (chunks.length && start < escaped.length) {
+    chunks.push(`<span class="log-lines" style="--log-lines:${lines + 1}">${escaped.slice(start)}</span>`);
+  }
+  return `<pre class="terminal" dir="ltr">${chunks.length ? chunks.join('') : escaped}</pre>`;
+}
 let logIndex;
 export function clearLogSearchIndex() { logIndex = undefined; }
 export function logResults(s) {
@@ -490,7 +506,7 @@ export function logResults(s) {
   const needle = s.logSearch.toLocaleLowerCase();
   if (!needle) {
     clearLogSearchIndex();
-    return /[^\n]/.test(text) ? `<pre class="terminal" dir="ltr">${e(text)}</pre>` : empty(t('logs.noLogs'), 'logs');
+    return /[^\n]/.test(text) ? logTerminal(e(text)) : empty(t('logs.noLogs'), 'logs');
   }
   if (logIndex?.text !== text) {
     const lines = text.split('\n');
@@ -512,7 +528,7 @@ export function logResults(s) {
   logIndex.needle = needle;
   logIndex.locale = locale;
   logIndex.matches = matches;
-  logIndex.markup = nonempty ? `<pre class="terminal" dir="ltr">${selected.join('\n')}</pre>` : empty(t('ui.noResults'), 'logs');
+  logIndex.markup = nonempty ? logTerminal(selected.join('\n')) : empty(t('ui.noResults'), 'logs');
   return logIndex.markup;
 }
 function logsPage(s) {

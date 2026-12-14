@@ -35,14 +35,22 @@ export function createNavigation({ onRoute, onDialogBack }) {
   function publish(route) {
     const previous = current;
     const scroller = document.querySelector('.workspace');
-    const positions = previous.view === 'module' ? moduleScroll : scroll;
     const key = routeKey(previous);
-    positions.delete(key);
-    positions.set(key, scroller?.scrollTop || 0);
-    if (positions === moduleScroll && positions.size > moduleScrollLimit) positions.delete(positions.keys().next().value);
+    if (key === routeKey(route)) {
+      onRoute(current, false);
+      return;
+    }
+    // A route we left before the restore frame never owned the scroll offset.
+    if (scrollFrame === undefined) {
+      const positions = previous.view === 'module' ? moduleScroll : scroll;
+      positions.delete(key);
+      positions.set(key, scroller?.scrollTop || 0);
+      if (positions === moduleScroll && positions.size > moduleScrollLimit) positions.delete(positions.keys().next().value);
+    } else {
+      cancelAnimationFrame(scrollFrame);
+    }
     current = route;
-    onRoute(route, key !== routeKey(route));
-    if (scrollFrame !== undefined) cancelAnimationFrame(scrollFrame);
+    onRoute(route, true);
     scrollFrame = requestAnimationFrame(() => {
       scrollFrame = undefined;
       if (current !== route) return;
@@ -137,4 +145,12 @@ export function installEdgeStretch(scroller) {
     page.style.transform = 'scaleY(' + (1 - distance / pageHeight) + ')';
   }, { passive: true });
   for (const type of ['touchend', 'touchcancel']) scroller.addEventListener(type, release, { passive: true });
+  return () => {
+    lastY = null;
+    if (!pull && !page.style.transition) return;
+    pull = 0;
+    page.style.transition = '';
+    page.style.transform = '';
+    page.style.transformOrigin = '';
+  };
 }

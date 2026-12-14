@@ -69,3 +69,18 @@ and post-write reads retain their freshness and ordering. The module list
 already has off-screen containment when blur is enabled; blur, animation,
 wallpaper and other CSS were left unchanged. Headless results do not establish
 Android GPU cost or on-device FPS.
+
+## Third pass: late responses and off-screen rendering
+
+Built on `af5b2b2`; the previous list and log-search fast paths remain.
+
+| File | Change | Verification |
+| --- | --- | --- |
+| `webui/state.js` | Passive results are checked again before publishing data or errors. Log selection uses a revision counter, so switching system → kernel → system cannot accept the old system response or start a superseded queued log-only read. Writes, their readbacks and existing mutation deduplication still share the same queue. The 64 newest successful mutation labels are kept; actionable failures and pending writes are not evicted. | Deferred unit tests cover stale success, stale failure, log A/B/A, duplicate submits and successful-status retention. |
+| `webui/index.js` | Duplicate pending Hosts editor/checkpoint reads are coalesced; responses only open the current route/editor. A content-render error gets an in-page Retry without disabling navigation. Leaving Logs releases its snapshot and search data; hidden views stop scheduled route/poll, viewport and diagnostic work. | Browser scenarios verify two Hosts taps make one bridge call, hold the response through a tab switch and inject a page render exception before navigating away and retrying. Existing hidden-view and bridge tests continue to run. |
+| `webui/navigation.js` | A route abandoned before its restore frame cannot overwrite its remembered scroll position. Same-route dialogue history entries do not recreate scroll work. Reset an active edge stretch on exit or suspend; the 64-entry module-detail limit remains. | The navigation/back, dialog, touch, dock and scrolling browser scenarios exercise the existing interactions. |
+| `webui/pages.js`, `webui/styles.css` | Long logs use 100-line groups and browser-native off-screen drawing suppression, not pagination. The normal read cap stays at 1,000 lines; search and copy still operate on the complete available text. Module rows also cull with blur off; mount outcomes and lists of at least 25 rule details cull when off-screen. Colors, blur strength, motion and Android commands are unchanged. | The 1,000-line browser fixture verifies all text and filter behavior, with ten chunks and an off-screen content probe. The large-module and glass regressions cover layout and retained controls. |
+
+The browser may pre-render content close to the viewport. This is rendering
+culling, not deallocation or a change to Android’s log storage. No on-device
+GPU or FPS claim is made. Run the API, bundle and browser commands above.
