@@ -369,12 +369,12 @@ test("malformed path rules remain read failures instead of successful empty resu
 test("LKM native fields and installed metadata are retained", async () => {
   const data = fixture();
   const { api } = await loadApi(data.run);
-  assert.deepEqual(await api.getLkmStatus(), { ...data.lkm, valid: true });
+  assert.deepEqual(await api.getLkmStatus(), { ...data.lkm, valid: true, available: null, nomount: null });
   assert.equal((await api.getMeta()).version, "v9.9-test");
   data.lkm = { builtin: true, available: true, external_management: false };
   const builtin = await api.getLkmStatus();
   assert.equal(builtin.external_management, false);
-  assert.equal(builtin.loaded, undefined);
+  assert.equal(builtin.loaded, null);
   const system = await api.getSystemInfo();
   assert.equal(system.kernel, "6.1-test");
   assert.equal(system.selinux, "Enforcing");

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { trace, noteRead } from './session-log.js';
+import { observeKernelCheck } from './kernel-diagnostics.js';
 
 // Store updates can arrive several times before the next paint. Direct UI
 // actions still render immediately and consume any pending store update.
@@ -24,7 +25,7 @@ export function createFrameNotifier(callback, request = requestAnimationFrame, c
 export function createStore(api, notify = () => {}) {
   const resources = Object.fromEntries(['config', 'system', 'modules', 'storage', 'lkm', 'recovery', 'userRules', 'rules', 'meta', 'logs', 'conflicts', 'kasumiConflicts', 'hosts', 'dns', 'workspaces', 'workspaceFixture']
     .map(name => [name, { data: null, ready: false, loading: false, error: '' }]));
-  const state = { resources, mutations: {}, pendingConfig: {}, logType: 'system', updated: '' };
+  const state = { resources, mutations: {}, pendingConfig: {}, logType: 'system', updated: '', kernelDiagnostics: { history: [] } };
   let queue = Promise.resolve();
   const reads = {
     config: () => api.loadConfig(), system: () => api.getSystemInfo(), modules: () => api.scanModules(),
@@ -56,6 +57,8 @@ export function createStore(api, notify = () => {}) {
     if (!names.length) return true;
     const revision = logRevision;
     let committed = false;
+    const accepted = [];
+    let diagnosticDuration = 0;
     for (const name of names) resources[name].loading = true;
     notify();
     const results = await Promise.all(names.map(async name => {
@@ -67,6 +70,8 @@ export function createStore(api, notify = () => {}) {
         const value = await reads[name]();
         if (!current()) return false;
         committed = true;
+        accepted.push(name);
+        if (name === 'system' || name === 'lkm') diagnosticDuration = Math.max(diagnosticDuration, performance.now() - started);
         trace(name, 'ok', started);
         if (lifetime.has(name)) expires.set(name, performance.now() + lifetime.get(name));
         resource.data = value; resource.ready = true; resource.error = '';
@@ -74,12 +79,15 @@ export function createStore(api, notify = () => {}) {
       } catch (error) {
         if (!current()) return false;
         committed = true;
+        accepted.push(name);
+        if (name === 'system' || name === 'lkm') diagnosticDuration = Math.max(diagnosticDuration, performance.now() - started);
         expires.delete(name);
         trace(name, 'error', started);
         resource.error = error.message || String(error);
         return false;
       } finally { noteRead(name); resource.loading = false; }
     }));
+    state.kernelDiagnostics = observeKernelCheck(state.kernelDiagnostics, resources, accepted, diagnosticDuration);
     if (committed) state.updated = new Date().toLocaleTimeString();
     notify();
     return results.every(Boolean);

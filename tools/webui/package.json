@@ -7,7 +7,7 @@
   "scripts": {
     "build": "node build.mjs",
     "bundle": "node build.mjs && node bundle.mjs",
-    "test:api": "node --test tests/api.test.mjs tests/state.test.mjs tests/offline-report.test.mjs tests/mount-review.test.mjs",
+    "test:api": "node --test tests/api.test.mjs tests/state.test.mjs tests/offline-report.test.mjs tests/mount-review.test.mjs tests/kernel-diagnostics.test.mjs",
     "test:browser": "node tests/browser.mjs",
     "test:logo": "node --test tests/logo.test.mjs"
   },
