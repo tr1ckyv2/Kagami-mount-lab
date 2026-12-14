@@ -32,8 +32,14 @@ export function kernelDiagnostics(resources, telemetry = {}) {
         : reachable === false && system?.kasumiAvailable === false && availability === 'not-loaded' ? 'inactive' : 'unknown';
   const freshness = checking ? 'checking' : stale ? 'stale' : system && lkm ? 'current' : 'unknown';
   const error = mismatch ? 'protocol' : sys?.error || mod?.error ? 'query' : loadFailed ? 'load' : system && lkm ? 'none' : 'unknown';
+  // This is evidence about the status query only, not a claim about mounts
+  // or about any other read-only/ mutating command being supported.
+  const statusQuery = checking || stale || !system ? 'unmeasured'
+    : protocol === 'mismatch' ? 'incompatible'
+      : protocol === 'compatible' && link === 'connected' ? 'observed'
+        : reachable === false ? 'unavailable' : 'unmeasured';
   return {
-    link, availability, protocol, freshness, error,
+    link, availability, protocol, freshness, error, statusQuery,
     reachable, controllerApi, kernelApi,
     loaded: lkm?.loaded ?? null, builtin: lkm?.builtin ?? null, autoload: lkm?.autoload ?? null,
     kmi: detectedKmi(lkm?.detected_kmi), nomount: ['y', 'm', 'n'].includes(lkm?.nomount) ? lkm.nomount : null,

@@ -338,6 +338,8 @@ function kernelDiagnosticPage(s) {
     + section(t('kernelDiag.module'), info([[t('nav.status'), t(moduleKey[model.availability])], [t('kernelDiag.autoload'), diagnosticBool(model.autoload)], ['CONFIG_NOMOUNT', model.nomount]]), { key: 'kernel-module' })
     + section(t('engineLink.title'), info([[t('nav.status'), t(linkKey[model.link])], [t('kernelDiag.protocol'), protocolLabel(model.protocol)],
       [t('engineLink.controllerApi'), model.controllerApi], [t('engineLink.kernelApi'), model.kernelApi],
+      [t('kernelDiag.statusQuery'), t({ observed: 'offline.count.pass', incompatible: 'status.kasumiMismatch',
+        unavailable: 'engineLink.unreachable', unmeasured: 'offline.count.unmeasured' }[model.statusQuery])],
       [t('kernelDiag.success'), diagnosticTime(model.lastSuccessfulAt)], [t('kernelDiag.checked'), diagnosticTime(model.lastCheckedAt)],
       [t('kernelDiag.duration'), model.responseTimeMs == null ? null : model.responseTimeMs + ' ms']]), { key: 'kernel-link' })
     + section(t('mountHealth.check'), mountHealthPanel(s), { key: 'kernel-mount-health' })
@@ -755,25 +757,26 @@ function kasumiOfflineSummary(report) {
   if (support) {
     const { package: pkg, stock_arm64_qemu: guest } = report;
     const checkLabels = { package_sha256_check: 'ZIP SHA-256', vermagic_check: 'vermagic', crc_integrity: 'CRC' };
-    const checks = Object.entries(checkLabels).flatMap(([key, label]) => {
-      const verdict = pkg?.checks[key];
-      return verdict && verdict !== 'unmeasured'
-        ? [[label, t(`offline.count.${verdict === 'passed' ? 'pass' : 'fail'}`)]] : [];
-    });
+    const verdictLabel = verdict => t(`offline.count.${verdict === 'passed' ? 'pass' : verdict === 'failed' ? 'fail' : 'unmeasured'}`);
+    const checks = Object.entries(checkLabels).map(([key, label]) => [label, verdictLabel(pkg?.checks[key])]);
     fields = [
       [t('ksReport.package'), pkg?.status ?? null, true],
       ...(pkg?.kmi ? [[t('ui.detectedKmi'), pkg.kmi, true]] : []),
       ...(pkg?.counts ? [[t('offline.count.pass'), pkg.counts.candidate_found],
         [t('offline.count.fail'), Object.values(pkg.counts).reduce((sum, n) => sum + n, 0) - pkg.counts.candidate_found]] : []),
       ...(pkg?.attention || []).map(row => [row.kmi, row.status, true]),
+      [t('ksReport.labelMatch'), verdictLabel(pkg?.checks.label_match)],
       ...checks,
+      [t('ksReport.releaseSignature'), verdictLabel()],
       ['Stock ARM64 QEMU', guest ? t(`offline.count.${guest.status === 'passed' ? 'pass' : 'fail'}`) : null],
-      [t('ui.mountState'), t('offline.count.unmeasured')],
+      [t('ksReport.deviceRuntime'), verdictLabel()],
     ];
   } else {
     const c = report.comparison;
+    const delta = report.declaration_delta;
     fields = [
       [t('ksReport.operations'), report.operation_count],
+      ...(delta ? [[t('ksReport.declarationDelta'), `+${delta.added} / −${delta.removed}`]] : []),
       [t('offline.count.conflicts'), report.exact_conflicts],
       [t('ksReport.fileDirectory'), report.file_ancestor_conflicts],
       ...(c ? [[t('offline.diff.added'), c.new], [t('offline.diff.resolved'), c.resolved],

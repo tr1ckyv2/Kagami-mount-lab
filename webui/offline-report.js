@@ -152,8 +152,18 @@ function kasumiPlanSummary(input) {
       resolved: sizes(c.resolved, 20000), unchanged: boundedCount(c.unchanged, 20000) };
   }
   const regressions = input.regressions == null ? null : sizes(input.regressions, exact + ancestors);
+  let declaration_delta;
+  if (Object.hasOwn(input, 'declaration_delta')) {
+    const delta = input.declaration_delta;
+    if (!object(delta) || comparison === null) return invalid();
+    const added = boundedCount(delta.added, operation_count);
+    const removed = boundedCount(delta.removed, 10000);
+    if (delta.equal !== (added === 0 && removed === 0)) return invalid();
+    declaration_delta = { added, removed, equal: delta.equal };
+  }
   return { schema: 1, kind: KASUMI_PLAN_KIND, status, operation_count,
     exact_conflicts: exact, file_ancestor_conflicts: ancestors, comparison, regressions,
+    ...(declaration_delta ? { declaration_delta } : {}),
     live_mounts: 'not_inspected' };
 }
 

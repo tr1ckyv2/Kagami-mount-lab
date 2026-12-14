@@ -25,6 +25,16 @@ test('compatibility and link require evidence; module state stays independent', 
   assert.equal(diagnose(pair()).nomount, null);
 });
 
+test('status query distinguishes unsupported protocol, reachability and missing evidence', () => {
+  assert.equal(diagnose(pair()).statusQuery, 'observed');
+  assert.equal(diagnose(pair({ ...online, kasumiKernelApi: 20 })).statusQuery, 'incompatible');
+  assert.equal(diagnose(pair({ ...online, kasumiApiReachable: false })).statusQuery, 'unavailable');
+  assert.equal(diagnose(pair({ ...online, kasumiKernelApi: null })).statusQuery, 'unmeasured');
+  const inputs = pair();
+  assert.equal(diagnose({ ...inputs, system: { ...inputs.system, loading: true } }).statusQuery, 'unmeasured');
+  assert.equal(diagnose({ ...inputs, system: { ...inputs.system, error: 'failed' } }).statusQuery, 'unmeasured');
+});
+
 test('no retained ready values or raw native errors leak after a failed read', async () => {
   let healthy = true;
   const { state, refresh } = createStore({
