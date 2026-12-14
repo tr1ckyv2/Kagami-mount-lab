@@ -46,6 +46,8 @@ class HostsTest(unittest.TestCase):
             self.assertNotEqual(check("https://block.example/").returncode, 0)
             self.assertNotEqual(check("a..example").returncode, 0)
             self.assertEqual(full.read_text(), payload)
+            self.assertEqual(subprocess.check_output(
+                [shell, script, "inspect-domain-why", "block.example"], text=True), "unverified\n")
             self.assertFalse((run_dir / "hosts.live.lock").exists())
 
     def test_boot_settings_and_conflicts(self):
@@ -167,6 +169,14 @@ class HostsTest(unittest.TestCase):
             self.assertNotIn(b"0.0.0.0 local.example\n", expected)
             self.assertNotIn(b"ads.example", expected)
             self.assertEqual(feeds("status").splitlines()[:2], ["2", "12"])
+            why = run("inspect-domain-why", "FEED.example.")
+            self.assertEqual(why, "reason feed\nfeed 1 a.example\nfeed 2 b.example\n")
+            self.assertTrue(run("inspect-domain-why", "ads.example").startswith("reason allow\n"))
+            self.assertTrue(run("inspect-domain-why", "tracker.example").startswith("reason deny\n"))
+            self.assertTrue(run("inspect-domain-why", "local.example").startswith("reason manual\n"))
+            feeds("allow", "")
+            self.assertTrue(run("inspect-domain-why", "ads.example").startswith("reason allow\n"))
+            self.assertEqual(len(list(state.glob(".hosts-evidence.*"))), 1)
 
             feed_script = root / "hosts-feeds.sh"
             original_feed = feed_script.read_text()

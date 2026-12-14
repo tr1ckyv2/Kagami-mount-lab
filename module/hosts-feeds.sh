@@ -318,18 +318,42 @@ case "${1:-}" in
         exit "$failed" ;;
     append)
         [ -d "$cache_root" ] || exit 0
-        tmp=$(mktemp -d "$cache_root/.snapshot.XXXXXX")
-        trap 'rm -rf "$tmp"' EXIT
+        output=${2:-}
+        if [ -n "$output" ]; then
+            # The prepare path passes an existing, private boot staging
+            # directory. Never allow the privileged helper to write to an
+            # arbitrary caller-selected path.
+            case "$output" in "$base/run/.hosts-evidence."*) ;; *) exit 2 ;; esac
+            suffix=${output##*.}
+            [ "$output" = "$base/run/.hosts-evidence.$suffix" ] || exit 2
+            case "$suffix" in ''|*[!a-zA-Z0-9]*) exit 2 ;; esac
+            [ -d "$output" ] && [ ! -L "$output" ] || exit 2
+            tmp=$output/feeds
+            mkdir "$tmp"
+        else
+            tmp=$(mktemp -d "$cache_root/.snapshot.XXXXXX")
+            trap 'rm -rf "$tmp"' EXIT
+        fi
         open_snapshot || exit 1
         sources > "$tmp/list"
         merge=true
         set --
+        source_index=0
         while IFS= read -r url; do
+            source_index=$((source_index + 1))
             hash=$(key "$url")
             [ "${#hash}" -eq 64 ] || exit 1
             file=$cache/$hash
             if [ -f "$file" ]; then
                 ln "$file" "$tmp/$hash" || exit 1
+                if [ -n "$output" ]; then
+                    origin=${url#https://}
+                    origin=${origin%%/*}
+                    case "$origin" in
+                        ''|*[!A-Za-z0-9.-]*) ;;
+                        *) printf '%s %s %s\n' "$source_index" "$origin" "$hash" >> "$tmp/sources" ;;
+                    esac
+                fi
                 set -- "$@" "$tmp/$hash"
                 [ -f "$file.sorted" ] || merge=false
             fi

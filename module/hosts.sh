@@ -72,7 +72,7 @@ entries() {
         }'
 }
 case "${1:-}" in
-    inspect-domain)
+    inspect-domain|inspect-domain-why)
         [ "$#" -eq 2 ] || fail 'Enter a single domain.'
         domain=${2%.}
         case "$domain" in ''|*[!A-Za-z0-9.-]*) fail 'Enter a valid domain.';; esac
@@ -88,6 +88,69 @@ case "${1:-}" in
             ! read -r prepared mode < "$run/hosts-ready" ||
             [ "$prepared" != "$boot" ] || [ ! -f "$full" ] || [ -L "$full" ]; then
             echo not_ready
+            exit 0
+        fi
+        if [ "$1" = inspect-domain-why ]; then
+            marker=$run/hosts-evidence.current
+            identity=$(stat -c '%i:%s:%Y' "$full") || fail "Hosts evidence unavailable."
+            if [ ! -r "$marker" ] ||
+                ! read -r observed expected name < "$marker" ||
+                [ "$observed" != "$boot" ] || [ "$expected" != "$identity" ]; then
+                echo unverified
+                exit 0
+            fi
+            case "$name" in .hosts-evidence.*) ;; *) fail "Invalid evidence directory." ;; esac
+            case "${name##*.}" in ''|*[!a-zA-Z0-9]*) fail "Invalid evidence directory." ;; esac
+            [ "$name" = ".hosts-evidence.${name##*.}" ] || fail "Invalid evidence directory."
+            evidence=$run/$name
+            [ -d "$evidence" ] && [ ! -L "$evidence" ] || fail "Hosts evidence unavailable."
+            stock_match=$(LC_ALL=C awk -v domain="$domain" '
+                !/^[ \t]*#/ && NF>=2 {
+                    for(i=2;i<=NF;i++) {
+                        if($i~/^#/) break
+                        h=tolower($i); sub(/\.$/, "", h)
+                        if(h==domain) { print "stock"; exit }
+                    }
+                }' "$evidence/stock") || fail "Hosts evidence unavailable."
+            allow_match=$(LC_ALL=C awk -v d="$domain" '$0==d {print "allow"; exit}' "$evidence/allow") || fail "Hosts evidence unavailable."
+            deny_match=$(LC_ALL=C awk -v d="$domain" '$0==d {print "deny"; exit}' "$evidence/deny") || fail "Hosts evidence unavailable."
+            manual_match=$(LC_ALL=C awk -v d="$domain" '$2==d {print "manual"; exit}' "$evidence/manual") || fail "Hosts evidence unavailable."
+            source_matches=$(
+                if [ -f "$evidence/feeds/sources" ]; then
+                    shift 2
+                    while read -r index origin hash; do
+                        case "$hash" in ''|*[!0-9a-f]*) exit 1 ;; esac
+                        [ "${#hash}" -eq 64 ] || exit 1
+                        set -- "$@" "$evidence/feeds/$hash"
+                    done < "$evidence/feeds/sources"
+                    [ "$#" -gt 0 ] || exit 0
+                    LC_ALL=C awk -v d="$domain" -v names="$evidence/feeds/sources" '
+                        BEGIN {
+                            while ((getline < names)>0) {
+                                labels[$3]=$1 " " $2
+                            }
+                        }
+                        $2==d && !seen[FILENAME]++ {
+                            n=split(FILENAME, parts, "/")
+                            if (parts[n] in labels) print "feed " labels[parts[n]]
+                        }
+                    ' "$@"
+                fi
+            ) || fail "Hosts evidence unavailable."
+            [ "$(stat -c '%i:%s:%Y' "$full")" = "$identity" ] &&
+                [ "$(cat "$marker")" = "$boot $identity $name" ] || {
+                    echo unverified
+                    exit 0
+                }
+            if [ -n "$allow_match" ]; then reason=allow
+            elif [ -n "$deny_match" ]; then reason=deny
+            elif [ -n "$manual_match" ]; then reason=manual
+            elif [ -n "$source_matches" ]; then reason=feed
+            else reason=none
+            fi
+            printf 'reason %s\n' "$reason"
+            [ -z "$stock_match" ] || echo stock
+            [ -z "$source_matches" ] || printf '%s\n' "$source_matches"
             exit 0
         fi
         LC_ALL=C awk -v domain="$domain" '
@@ -249,21 +312,29 @@ case "${1:-}" in
         dir=$run/hosts-payload/system/etc
         mkdir -p "$dir"
         tmp=$(mktemp "$dir/.hosts.XXXXXX")
-        trap 'rm -f "$tmp"' EXIT
-        tee "$run/hosts.original" < "$stock" > "$tmp"
-        printf '\n' >> "$tmp"
-        mappings=$(entries <&3) || fail "Invalid saved hosts entries."
+        evidence=''
+        rows=''
+        trap 'rm -f "$tmp"; [ -z "$rows" ] || rm -f "$rows" "$rows.count"; [ -z "$evidence" ] || rm -rf "$evidence"' EXIT
+        evidence=$(mktemp -d "$run/.hosts-evidence.XXXXXX")
         rows=$(mktemp "$run/.rows.XXXXXX")
-        trap 'rm -f "$tmp" "$rows"' EXIT
+        cp "$stock" "$evidence/stock"
+        cp "$evidence/stock" "$tmp"
+        printf '\n' >> "$tmp"
+        entries <&3 > "$evidence/manual" || fail "Invalid saved hosts entries."
+        for list in allow deny; do
+            if [ -f "$base/hosts.$list" ]; then
+                ln "$base/hosts.$list" "$evidence/$list"
+            else
+                : > "$evidence/$list"
+            fi
+        done
         # POSIX pipelines only return the last command's status. Record
         # producer success separately before publishing the assembled payload.
-        trap 'rm -f "$tmp" "$rows" "$rows.manual" "$rows.count"' EXIT
-        printf '%s\n' "$mappings" > "$rows.manual"
-        (sh "${0%/*}/hosts-feeds.sh" append && printf 'ok\n' > "$rows") |
-        awk -v base="$base" -v manual="$rows.manual" -v counter="$rows.count" '
+        (sh "${0%/*}/hosts-feeds.sh" append "$evidence" && printf 'ok\n' > "$rows") |
+        awk -v base="$evidence" -v manual="$evidence/manual" -v counter="$rows.count" '
             BEGIN {
-                while ((getline h < (base "/hosts.allow")) > 0) allow[h]=1
-                while ((getline h < (base "/hosts.deny")) > 0) deny[h]=1
+                while ((getline h < (base "/allow")) > 0) allow[h]=1
+                while ((getline h < (base "/deny")) > 0) deny[h]=1
                 for (h in deny) if (!(h in allow)) {print "0.0.0.0",h; blocked[h]=1; n++}
             }
             NF==2 {
@@ -278,14 +349,25 @@ case "${1:-}" in
                 }
             }
             END {print n+0 > counter}
-        ' "$rows.manual" - >> "$tmp"
+        ' "$evidence/manual" - >> "$tmp"
         [ "$(cat "$rows")" = ok ] || fail "Could not read cached blocklists."
         chmod 0644 "$tmp"
         if [ -x /system/bin/chcon ]; then /system/bin/chcon u:object_r:system_file:s0 "$tmp"; fi
-        cp "$tmp" "$run/hosts.full"
-        chmod 0600 "$run/hosts.full"
+        cp "$evidence/stock" "$run/hosts.original"
+        cp "$tmp" "$evidence/full"
+        chmod 0600 "$evidence/full"
+        mv -f "$evidence/full" "$run/hosts.full"
         mv -f "$tmp" "$dir/hosts"
         mv "$rows.count" "$base/hosts.count"
-        printf '%s %s\n' "$boot" "$mode" > "$run/hosts-ready" ;;
+        identity=$(stat -c '%i:%s:%Y' "$run/hosts.full") || fail "Could not identify prepared Hosts."
+        printf '%s %s %s\n' "$boot" "$identity" "${evidence##*/}" > "$rows"
+        published=$evidence
+        evidence=''
+        mv -f "$rows" "$run/hosts-evidence.current"
+        printf '%s %s\n' "$boot" "$mode" > "$run/hosts-ready"
+        for candidate in "$run"/.hosts-evidence.*; do
+            [ -d "$candidate" ] && [ ! -L "$candidate" ] || continue
+            [ "$candidate" = "$published" ] || rm -rf "$candidate"
+        done ;;
     *) exit 2 ;;
 esac
