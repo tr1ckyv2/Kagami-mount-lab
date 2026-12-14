@@ -44,3 +44,44 @@ test('imported evidence stays separate, and duplicate rows do not inflate counts
   input.operations.push(item);
   assert.throws(() => importedModuleResult(JSON.stringify(input), 'a'));
 });
+
+test('rejects invalid observation rows even outside the selected module', async () => {
+  const { importedModuleResult } = await import('../../../webui/mount-review.js');
+  const report = {schema: 1, kind: 'mount-boot-result', boot_id: 'boot-a', plan_sha256: '1'.repeat(64)};
+  const valid = {module: 'a', target: '/synthetic/a', state: 'applied', reason: 'verified'};
+  const external = {...valid, module: 'b'};
+  for (const operations of [
+    [valid, {...external, reason: 'io_error'}],
+    [valid, {...external, target: '/synthetic/../a'}],
+    [valid, {...external, target: '/synthetic/' + 'ş'.repeat(3000)}],
+    [valid, {...external, target: '/synthetic/\u0000bad'}],
+    [valid, {...external, state: 'toString'}],
+    [valid, external, external],
+  ]) {
+    assert.throws(() => importedModuleResult(JSON.stringify({...report, operations}), 'a'));
+  }
+  assert.equal(importedModuleResult(JSON.stringify({...report, operations: [valid, external]}), 'a').count, 1);
+});
+
+test('keeps at most eight matching descendants when the module only owns children', () => {
+  const children = Array.from({length: 100}, (_, i) => ({file: '/system/a/' + i, modules: [i % 2 ? 'a' : 'b']}));
+  const summary = moduleConflictSummary([{file: '/system/a', modules: ['parent'], descendants: children}], 'a');
+  assert.equal(summary.count, 1);
+  assert.deepEqual(summary.rows[0].descendants, children.filter(child => child.modules.includes('a')).slice(0, 8));
+  assert.equal(summary.rows[0].omitted, 42);
+});
+
+test('surfaces failures and unverified paths ahead of successful rows', async () => {
+  const { importedModuleResult } = await import('../../../webui/mount-review.js');
+  const operations = Array.from({length: 20}, (_, i) => ({
+    module: 'a', target: '/synthetic/' + i, state: 'applied', reason: 'verified',
+  }));
+  operations.push({module: 'a', target: '/synthetic/unknown', state: 'unknown', reason: 'not_observed'},
+    {module: 'a', target: '/synthetic/failed', state: 'failed', reason: 'io_error'});
+  const summary = importedModuleResult(JSON.stringify({
+    schema: 1, kind: 'mount-boot-result', boot_id: 'boot-test', plan_sha256: '1'.repeat(64), operations,
+  }), 'a');
+  assert.equal(summary.count, 22);
+  assert.equal(summary.rows.length, 8);
+  assert.deepEqual(summary.rows.slice(0, 2).map(row => row.state), ['failed', 'unknown']);
+});

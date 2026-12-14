@@ -7,11 +7,25 @@ export function moduleConflictSummary(conflicts, id) {
   for (const item of conflicts) {
     const owns = item.modules.includes(id);
     const children = item.descendants || [];
-    if (!owns && !children.some(child => child.modules.includes(id))) continue;
+    if (rows.length === MAX_REVIEW_ROWS) {
+      if (owns || children.some(child => child.modules.includes(id))) count++;
+      continue;
+    }
+    const paths = [];
+    let matches = 0;
+    if (owns) {
+      matches = children.length;
+      paths.push(...children.slice(0, MAX_REVIEW_ROWS));
+    } else {
+      for (const child of children) {
+        if (!child.modules.includes(id)) continue;
+        matches++;
+        if (paths.length < MAX_REVIEW_ROWS) paths.push(child);
+      }
+    }
+    if (!owns && !matches) continue;
     count++;
-    if (rows.length === MAX_REVIEW_ROWS) continue;
-    const paths = children.filter(child => owns || child.modules.includes(id));
-    rows.push({ file: item.file, modules: item.modules, descendants: paths.slice(0, MAX_REVIEW_ROWS), omitted: Math.max(0, paths.length - MAX_REVIEW_ROWS) });
+    rows.push({ file: item.file, modules: item.modules, descendants: paths, omitted: matches - paths.length });
   }
   return { count, rows };
 }
@@ -57,25 +71,45 @@ export function mountReviewLabel(translate, key, values = {}) {
 
 export const MAX_BOOT_REVIEW_BYTES = 4 * 1024 * 1024;
 
+const REPORT_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
+const REPORT_REASONS = {
+  applied: ['verified'],
+  skipped: ['disabled', 'conflict', 'unsupported', 'not_attempted'],
+  failed: ['io_error', 'permission_denied', 'verification_failed', 'timeout'],
+  unknown: ['not_observed'],
+};
+const targetEncoder = new TextEncoder();
+
+function validReportTarget(target) {
+  if (typeof target !== 'string' || target.length > 4095 || !target.startsWith('/') ||
+      /\p{C}/u.test(target) || targetEncoder.encode(target).length > 4095) return false;
+  const parts = target.slice(1).split('/');
+  return parts.length <= 128 && parts.every(part => part && part !== '.' && part !== '..');
+}
+
 export function importedModuleResult(text, id) {
   const report = JSON.parse(text);
   if (report?.schema !== 1 || report.kind !== 'mount-boot-result' ||
-      typeof report.boot_id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(report.boot_id) ||
+      typeof report.boot_id !== 'string' || !REPORT_ID.test(report.boot_id) ||
       typeof report.plan_sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(report.plan_sha256) ||
       !Array.isArray(report.operations) || report.operations.length > 10000) throw new Error('Invalid boot report');
   const totals = { applied: 0, skipped: 0, failed: 0, unknown: 0 };
   const seen = new Set();
-  const rows = [];
+  const prioritized = { failed: [], unknown: [], skipped: [], applied: [] };
   let count = 0;
   for (const item of report.operations) {
-    if (item?.module !== id) continue;
-    if (!Object.hasOwn(totals, item.state) || typeof item.target !== 'string' ||
-        !item.target.startsWith('/') || item.target.length > 4095 || seen.has(item.target) ||
-        typeof item.reason !== 'string' || !/^[a-z_]{1,32}$/.test(item.reason)) throw new Error('Invalid boot report row');
-    seen.add(item.target);
+    if (typeof item?.module !== 'string' || !REPORT_ID.test(item.module) ||
+        !validReportTarget(item.target) || typeof item.state !== 'string' ||
+        !Object.hasOwn(REPORT_REASONS, item.state) || !REPORT_REASONS[item.state].includes(item.reason)) {
+      throw new Error('Invalid boot report row');
+    }
+    const key = item.module + ':' + item.target;
+    if (seen.has(key)) throw new Error('Duplicate boot report row');
+    seen.add(key);
+    if (item.module !== id) continue;
     totals[item.state]++;
     count++;
-    if (rows.length < MAX_REVIEW_ROWS) rows.push(item);
+    if (prioritized[item.state].length < MAX_REVIEW_ROWS) prioritized[item.state].push(item);
   }
-  return { id: report.boot_id, count, totals, rows };
+  return { id: report.boot_id, count, totals, rows: Object.values(prioritized).flat().slice(0, MAX_REVIEW_ROWS) };
 }
