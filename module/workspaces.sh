@@ -147,7 +147,7 @@ json_record() {
         fi
     fi
     load_fixture
-    read_selected
+    [ "$verb" = list ] || read_selected
     selected_flag=false
     [ "$selected" != "$alias" ] || selected_flag=true
     printf '{"alias":"%s","package":"%s","user_id":%s,"state":"%s","fixture":"%s","selected":%s}' \
@@ -168,17 +168,27 @@ select_user() {
     fail 'Android did not finish switching users. Complete setup or unlock the workspace and retry.'
 }
 
+# An empty store is authoritative without a PackageManager/ActivityManager query.
+if [ "$verb" = list ]; then
+    set -- "$root"/*.workspace
+    if [ "$#" -eq 1 ] && [ ! -e "$1" ]; then
+        printf '[]\n'
+        exit 0
+    fi
+fi
 refresh_users
 case "$verb" in
     list)
         current_user
         output='['
         sep=
-        for file in "$root"/*.workspace; do
+        for file do
             [ -e "$file" ] || continue
             alias=${file##*/}; alias=${alias%.workspace}
             safe_alias "$alias" || continue
             load_record "$alias"
+            # The lock protects this local marker throughout the list operation.
+            [ -n "$sep" ] || read_selected
             object=$(json_record) || exit 1
             output="$output$sep$object"
             sep=,

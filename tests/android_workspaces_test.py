@@ -103,6 +103,13 @@ class AndroidWorkspacesTest(unittest.TestCase):
         self.assertEqual(json.loads(self.state.read_text())["users"], {"11": "Existing"})
         self.assertEqual(self.calls(["pm", "remove-user"]), [["pm", "remove-user", "10"]])
 
+    def test_initialized_empty_store_needs_no_android_user_queries(self):
+        (self.root / "workspaces").mkdir()
+        self.assertEqual(self.command("list"), [])
+        self.assertEqual(self.calls(["pm"]), [])
+        self.assertEqual(self.calls(["am"]), [])
+        self.assertFalse((self.root / "workspaces/.lock").exists())
+
     def test_fixture_is_bounded_and_turns_off_on_owned_removal(self):
         self.command("create", "lab", "com.example.qa")
         mark = self.root / "workspace-fixture"
