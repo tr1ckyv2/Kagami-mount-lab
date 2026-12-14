@@ -16,7 +16,7 @@ namespace kagami::mount::magic {
 // Mount every module's partition trees over the live filesystem. Must run inside
 // the init mount namespace; records committed mount points to magic_mounts.list.
 bool mount_modules(const std::vector<ModuleEntry>& modules, const Config& config,
-                   std::size_t* symlinks_created = nullptr);
+                   std::size_t* symlinks_created = nullptr, bool* cleanup_incomplete = nullptr);
 
 // Detach Kagami's recorded mounts and clean skeletons. Must run in the init ns.
 bool unmount_all(const Config& config);

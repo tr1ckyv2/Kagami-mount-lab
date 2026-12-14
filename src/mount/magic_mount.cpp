@@ -732,11 +732,21 @@ bool save_mounts(const std::vector<std::string>& mounts) {
 }  // namespace
 
 bool mount_modules(const std::vector<ModuleEntry>& modules, const Config& config,
-                   std::size_t* symlinks_created) {
+                   std::size_t* symlinks_created, bool* cleanup_incomplete) {
+    const auto mark_incomplete = [cleanup_incomplete]() {
+        if (cleanup_incomplete != nullptr) {
+            *cleanup_incomplete = true;
+        }
+    };
+    if (cleanup_incomplete != nullptr) {
+        *cleanup_incomplete = false;
+    }
     if (symlinks_created != nullptr)
         *symlinks_created = 0;
-    if (!unmount_all(config))
+    if (!unmount_all(config)) {
+        mark_incomplete();
         return false;
+    }
 
     std::error_code ec;
     fs::create_directories(runtime_data_dir() / "run", ec);
@@ -768,12 +778,16 @@ bool mount_modules(const std::vector<ModuleEntry>& modules, const Config& config
         const int error = errno;
         mlog("magic: work tmpfs propagation failed: " + std::string(std::strerror(error)),
              logging::Level::Error);
-        (void)detach_failed_mount(work);
+        if (!detach_failed_mount(work)) {
+            mark_incomplete();
+        }
         return false;
     }
     if (!save_mounts({work})) {
         mlog("magic: cannot save work mount journal", logging::Level::Error);
-        (void)detach_failed_mount(work);
+        if (!detach_failed_mount(work)) {
+            mark_incomplete();
+        }
         return false;
     }
 
@@ -785,14 +799,21 @@ bool mount_modules(const std::vector<ModuleEntry>& modules, const Config& config
     if (!save_mounts(w.committed)) {
         mlog("magic: cannot save completed mount journal", logging::Level::Error);
         const bool cleaned = rollback(w.committed);
+        if (!cleaned) {
+            mark_incomplete();
+        }
         (void)module_runtime::record_mounts("magic", w.observations, cleaned);
         return false;
     }
     for (const auto& m : w.committed)
         ok = ksu_umount_add(m) && ok;
     bool cleaned = false;
-    if (!ok)
+    if (!ok) {
         cleaned = unmount_all(config);
+        if (!cleaned) {
+            mark_incomplete();
+        }
+    }
     (void)module_runtime::record_mounts("magic", w.observations, ok || cleaned);
     if (ok && symlinks_created != nullptr)
         *symlinks_created = w.symlinks;

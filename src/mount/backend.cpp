@@ -214,14 +214,17 @@ std::optional<std::pair<ModuleEntry, std::string>> prepare_workspace_fixture(con
 }
 
 // Diagnostics are best effort and never change the result of a mount operation.
-void record_mount_diagnostic(const char* backend, const char* state, std::size_t symlinks = 0) {
+void record_mount_diagnostic(const char* backend, const char* state, std::size_t symlinks = 0,
+                             bool cleanup_incomplete = false) {
     const auto boot = current_boot_id();
     if (boot.empty())
         return;
     const auto path = runtime_data_dir() / "run" / (std::string("mount-result-") + backend);
     std::string error;
     if (!write_file_atomic(path.string(),
-                           boot + " " + state + " " + std::to_string(symlinks) + "\n", error)) {
+                           boot + " " + state + " " + std::to_string(symlinks) +
+                               (cleanup_incomplete ? " cleanup_incomplete\n" : "\n"),
+                           error)) {
         fsutil::mlog("mount diagnostics: " + error, logging::Level::Warning);
     }
 }
@@ -780,17 +783,29 @@ MountReport mount_all_enabled_impl(const Config& config) {
     if (!overlay_set.empty() || !magic_set.empty()) {
         non_kasumi_mounts_ok = fsutil::run_in_init_mount_ns([&]() {
             bool r = true;
+            bool magic_cleanup_incomplete = false;
             // Preserve backend layering: OverlayFS is applied above Magic Mount.
             if (!magic_set.empty()) {
                 std::size_t symlinks_created = 0;
-                const bool mounted = magic::mount_modules(magic_set, config, &symlinks_created);
-                record_mount_diagnostic("magic", mounted ? "ok" : "failed", symlinks_created);
+                const bool mounted = magic::mount_modules(magic_set, config, &symlinks_created,
+                                                          &magic_cleanup_incomplete);
+                record_mount_diagnostic("magic", mounted ? "ok" : "failed", symlinks_created,
+                                        magic_cleanup_incomplete);
                 r = mounted && r;
             }
             if (!overlay_set.empty()) {
-                const bool mounted = overlay::mount_modules(overlay_set, config);
-                record_mount_diagnostic("overlay", mounted ? "ok" : "failed");
-                r = mounted && r;
+                if (magic_cleanup_incomplete) {
+                    record_mount_diagnostic("overlay", "skipped");
+                    fsutil::mlog("orchestrator: OverlayFS skipped because Magic Mount cleanup was incomplete",
+                                 logging::Level::Error);
+                } else {
+                    bool overlay_cleanup_incomplete = false;
+                    const bool mounted =
+                        overlay::mount_modules(overlay_set, config, &overlay_cleanup_incomplete);
+                    record_mount_diagnostic("overlay", mounted ? "ok" : "failed", 0,
+                                            overlay_cleanup_incomplete);
+                    r = mounted && r;
+                }
             }
             return r;
         });

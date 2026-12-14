@@ -815,6 +815,9 @@ void print_boot_mount_diagnostics(output::Context& destination) {
         if (result->state == "failed")
             ++failed;
         output::out(destination, "{\"state\":", bounded::quoted(result->state));
+        if (result->cleanup_incomplete) {
+            output::out(destination, ",\"cleanup_incomplete\":true");
+        }
         if (std::string_view(backend) == "magic" && result->state != "failed")
             output::out(destination, ",\"module_symlinks_created\":", result->symlinks_created);
         output::out(destination, "}");

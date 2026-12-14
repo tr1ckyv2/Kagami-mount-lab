@@ -718,7 +718,11 @@ bool sync_content(const std::vector<ModuleEntry>& modules, const storage::Handle
 }
 }  // namespace
 
-bool mount_modules(const std::vector<ModuleEntry>& modules, const Config& config) {
+bool mount_modules(const std::vector<ModuleEntry>& modules, const Config& config,
+                   bool* cleanup_incomplete) {
+    if (cleanup_incomplete != nullptr) {
+        *cleanup_incomplete = false;
+    }
     const storage::Handle base = storage::setup(config);
     if (!base.ok) {
         mlog("overlay: storage base setup failed", logging::Level::Error);
@@ -805,6 +809,9 @@ bool mount_modules(const std::vector<ModuleEntry>& modules, const Config& config
             } else if (it->registered && !fsutil::unregister_umount(it->path)) {
                 mlog("overlay: unregister failed for " + it->path, logging::Level::Error);
             }
+        }
+        if (cleanup_incomplete != nullptr) {
+            *cleanup_incomplete = !cleaned;
         }
         (void)module_runtime::record_mounts("overlay", observation.mounts, cleaned);
         mlog("overlay: mount plan failed", logging::Level::Error);

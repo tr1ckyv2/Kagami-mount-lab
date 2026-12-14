@@ -38,7 +38,15 @@ int main() {
     assert(result && result->state == "ok" && result->symlinks_created == 9);
     std::istringstream failed("current failed 0");
     const auto failure = diagnostics::read_result(failed, "current");
-    assert(failure && failure->state == "failed");
+    assert(failure && failure->state == "failed" && !failure->cleanup_incomplete);
+    std::istringstream incomplete("current failed 0 cleanup_incomplete");
+    const auto dirty = diagnostics::read_result(incomplete, "current");
+    assert(dirty && dirty->state == "failed" && dirty->cleanup_incomplete);
+    for (const auto* text : {"prior failed 0 cleanup_incomplete", "current ok 0 cleanup_incomplete",
+                            "current failed 0 cleanup_incomplete extra"}) {
+        std::istringstream invalid(text);
+        assert(!diagnostics::read_result(invalid, "current"));
+    }
     std::istringstream skipped("current skipped 0");
     const auto skip = diagnostics::read_result(skipped, "current");
     assert(skip && skip->state == "skipped");

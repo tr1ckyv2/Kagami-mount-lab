@@ -86,6 +86,7 @@ inline MountStage read_mount_stage(std::istream& input, std::string_view current
 struct BackendResult {
     std::string state;
     std::size_t symlinks_created = 0;
+    bool cleanup_incomplete = false;
 };
 
 inline std::optional<BackendResult> read_result(std::istream& input,
@@ -95,11 +96,17 @@ inline std::optional<BackendResult> read_result(std::istream& input,
     std::string number;
     std::string trailing;
     if (current_boot.empty() || !(input >> boot >> result.state >> number) ||
-        boot != current_boot || (input >> trailing)) {
+        boot != current_boot) {
         return std::nullopt;
     }
     if (result.state != "ok" && result.state != "failed" && result.state != "skipped")
         return std::nullopt;
+    if (input >> trailing) {
+        if (result.state != "failed" || trailing != "cleanup_incomplete" || (input >> trailing)) {
+            return std::nullopt;
+        }
+        result.cleanup_incomplete = true;
+    }
     const auto parsed =
         std::from_chars(number.data(), number.data() + number.size(), result.symlinks_created);
     if (parsed.ec != std::errc{} || parsed.ptr != number.data() + number.size())

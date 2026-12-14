@@ -14,7 +14,8 @@ namespace kagami::mount::overlay {
 
 // Set up the storage base and overlay every enabled module's partition trees.
 // Must run inside the init mount namespace.
-bool mount_modules(const std::vector<ModuleEntry>& modules, const Config& config);
+bool mount_modules(const std::vector<ModuleEntry>& modules, const Config& config,
+                   bool* cleanup_incomplete = nullptr);
 
 // Detach our overlay mounts and the storage base. Must run in the init ns.
 bool unmount_all(const Config& config);
