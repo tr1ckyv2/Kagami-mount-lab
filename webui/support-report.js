@@ -43,7 +43,12 @@ export function supportReport(resources, offlineReport) {
   const backend = key => {
     const result = system?.bootMount?.backends?.[key];
     if (!['ok', 'failed', 'skipped'].includes(result?.state)) return null;
-    return { state: result.state, ...(result.state === 'failed' && result.cleanup_incomplete === true
+    const preview = result.cleanup_preview;
+    const bounded = value => Number.isSafeInteger(value) && value >= 0 && value <= 100000;
+    const cleanup = result.state === 'failed' && result.cleanup_incomplete === true &&
+      preview?.status === 'journal_sampled' && bounded(preview.retained) && bounded(preview.unmatched)
+      ? { status: 'journal_sampled', retained: preview.retained, unmatched: preview.unmatched } : null;
+    return { state: result.state, ...(cleanup ? { cleanup } : {}), ...(result.state === 'failed' && result.cleanup_incomplete === true
       ? { reason: 'cleanup_incomplete' } : {}) };
   };
   return {

@@ -962,7 +962,8 @@ test('support report uses available evidence only and never copies private input
   const ready = data => ({ ready: true, data });
   const resources = {
     system: ready({bootMount: {backends: {
-      overlay: {state: 'failed', cleanup_incomplete: true, path: 'PRIVATE'},
+      overlay: {state: 'failed', cleanup_incomplete: true, path: 'PRIVATE',
+        cleanup_preview: {status: 'journal_sampled', retained: 1, unmatched: 2, path: 'PRIVATE'}},
       magic: {state: 'PRIVATE'}, kasumi: {state: 'ok', hooks: 'PRIVATE'},
     }}}),
     meta: ready({boot_timing_ms: {apks: 10, hosts: 20, mount: 50, scan: 7, bootId: 'PRIVATE'}}),
@@ -974,7 +975,8 @@ test('support report uses available evidence only and never copies private input
     targets: [{path:'PRIVATE'}]};
   const result = supportReport(resources, offline);
   assert.deepEqual(result.timing_ms, {apks: 10, hosts: 20, mount: 50, scan: 7});
-  assert.deepEqual(result.backends, {magic: null, overlay: {state: 'failed', reason: 'cleanup_incomplete'}});
+  assert.deepEqual(result.backends, {magic: null, overlay: {state: 'failed', reason: 'cleanup_incomplete',
+    cleanup: {status: 'journal_sampled', retained: 1, unmatched: 2}}});
   assert.equal(result.hosts.failed_cached, 1);
   assert.equal(result.hosts.failed_no_cache, 1);
   assert.equal(result.hosts.failures_by_reason.timeout, 1);
