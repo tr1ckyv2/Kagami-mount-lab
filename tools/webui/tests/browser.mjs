@@ -854,6 +854,25 @@ try {
       await assertNoOverflow(page);
     });
 
+    await runCase(project, "conflict-preview-retry", async (page) => {
+      await openView(page, "conflicts");
+      const oldTarget = page.getByText("/system/etc/shared.xml", { exact: true });
+      const noConflicts = page.getByText("No conflicts detected", { exact: true });
+      await oldTarget.waitFor();
+      await page.evaluate(() => {
+        window.__kagamiFixture.failures["module check-conflicts"] = 1;
+        window.__kagamiFixture.moduleConflicts = [];
+      });
+      await page.locator(selector("refresh")).click();
+      const retry = page.locator(`${selector("retry-resource")}[data-resource="conflicts"]`);
+      await retry.waitFor();
+      assert.equal(await oldTarget.count(), 0, "Do not show stale conflicts after an error");
+      assert.equal(await noConflicts.count(), 0, "Do not claim a failed scan is clean");
+      await retry.click();
+      await noConflicts.waitFor();
+      assert.equal(await oldTarget.count(), 0, "A successful retry owns the new result");
+    }, { query: "?tab=modules" });
+
     await runCase(project, "logs-focus-and-back", async (page) => {
       await openView(page, "logs");
       await waitForCommand(page, "tail -n");

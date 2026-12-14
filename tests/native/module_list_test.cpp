@@ -340,6 +340,17 @@ void test_conflict_preview() {
     const auto result = kagami::run_command_capture(args, destination);
     require(result.exit_code != 0 && result.stdout_text.empty(),
             "invalid source partition must not publish a partial preview");
+
+    const auto missing = fixture.path / "missing-modules";
+    file(fixture.path / "config.json", "{\"moduledir\":\"" + missing.string() + "\"}");
+    const auto unavailable = kagami::run_command_capture(args, destination);
+    require(unavailable.exit_code != 0 && unavailable.stdout_text.empty() &&
+                unavailable.stderr_text.find("module conflict source unavailable") !=
+                    std::string_view::npos,
+            "a missing source is not a clean preview");
+    fs::create_directories(missing);
+    require(command({"module", "check-conflicts"}) == "[]\n",
+            "a successful retry can replace the failure with a genuinely empty report");
 }
 
 void test_invalid_settings() {

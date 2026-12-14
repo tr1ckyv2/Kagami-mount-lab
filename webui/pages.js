@@ -494,6 +494,13 @@ function logsPage(s) {
     ${error(s, 'logs')}${mutation(s, 'logs:clear')}<div id="log-results" data-key="log-results">${logResults(s)}</div>`;
 }
 function conflictsPage(s) {
+  const resource = s.resources.conflicts;
+  const scope = `<p class="supporting">${e(t('conflictPreview.scope'))}</p>`;
+  // Results only describe the most recent complete attempt, including after a
+  // manual refresh. A stale snapshot must not be mistaken for a current verdict.
+  if (resource.loading) return scope + resourceState({ ready: false }, 'conflicts');
+  if (resource.error) return scope + resourceState({ ...resource, ready: false }, 'conflicts');
+  if (!resource.ready) return scope + resourceState(resource, 'conflicts');
   const conflicts = data(s, 'conflicts', []);
   const rows = conflicts.map(item => {
     if (!item.descendants) {
@@ -505,8 +512,7 @@ function conflictsPage(s) {
         symbol: 'file-text', key: `descendant:${child.file}` })),
     ].join('')), { key: `group:${item.file}` });
   }).join('');
-  return `${error(s, 'conflicts')}<p class="supporting">${e(t('conflictPreview.scope'))}</p>${conflicts.length ?
-    list(rows) : s.resources.conflicts.ready && !s.resources.conflicts.error ? empty(t('modules.noConflicts'), 'shield-check') : ''}`;
+  return scope + (conflicts.length ? list(rows) : empty(t('modules.noConflicts'), 'shield-check'));
 }
 function aboutPage(s) {
   const meta = data(s, 'meta');

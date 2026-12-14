@@ -172,7 +172,7 @@ export function installHostFixture(options = {}) {
     ]);
     if (verb === "kasumi disable") return ok();
     if (verb === "module list") return json({ modules: args.includes("--include-inactive") ? modules : modules.filter((item) => !item.inactive) });
-    if (verb === "module check-conflicts") return json([
+    if (verb === "module check-conflicts") return json(fixture.moduleConflicts ?? [
       { file: "/system/etc/shared.xml", modules: ["alpha_fonts", "beta_audio"] },
       { file: "/system/etc/qa", modules: ["alpha_fonts"], descendants: [
         { file: "/system/etc/qa/<img data-preview-test>", modules: ["beta_audio"] },

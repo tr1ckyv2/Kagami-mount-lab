@@ -1736,6 +1736,14 @@ int handle_module(output::Context& destination, Arguments args) {
                         '\n');
             return 1;
         }
+        const fs::path source_root =
+            cfg.module_dir.empty() ? modules_dir() : fs::path(std::string_view(cfg.module_dir));
+        std::error_code source_error;
+        if (!fs::is_directory(source_root, source_error)) {
+            output::err(destination, "module conflict source unavailable: ",
+                        source_error ? source_error.message() : "not a directory", '\n');
+            return 1;
+        }
         int enumeration_error = 0;
         const auto modules = mount::enumerate_mountable_modules(cfg, enumeration_error);
         if (enumeration_error) {
