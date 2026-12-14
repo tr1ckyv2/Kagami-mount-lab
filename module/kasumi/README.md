@@ -1,7 +1,11 @@
 # Kasumi LKM assets
 
-Kagami can build and package Kasumi modules directly. The build source tracks
-[`Rouyashiki/Kasumi`](https://github.com/Rouyashiki/Kasumi) on **`main`**.
+Kagami's [CI workflow](../../.github/workflows/build.yml) pins its Kasumi LKM
+source to [a specific upstream revision](https://github.com/Rouyashiki/Kasumi/tree/56d4c7995f9065c6a2e53941c945c10bd3cbed75).
+[Kasumi Next](https://github.com/tr1ckyv2/kasumi-next) is a separate project.
+Its [offline compatibility guide](https://github.com/tr1ckyv2/kasumi-next/blob/main/docs/compatibility-evidence.md)
+explains the evidence behind package checks. These links do not change what
+Kagami packages or loads.
 
 For a prepared Android kernel/DDK tree:
 
