@@ -1,6 +1,18 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "mountHealth.check": "فحص الحالة الحالية",
+  "mountHealth.scope": "فحص للقراءة فقط. لا تركيب تجريبي ولا فحص لظهور التطبيقات ولا تغيير للإعدادات.",
+  "mountHealth.saved": "المحفوظ: {value}",
+  "mountHealth.available": "مدعوم",
+  "mountHealth.notObserved": "لم يُرصد أي تركيب نشط",
+  "mountHealth.observed": "عمليات التركيب النشطة المرصودة: {count}",
+  "mountHealth.autoloadReported": "التحميل التلقائي المبلغ عنه: {value}",
+  "mountHealth.bootOriginUnknown": "طريقة تحميل الوحدة غير متحققة",
+  "mountHealth.preferenceOnly": "لا يوجد دليل تشغيل بالقراءة فقط",
+  "mountHealth.checked": "تم الفحص في {time} · {ms} مللي ثانية",
+  "mountHealth.partial": "بعض القراءات غير متاحة.",
+  "mountHealth.boot": "نتيجة الإقلاع: {value}",
   "kernelDiag.stale": "قديمة",
   "kernelDiag.title": "توافق النواة",
   "kernelDiag.details": "تشخيص النواة",

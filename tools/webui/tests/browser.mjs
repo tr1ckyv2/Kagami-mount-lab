@@ -1005,6 +1005,32 @@ try {
         runtime: { state: "unknown", backend: null, reason: "constructor" } },
     ] } });
 
+    await runCase(project, "mount-health-on-demand", async (page) => {
+      await page.setViewportSize({ width: 320, height: 740 });
+      const inspect = page.locator(selector('check-mount-health'));
+      const result = page.locator('[data-key="mount-health-result"]');
+      await inspect.waitFor();
+      assert.equal(await result.count(), 0);
+      assert.equal(await page.evaluate(() => window.__kagamiFixture.commands.some(cmd => cmd.includes('hosts.sh'))), false);
+      await page.evaluate(() => { window.__kagamiFixture.held = ["api system"]; });
+      await inspect.evaluate(el => { el.click(); el.click(); });
+      await page.waitForFunction(() => window.__kagamiFixture.pending.length === 1);
+      await page.locator(selector("check-mount-health") + "[disabled]").waitFor();
+      await page.evaluate(() => window.__kagamiFixture.release());
+      await result.getByText(/Observed live: 8/).waitFor();
+      await result.getByText(/No read-only runtime evidence/).first().waitFor();
+      assert.equal(await page.evaluate(() => window.__kagamiFixture.commands.some(cmd =>
+        /config (apply|merge)|lkm (load|unload)|kasumi (enable|disable)|hosts\.sh['"]? (load|unload)/.test(cmd))), false);
+      await page.evaluate(() => { window.__kagamiFixture.failures["api system"] = 1; });
+      await inspect.click();
+      await result.getByText(/Some readings are unavailable/).waitFor();
+      assert.equal(await result.getByText(/Observed live: 8/).count(), 0);
+      await navigate(page, 'settings');
+      await navigate(page, 'kasumi');
+      assert.equal(await result.count(), 0, "the view must not present an old demand check");
+      await assertNoOverflow(page);
+    }, { query: "?tab=kasumi" });
+
     await runCase(project, "kernel-diagnostics-read-only", async (page) => {
       await page.setViewportSize({ width: 320, height: 740 });
       await page.locator('[data-connection="connected"]').getByText("Compatible", { exact: true }).waitFor();

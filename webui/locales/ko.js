@@ -1,6 +1,18 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "mountHealth.check": "현재 상태 확인",
+  "mountHealth.scope": "읽기 전용 확인입니다. 테스트 마운트, 앱 노출 확인, 설정 변경은 하지 않습니다.",
+  "mountHealth.saved": "저장됨: {value}",
+  "mountHealth.available": "지원됨",
+  "mountHealth.notObserved": "활성 마운트가 관찰되지 않음",
+  "mountHealth.observed": "관찰된 활성 마운트: {count}",
+  "mountHealth.autoloadReported": "보고된 자동 로드: {value}",
+  "mountHealth.bootOriginUnknown": "모듈을 어떻게 로드했는지 확인되지 않음",
+  "mountHealth.preferenceOnly": "읽기 전용 실행 증거 없음",
+  "mountHealth.checked": "확인 {time} · {ms} ms",
+  "mountHealth.partial": "일부 데이터를 읽을 수 없습니다.",
+  "mountHealth.boot": "부팅 결과: {value}",
   "kernelDiag.stale": "오래된 데이터",
   "kernelDiag.title": "커널 호환성",
   "kernelDiag.details": "커널 진단",

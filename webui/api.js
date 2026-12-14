@@ -1,5 +1,6 @@
 import { dnsProfileArgs, parseDnsStatus } from './dns.js';
 import { protocolVersion, detectedKmi, androidVersion } from './kernel-diagnostics.js';
+import { rememberMountPreferences } from './mount-health.js';
 import { fixturePresets, validateWorkspace, workspaceList } from './workspaces.js';
 import { sessionLog, frameSummary, hitchSummary } from './session-log.js';
 import { isAboutLink } from './about-links.js';
@@ -819,11 +820,11 @@ const realApi = {
 
   async loadConfig() {
     const raw = objectResponse(await execJson(`${PATHS.BINARY} config show`));
-    return {
+    return rememberMountPreferences({
       ...clone(DEFAULT_CONFIG),
       ...normalizeConfig(raw),
       __lkmAutoloadPresent: hasOwn(raw, "lkm_autoload"),
-    };
+    }, raw);
   },
 
   async saveConfig(updates) {

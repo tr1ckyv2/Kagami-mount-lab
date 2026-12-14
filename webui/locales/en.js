@@ -1,6 +1,18 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "mountHealth.check": "Check live status",
+  "mountHealth.scope": "Read-only check. No test mount, app visibility probe or settings change.",
+  "mountHealth.saved": "Saved: {value}",
+  "mountHealth.available": "Supported",
+  "mountHealth.notObserved": "No live mounts observed",
+  "mountHealth.observed": "Observed live: {count}",
+  "mountHealth.autoloadReported": "Autoload reported: {value}",
+  "mountHealth.bootOriginUnknown": "How the module was loaded is unverified",
+  "mountHealth.preferenceOnly": "No read-only runtime evidence",
+  "mountHealth.checked": "Checked {time} · {ms} ms",
+  "mountHealth.partial": "Some readings are unavailable.",
+  "mountHealth.boot": "Boot result: {value}",
   "kernelDiag.stale": "Stale",
   "kernelDiag.title": "Kernel Compatibility",
   "kernelDiag.details": "Kernel diagnostics",

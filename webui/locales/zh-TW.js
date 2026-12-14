@@ -1,6 +1,18 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "mountHealth.check": "檢查即時狀態",
+  "mountHealth.scope": "唯讀檢查。不測試掛載、不檢查應用程式可見性、不修改設定。",
+  "mountHealth.saved": "已儲存：{value}",
+  "mountHealth.available": "支援",
+  "mountHealth.notObserved": "未觀察到即時掛載",
+  "mountHealth.observed": "觀察到的即時掛載：{count}",
+  "mountHealth.autoloadReported": "回報的自動載入：{value}",
+  "mountHealth.bootOriginUnknown": "模組的載入方式未經驗證",
+  "mountHealth.preferenceOnly": "沒有唯讀執行證據",
+  "mountHealth.checked": "檢查於 {time} · {ms} 毫秒",
+  "mountHealth.partial": "部分資料無法讀取。",
+  "mountHealth.boot": "開機結果：{value}",
   "kernelDiag.stale": "已過時",
   "kernelDiag.title": "核心相容性",
   "kernelDiag.details": "核心診斷",

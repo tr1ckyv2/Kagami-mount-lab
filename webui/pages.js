@@ -281,13 +281,44 @@ const diagnosticTone = state => ['connected', 'compatible'].includes(state) ? 's
 const protocolLabel = value => t(value === 'compatible' ? 'kernelDiag.compatible' : value === 'mismatch' ? 'status.kasumiMismatch' : 'ui.unverified');
 const freshnessLabel = value => t({ current: 'kernelDiag.current', stale: 'kernelDiag.stale', checking: 'ui.loading', unknown: 'ui.unverified' }[value]);
 const diagnosticBool = value => value === true ? t('kernelDiag.yes') : value === false ? t('kernelDiag.no') : null;
-function kernelCompatibility(model) {
+function mountHealthPanel(s) {
+  const check = s.mountHealthCheck;
+  const details = check?.result;
+  const unknown = t('ui.unverified');
+  const bool = value => diagnosticBool(value) ?? unknown;
+  const reported = value => value == null ? unknown : t(value ? 'mountHealth.available' : 'ui.unavailable');
+  const boot = state => t('mountHealth.boot', { value: t({ ok: 'ui.completed', failed: 'status.backendFailed', skipped: 'status.backendSkipped' }[state] ?? 'ui.unverified') });
+  const seen = value => value == null ? unknown : value === 0 ? t('mountHealth.notObserved') : t('mountHealth.observed', { count: value });
+  const backend = value => ({ kasumi: 'Kasumi', overlay: 'OverlayFS', magic: 'Magic Mount', off: t('ui.none') }[value] ?? unknown);
+  const saved = label => t('mountHealth.saved', { value: label });
+  const separator = ' · ';
+  const result = details ? `<div role="status" data-key="mount-health-result">
+    <p class="supporting">${e(t('mountHealth.checked', { time: diagnosticTime(check.at), ms: check.duration }))} ${details.partial ? e(t('mountHealth.partial')) : ''}</p>
+    ${info([
+      ['Kasumi', [saved(bool(details.preferences.kasumi_enabled)), t(linkKey[details.engineLink]), seen(details.kasumiCount), boot(details.kasumiBoot)].join(separator)],
+      [t('kernelDiag.autoload'), [saved(bool(details.preferences.lkm_autoload)), t(moduleKey[details.module]),
+        details.autoloadReported == null ? unknown : t('mountHealth.autoloadReported', { value: bool(details.autoloadReported) }), t('mountHealth.bootOriginUnknown')].join(separator)],
+      ['OverlayFS', [saved(bool(details.preferences.overlayfs_enabled)), reported(details.overlayAvailable), seen(details.overlayCount), boot(details.overlayBoot)].join(separator)],
+      ['Magic Mount', [saved(bool(details.preferences.magic_mount_enabled)), reported(details.magicAvailable), boot(details.magicBoot)].join(separator)],
+      ['Hosts', [saved(backend(details.hostsPreference)), t({ loaded: 'hosts.card.loaded', unloaded: 'hosts.card.notLoaded', interrupted: 'hosts.card.interrupted',
+        not_prepared: 'hosts.card.notPrepared', not_mounted: 'hosts.card.notMounted', conflict: 'hosts.card.conflict' }[details.hostsState] ?? 'ui.unverified'), backend(details.hostsBackend)].join(separator)],
+      [t('ui.bootProtection'), details.protection == null ? unknown : t(details.protection ? 'ui.monitoringBoots' : 'ui.mountsPaused')],
+      ...Object.entries({ overlay_writable: 'ui.overlayWritable', debug: 'config.debug', verbose: 'config.verbose' }).map(([key, label]) => [
+        t(label), saved(bool(details.preferences[key])) + separator + t('mountHealth.preferenceOnly'),
+      ]),
+    ])}</div>` : '';
+  return `<div class="mount-health-panel" data-key="mount-health-panel"><p class="supporting">${e(t('mountHealth.scope'))}</p>
+    ${button('check-mount-health', t('mountHealth.check'), { disabled: s.preview || Boolean(check?.pending), 'aria-busy': String(Boolean(check?.pending)) })}
+    ${check?.pending ? `<p role="status">${e(t('ui.loading'))}</p>` : ''}${result}</div>`;
+}
+function kernelCompatibility(s, model) {
   return section(t('kernelDiag.title'), `<div class="kernel-diagnostic-surface" data-key="kernel-overview" data-connection="${e(model.link)}">
       <div class="kernel-diagnostic-status" role="status">${icon('activity')}${badge(t(linkKey[model.link]), diagnosticTone(model.link))}</div>
       ${info([[t('kernelDiag.module'), t(moduleKey[model.availability])], [t('kernelDiag.protocol'), protocolLabel(model.protocol)],
         [t('engineLink.controllerApi'), model.controllerApi], [t('engineLink.kernelApi'), model.kernelApi],
         [t('kernelDiag.checked'), diagnosticTime(model.lastCheckedAt)], [t('kernelDiag.duration'), model.responseTimeMs == null ? null : model.responseTimeMs + ' ms']])}
       ${list(viewRow('kernel-diagnostics', t('kernelDiag.view'), '', 'activity'))}
+      ${mountHealthPanel(s)}
     </div>`, { key: 'kernel-compatibility' });
 }
 function kernelDiagnosticPage(s) {
@@ -301,6 +332,7 @@ function kernelDiagnosticPage(s) {
       [t('engineLink.controllerApi'), model.controllerApi], [t('engineLink.kernelApi'), model.kernelApi],
       [t('kernelDiag.success'), diagnosticTime(model.lastSuccessfulAt)], [t('kernelDiag.checked'), diagnosticTime(model.lastCheckedAt)],
       [t('kernelDiag.duration'), model.responseTimeMs == null ? null : model.responseTimeMs + ' ms']]), { key: 'kernel-link' })
+    + section(t('mountHealth.check'), mountHealthPanel(s), { key: 'kernel-mount-health' })
     + section(t('ui.diagnostics'), info([[t('ui.lastError'), model.error === 'load' ? model.localLoadError : t(errorKey[model.error])], [t('kernelDiag.freshness'), freshnessLabel(model.freshness)],
       [t('kernelDiag.failures'), model.consecutiveFailures]]) + (history.length ? `<h3>${e(t('kernelDiag.history'))}</h3>` + info(history.map(item => [diagnosticTime(item.at), t(linkKey[item.link]) + ' · ' + protocolLabel(item.protocol)])) : '')
       + `<div class="toolbar kernel-diagnostic-actions">${button('refresh', t('ui.refresh'), { disabled: loading })}${button('copy-kernel-summary', t('kernelDiag.copy'))}${button('export-diagnostics', t('kernelDiag.export'), { disabled: s.preview || !s.diagnosticReady || !s.diagnosticOptIn || s.diagnosticBusy || s.diagnosticExport })}</div>`, { key: 'kernel-diagnostic-actions' });
@@ -311,7 +343,7 @@ function kasumi(s) {
   return `${error(s, 'system')}${error(s, 'config')}
     ${model.protocol === 'mismatch' ? notice(t('status.kasumiMismatch'), '', 'danger') : ''}
     <div class="runtime-overview ${model.protocol === 'mismatch' ? 'danger' : ''}" data-key="kasumi-status"><span class="runtime-symbol">${icon('cpu')}</span><div><h2>Kasumi</h2><p>${e(t(linkKey[model.link]))}${model.availability === 'builtin' ? ` · ${e(t('ui.builtin'))}` : ''}</p></div></div>
-    ${kernelCompatibility(model)}
+    ${kernelCompatibility(s, model)}
     ${section(t('ui.behavior'), settings(s, ['kasumi_enabled', 'enable_stealth']), { key: 'kasumi-behavior' })}
     ${section(t('ui.protection'), settings(s, ['enable_mount_hide', 'enable_overlay_xattr_hide', 'enable_maps_spoof', 'enable_statfs_spoof', 'enable_selinux_fix']), { key: 'kasumi-visibility' })}
     ${section(t('ui.features'), list(viewRow('lkm', '', lkm.builtin ? t('ui.builtin') : t('ui.external'), 'cpu') + viewRow('hide', '', t('hideRules.subtitle'), 'eye-off') + viewRow('rules', '', '', 'list') + viewRow('diagnostics', '', t('kasumi.hooks.title'), 'terminal')), { key: 'kasumi-links' })}`;

@@ -1,6 +1,18 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "mountHealth.check": "Vérifier l’état actuel",
+  "mountHealth.scope": "Vérification en lecture seule. Aucun montage d’essai, test de visibilité des applications ou changement de réglage.",
+  "mountHealth.saved": "Enregistré : {value}",
+  "mountHealth.available": "Pris en charge",
+  "mountHealth.notObserved": "Aucun montage actif observé",
+  "mountHealth.observed": "Montages actifs observés : {count}",
+  "mountHealth.autoloadReported": "Chargement automatique signalé : {value}",
+  "mountHealth.bootOriginUnknown": "Le mode de chargement du module n’est pas vérifié",
+  "mountHealth.preferenceOnly": "Aucune preuve d’exécution en lecture seule",
+  "mountHealth.checked": "Vérifié à {time} · {ms} ms",
+  "mountHealth.partial": "Certaines données sont indisponibles.",
+  "mountHealth.boot": "Résultat au démarrage : {value}",
   "kernelDiag.stale": "Périmé",
   "kernelDiag.title": "Compatibilité du noyau",
   "kernelDiag.details": "Diagnostic du noyau",

@@ -14,6 +14,7 @@ import { DNS_PROFILES } from './dns.js';
 import { createNavigation, installEdgeStretch } from './navigation.js';
 import { bootReport } from './boot-report.js';
 import { kernelDiagnosticSummary, kernelDiagnosticExport } from './kernel-diagnostics.js';
+import { mountHealth } from './mount-health.js';
 import { importedModuleResult, MAX_BOOT_REVIEW_BYTES, moduleConflictSummary, mountReviewEvidence, mountReviewLabel } from './mount-review.js';
 import { compareOfflineReports, MAX_REPORT_LENGTH, parseOfflineReport, redactOfflineComparison, redactOfflineReport } from './offline-report.js';
 import { TABS, FIELDS, configReady, configValue, hostsKasumiReady, hostsScheduleHours, renderPage, pageTitle, pageResources, moduleResults, logResults, clearLogSearchIndex } from './pages.js';
@@ -168,7 +169,7 @@ function showRenderError(content, started) {
 }
 const navigation = createNavigation({
   onRoute(route, changed) {
-    if (changed) { routeGeneration++; resetEdgeStretch?.(); }
+    if (changed) { routeGeneration++; state.mountHealthCheck = null; resetEdgeStretch?.(); }
     if (changed && state.route.view === 'offline-report') resetOfflineReport();
     if (changed && state.route.view === 'logs') {
       clearLogSearchIndex();
@@ -872,6 +873,26 @@ async function handleAction(target) {
   if (action === 'offline-compare-copy') { if (state.offlineComparison) await copyText(JSON.stringify(redactOfflineComparison(state.offlineComparison), null, 2)); return; }
   if (action === 'offline-toggle') { state.offlineShowPaths = !state.offlineShowPaths; render(); return; }
   if (action === 'offline-copy') { if (state.offlineReport) await copyText(JSON.stringify(redactOfflineReport(state.offlineReport), null, 2)); return; }
+  if (action === 'check-mount-health') {
+    if (state.preview || state.mountHealthCheck?.pending) return;
+    const generation = routeGeneration;
+    const inView = () => state.route.tab === 'kasumi' && (!state.route.view || state.route.view === 'kernel-diagnostics');
+    const current = () => generation === routeGeneration && inView() && !document.hidden;
+    if (!current()) return;
+    const request = { pending: true };
+    state.mountHealthCheck = request;
+    render();
+    try {
+      const started = performance.now();
+      await store.refresh(['config', 'system', 'lkm', 'hosts', 'recovery'], false, current);
+      if (current()) state.mountHealthCheck = { result: mountHealth(state.resources), at: new Date().toISOString(),
+        duration: Math.round(performance.now() - started) };
+    } finally {
+      if (state.mountHealthCheck === request) state.mountHealthCheck = null;
+      if (current()) render();
+    }
+    return;
+  }
   if (action === 'copy-kernel-summary') {
     await copyText(JSON.stringify(kernelDiagnosticSummary(state.resources, state.kernelDiagnostics), null, 2));
     return;

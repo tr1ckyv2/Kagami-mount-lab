@@ -1,6 +1,18 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "mountHealth.check": "現在の状態を確認",
+  "mountHealth.scope": "読み取り専用です。マウントの試行、アプリの可視性チェック、設定変更は行いません。",
+  "mountHealth.saved": "保存値: {value}",
+  "mountHealth.available": "対応",
+  "mountHealth.notObserved": "有効なマウントは未観測",
+  "mountHealth.observed": "観測したマウント: {count}",
+  "mountHealth.autoloadReported": "自動読み込みの報告: {value}",
+  "mountHealth.bootOriginUnknown": "モジュールの読み込み方法は未確認",
+  "mountHealth.preferenceOnly": "読み取り専用で確認できる動作の証拠なし",
+  "mountHealth.checked": "確認時刻 {time} · {ms} ms",
+  "mountHealth.partial": "一部のデータを取得できません。",
+  "mountHealth.boot": "起動時の結果: {value}",
   "kernelDiag.stale": "古いデータ",
   "kernelDiag.title": "カーネルの互換性",
   "kernelDiag.details": "カーネル診断",

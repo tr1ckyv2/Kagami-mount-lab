@@ -1,6 +1,18 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "mountHealth.check": "Проверить текущее состояние",
+  "mountHealth.scope": "Только чтение. Без пробных монтирований, проверки видимости приложений и изменения настроек.",
+  "mountHealth.saved": "Сохранено: {value}",
+  "mountHealth.available": "Поддерживается",
+  "mountHealth.notObserved": "Активные монтирования не обнаружены",
+  "mountHealth.observed": "Активных монтирований обнаружено: {count}",
+  "mountHealth.autoloadReported": "Сообщаемая автозагрузка: {value}",
+  "mountHealth.bootOriginUnknown": "Способ загрузки модуля не подтверждён",
+  "mountHealth.preferenceOnly": "Нет подтверждения работы в режиме чтения",
+  "mountHealth.checked": "Проверено в {time} · {ms} мс",
+  "mountHealth.partial": "Некоторые данные недоступны.",
+  "mountHealth.boot": "Результат загрузки: {value}",
   "kernelDiag.stale": "Устарело",
   "kernelDiag.title": "Совместимость ядра",
   "kernelDiag.details": "Диагностика ядра",

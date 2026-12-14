@@ -80,3 +80,15 @@ the existing opt-in Downloads flow. The added report section excludes raw
 messages, package names, file paths and configuration values. A missing or
 invalid WebUI snapshot is omitted, not presented as proof of a working link.
 Viewing or refreshing does not write settings or change any mount behavior.
+
+### On-demand live status
+
+**Check live status** reads the existing controller, LKM, saved settings, Hosts
+and recovery snapshots. It shows persisted values separately from the API link,
+mount counts, last boot backend outcomes and current Hosts mount state. Runtime
+counts are scoped to what Kagami reports, not what an arbitrary app can see.
+A configured backend may have zero work to do. A loaded module does not prove
+that autoload loaded it. Logging and writable-overlay preferences are marked as
+unverified at runtime; no files are written to test them. The check does not
+exercise concealment, spoofing or policy controls and is not run automatically.
+The elapsed time includes the command queue and bridge overhead.
