@@ -69,12 +69,13 @@ bool ModuleScanner::read_properties(int fd, ModuleProperties& props, int& error)
             if (key == "name") {
                 props.name = value;
                 props.has_name = true;
-            } else if (key == "version")
+            } else if (key == "version") {
                 props.version = value;
-            else if (key == "author")
+            } else if (key == "author") {
                 props.author = value;
-            else if (key == "description")
+            } else if (key == "description") {
                 props.description = value;
+            }
         }
         if (newline == std::string_view::npos)
             break;
