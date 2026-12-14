@@ -18,4 +18,9 @@ mark_replace() {
 
 ui_print "- Using Kagami metainstall"
 install_module
-ui_print "- Installation complete"
+install_status=$?
+if [ "$install_status" -ne 0 ]; then
+    ui_print "! Manager install did not complete (status $install_status)"
+    return "$install_status"
+fi
+ui_print "- Manager installation step complete; mount status is separate"
