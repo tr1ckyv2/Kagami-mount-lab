@@ -229,3 +229,20 @@ test('reads Kasumi matrix problems without importing raw metadata', () => {
   const {attention: _, ...legacy} = support.package;
   assert.equal(parse({...support, package: legacy}).package.attention, undefined);
 });
+
+test('imports package differences, validates regression counts, and strips raw metadata', () => {
+  const packageDiff = {
+    schema: 1, kind: 'kasumi-kmi-package-diff', runtime_load: 'unmeasured',
+    counts: {unchanged: 0, changed: 0, added: 0, removed: 0, absent_both: 0, unmeasured: 1},
+    targets: [{kernel_kmi: 'android16-6.12', difference: 'unmeasured',
+      before: {status: 'verified_bytes', sha256: 'PRIVATE'}, after: {status: 'invalid_elf_header'}}],
+  };
+  const parsed = parse(packageDiff);
+  assert.equal(parsed.regressed_targets, 1);
+  assert.equal(parsed.targets[0].regressed, true);
+  assert.doesNotMatch(JSON.stringify(redactOfflineReport(parsed)), /PRIVATE/);
+  assert.deepEqual(parse(redactOfflineReport(parsed)), parsed);
+  assert.throws(() => parse({...packageDiff, regressed_targets: 0}));
+  assert.throws(() => parse({...packageDiff, targets: [{...packageDiff.targets[0], difference: 'removed'}]}));
+  assert.throws(() => parse({...packageDiff, runtime_load: 'passed'}));
+});

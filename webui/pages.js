@@ -782,6 +782,15 @@ function offlineReport(s) {
     <div class="toolbar" style="flex-wrap:wrap">${button('offline-import', t('offline.preview'))}${button('offline-file', t('offline.file'))}${button('offline-clear', t('offline.clear'))}</div>`;
   const input = section(t('offline.title'), `<p class="supporting">${e(t('offline.description'))}</p>${controls}${s.offlineReportError ? notice(t('offline.invalid'), '', 'danger') : ''}`, { key: 'offline-report' });
   if (!report) return input;
+  if (report.kind === 'kasumi-kmi-package-diff') {
+    const fields = [...Object.entries(report.counts), ['Regressed targets', report.regressed_targets]];
+    const rows = report.targets.map(entry => [entry.kernel_kmi,
+      entry.difference + (entry.regressed ? ' · regressed' : '') + ': ' +
+        entry.before.status + ' → ' + entry.after.status, true]);
+    return input + section('Kasumi KMI package comparison',
+      `<p class="supporting">${e(t('ksReport.scope'))}</p>` + info(fields) + info(rows) +
+      button('offline-copy', t('offline.copy')), { key: 'kasumi-kmi-package-diff' });
+  }
   if (report.kind === 'kagami-rro-preflight') return input + rroReportSummary(report);
   if (report.kind === 'kasumi-next-support-summary' || report.kind === 'kasumi-next-plan-summary') {
     return input + kasumiOfflineSummary(report) + offlineComparison(s);

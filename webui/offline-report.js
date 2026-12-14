@@ -63,6 +63,43 @@ function matrixAttention(rows, counts, total) {
   }).sort((a, b) => a.kmi.localeCompare(b.kmi));
 }
 
+const packageDiffKind = 'kasumi-kmi-package-diff';
+const diffStates = ['unchanged', 'changed', 'added', 'removed', 'absent_both', 'unmeasured'];
+const memberStates = ['verified_bytes', 'missing', 'ambiguous', 'size_limit', 'invalid_elf_header',
+  'integrity_failed', 'unreadable'];
+
+function kasumiPackageDiff(input) {
+  if (input.schema !== 1 || input.runtime_load !== 'unmeasured' ||
+      !Array.isArray(input.targets) || !input.targets.length || input.targets.length > 256) return invalid();
+  const totals = Object.fromEntries(diffStates.map(key => [key, 0]));
+  const seen = new Set();
+  let regressed_targets = 0;
+  const targets = input.targets.map(row => {
+    const kmi = row?.kernel_kmi;
+    const before = row?.before?.status, after = row?.after?.status;
+    if (typeof kmi !== 'string' || !kmiLabel.test(kmi) || seen.has(kmi) ||
+        !memberStates.includes(before) || !memberStates.includes(after)) return invalid();
+    seen.add(kmi);
+    const verifiable = status => status === 'verified_bytes' || status === 'missing';
+    let allowed;
+    if (!verifiable(before) || !verifiable(after)) allowed = ['unmeasured'];
+    else if (before === 'missing') allowed = [after === 'missing' ? 'absent_both' : 'added'];
+    else if (after === 'missing') allowed = ['removed'];
+    else allowed = ['unchanged', 'changed'];
+    if (!allowed.includes(row.difference)) return invalid();
+    const regressed = before === 'verified_bytes' && after !== 'verified_bytes';
+    if (Object.hasOwn(row, 'regressed') && row.regressed !== regressed) return invalid();
+    totals[row.difference]++;
+    regressed_targets += Number(regressed);
+    return {kernel_kmi: kmi, difference: row.difference, before: {status: before},
+      after: {status: after}, regressed};
+  }).sort((a, b) => a.kernel_kmi.localeCompare(b.kernel_kmi));
+  const counts = takeCounts(input.counts, diffStates);
+  if (diffStates.some(key => counts[key] !== totals[key]) ||
+      (Object.hasOwn(input, 'regressed_targets') && input.regressed_targets !== regressed_targets)) return invalid();
+  return {schema: 1, kind: packageDiffKind, runtime_load: 'unmeasured', counts, targets, regressed_targets};
+}
+
 function kasumiSupportSummary(input) {
   if (input.schema !== 1 || input.evidence !== 'supplied_offline_reports' ||
       input.kasumi_runtime !== 'unmeasured' || input.android_device_compatibility !== 'unmeasured' ||
@@ -124,6 +161,7 @@ export function parseOfflineReport(text) {
   if (typeof text !== 'string' || text.length > MAX_REPORT_LENGTH) return invalid();
   const input = JSON.parse(text);
   if (!object(input)) return invalid();
+  if (input.kind === packageDiffKind) return kasumiPackageDiff(input);
   if (input.evidence === 'supplied_offline_reports' || input.kind === KASUMI_SUPPORT_KIND) {
     return kasumiSupportSummary(input);
   }
@@ -164,6 +202,7 @@ export function parseOfflineReport(text) {
 
 export function redactOfflineReport(report) {
   if (report.kind === RRO_KIND) return rroSummary(report);
+  if (report.kind === packageDiffKind) return kasumiPackageDiff(report);
   if (report.kind === KASUMI_SUPPORT_KIND) return kasumiSupportSummary(report);
   if (report.kind === KASUMI_PLAN_KIND) return kasumiPlanSummary(report);
   const { schema_version, elapsed_ms, kind, counts, complete, details_truncated } = report;
