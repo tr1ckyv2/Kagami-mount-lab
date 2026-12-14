@@ -572,6 +572,8 @@ try {
       await page.getByText("No workspaces yet", { exact: true }).waitFor();
       await page.getByRole("button", { name: "Create workspace" }).click();
       const dialog = page.locator("#editor");
+      // Let the dialog's deferred autofocus finish before filling either field.
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       await dialog.locator('input[name="alias"]').fill("qa-clean");
       await dialog.locator('input[name="package"]').fill("com.example.qa");
       await dialog.getByRole("button", { name: "Save", exact: true }).click();
@@ -892,10 +894,13 @@ try {
 
     await runCase(project, "mount-outcomes-lkm-unverified", async (page) => {
       await openView(page, "mount-outcomes");
-      await page.locator('[data-lkm-status="unknown"]').getByText("Unverified", { exact: true }).waitFor();
+      const statusCard = page.locator('[data-lkm-status="unknown"][data-engine-link="unknown"]');
+      for (const label of ["Kasumi · Kernel module", "Controller connection"]) {
+        await statusCard.locator(`[data-key="${label}"] dd`).getByText("Unverified", { exact: true }).waitFor();
+      }
       assert.equal(await page.locator('[data-lkm-status="not-loaded"]').count(), 0);
       await page.locator('.mount-outcome[data-module="alpha_fonts"]').waitFor();
-    }, { query: "?tab=modules", fixture: { failures: { "api lkm": true } } });
+    }, { query: "?tab=modules", fixture: { failures: { "api lkm": true, "api system": true } } });
 
     for (const [scenario, status, fixture] of [
       ["connected", "connected", {}],
@@ -914,7 +919,7 @@ try {
           await statusCard.getByText("18", { exact: true }).waitFor();
           await statusCard.getByText("17", { exact: true }).waitFor();
         } else if (scenario === "unverified") {
-          await statusCard.getByText("Unverified", { exact: true }).waitFor();
+          await statusCard.locator('[data-key="Controller connection"] dd').getByText("Unverified", { exact: true }).waitFor();
           assert.equal(await statusCard.getByText("Expected API", { exact: true }).count(), 0);
         }
         await assertNoOverflow(page);
