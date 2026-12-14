@@ -99,6 +99,9 @@ function reconcile(oldNode, newNode) {
     if (oldNode.nodeValue !== newNode.nodeValue) oldNode.nodeValue = newNode.nodeValue;
     return;
   }
+  // Filtering preserves identical button rows. Avoid walking their SVGs and
+  // ripple elements in JavaScript after a large list update.
+  if (oldNode.tagName === 'BUTTON' && oldNode.classList.contains('module-row') && oldNode.isEqualNode(newNode)) return;
   const activeInput = oldNode === document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(oldNode.tagName);
   for (const { name } of [...oldNode.attributes]) {
     if (!newNode.hasAttribute(name) && !(name === 'open' && oldNode.tagName === 'DETAILS')) oldNode.removeAttribute(name);

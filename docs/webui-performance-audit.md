@@ -44,3 +44,28 @@ For a phone comparison, use the same theme and device settings, then repeat
 Status → Modules → Hosts → Settings, scroll and search a long log. Compare
 interaction delays and dropped frames, not just average FPS. No physical-device
 measurement is implied by the browser suite.
+
+## Second pass
+
+This pass builds on `065c553` and keeps the same log display, filtering rules,
+theme and native APIs.
+
+| File | Bottleneck addressed | Verification |
+| --- | --- | --- |
+| `webui/ui.js` | Structurally unchanged module buttons skip JavaScript reconciliation of their icons, labels and ripple. New or changed rows still take the original path. | Browser fixture searches 120 modules, keeps keyboard focus and the original matching row, then refreshes a changed label and clears the filter. |
+| `webui/pages.js` | An extended query tests only the previous matches. Escaping is cached per matched line, and identical queries reuse the last markup. Shortening or replacing the query scans the current snapshot; changing the snapshot replaces the cache. The existing cleanup on empty search, source switches and leaving Logs remains. | The new unit test covers prefix extension, case folding, a zero-match query, erasing, an unrelated query, snapshot replacement and HTML escaping. Source/bundle Logs tests still cover focus and back navigation. |
+
+In headless Chromium, the median across nine measured alternating repetitions
+(excluding a warm-up) was **24.8 → 16.0 ms** for 160 searches of a 1,000-line
+log. The queries included typed prefixes, exact repeats, deletions, replacement
+and clearing. The resulting HTML matched for each query. For a 250-row module
+list, 24 patches alternating between unfiltered and partial results took
+**277.8 → 112.5 ms**; the final DOM matched. The list figure measures
+HTML parsing and reconciliation, not the display compositor.
+
+The route-skip and visibility/poll tests still cover obsoleted queued IPC and
+hidden views. This pass adds no caching of live bridge state: explicit refreshes
+and post-write reads retain their freshness and ordering. The module list
+already has off-screen containment when blur is enabled; blur, animation,
+wallpaper and other CSS were left unchanged. Headless results do not establish
+Android GPU cost or on-device FPS.

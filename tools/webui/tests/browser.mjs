@@ -1301,6 +1301,30 @@ try {
       assert.equal(await page.locator('[data-action="module-detail"][data-id="kagami_mount_lab"]').count(), 0);
     });
 
+    await runCase(project, "large-module-filter-reuses-rows-and-refreshes-changes", async page => {
+      const list = page.locator(selector("module-detail"));
+      await page.waitForFunction(() => document.querySelectorAll(".module-row").length === 120);
+      await page.evaluate(() => {
+        window.retainedModule = document.querySelector('[data-id="sample_0"]');
+      });
+      const search = page.locator('[data-field="module-search"]');
+      await search.fill("driver");
+      await page.waitForFunction(() => document.querySelectorAll(".module-row").length === 60);
+      assert.equal(await page.evaluate(() => window.retainedModule === document.querySelector('[data-id="sample_0"]')), true);
+      assert.equal(await search.evaluate(input => input === document.activeElement), true);
+      assert.equal(await list.count(), 60);
+      assert.equal(await page.locator('[data-id="sample_1"]').count(), 0);
+      await page.evaluate(() => { window.__kagamiFixture.modules[0].name = "Renamed driver"; });
+      await page.locator(selector("refresh")).click();
+      await page.getByText("Renamed driver", { exact: true }).waitFor();
+      await search.fill("");
+      await page.waitForFunction(() => document.querySelectorAll(".module-row").length === 120);
+      await assertNoOverflow(page);
+    }, { query: "?tab=modules", fixture: { modules: Array.from({ length: 120 }, (_, i) => ({
+      id: "sample_" + i, name: (i % 2 ? "Effect " : "Driver ") + i, description: "Sample fixture",
+      mode: "auto", strategy: "overlay", rules: [],
+    })) } });
+
     await runCase(project, "module-mounted-filter-and-search-focus", async (page) => {
       await page.locator(selector("module-filter")).click();
       await page.locator('#editor input[name="value"][value="active"]').check();

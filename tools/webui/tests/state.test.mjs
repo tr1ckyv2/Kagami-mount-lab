@@ -79,6 +79,24 @@ test('log search keeps source casing and markup escaped across snapshot changes'
   clearLogSearchIndex();
 });
 
+test('log search narrows prefixes and rescans on deletion, replacement, or a new snapshot', () => {
+  const resources = { logs: { ready: true, data: 'ALPHA <tag>\nAlpha Beta\nBeta <tag>\n' } };
+  const state = { resources };
+  const query = value => logResults(Object.assign(state, { logSearch: value }));
+  clearLogSearchIndex();
+  assert.match(query('a'), /ALPHA &lt;tag&gt;\nAlpha Beta\nBeta &lt;tag&gt;/);
+  assert.match(query('alpha b'), />Alpha Beta<\/pre>/);
+  assert.match(query('ALPHA B'), />Alpha Beta<\/pre>/);
+  assert.match(query('alpha bx'), /No (matching )?results/i);
+  assert.match(query('alpha'), /ALPHA &lt;tag&gt;\nAlpha Beta<\/pre>/);
+  assert.match(query('beta'), /Alpha Beta\nBeta &lt;tag&gt;<\/pre>/);
+  resources.logs.data = 'Another BETA & detail\n';
+  assert.match(query('BETA'), />Another BETA &amp; detail<\/pre>/);
+  assert.match(query(''), /Another BETA &amp; detail\n/);
+  clearLogSearchIndex();
+});
+
+
 test('independent config mutations retain each pending field and merge sequentially', async () => {
   const gate = deferred(), started = deferred();
   const saved = { debug: false, verbose: false };

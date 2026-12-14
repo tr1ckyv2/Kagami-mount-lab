@@ -488,17 +488,32 @@ export function logResults(s) {
   if (!s.resources.logs.ready) return '';
   const text = data(s, 'logs', '');
   const needle = s.logSearch.toLocaleLowerCase();
-  let result = text;
-  if (needle) {
-    if (logIndex?.text !== text) {
-      const lines = text.split('\n');
-      logIndex = { text, lines, folded: lines.map(line => line.toLocaleLowerCase()) };
-    }
-    result = logIndex.lines.filter((_, index) => logIndex.folded[index].includes(needle)).join('\n');
-  } else {
+  if (!needle) {
     clearLogSearchIndex();
+    return /[^\n]/.test(text) ? `<pre class="terminal" dir="ltr">${e(text)}</pre>` : empty(t('logs.noLogs'), 'logs');
   }
-  return /[^\n]/.test(result) ? `<pre class="terminal" dir="ltr">${e(result)}</pre>` : empty(t(needle ? 'ui.noResults' : 'logs.noLogs'), 'logs');
+  if (logIndex?.text !== text) {
+    const lines = text.split('\n');
+    logIndex = { text, entries: lines.map(line => ({ line, folded: line.toLocaleLowerCase(), escaped: undefined })) };
+  }
+  const locale = getLanguage();
+  if (logIndex.needle === needle && logIndex.locale === locale) return logIndex.markup;
+  // Extending a query cannot match a line that failed its previous prefix.
+  const candidates = logIndex.needle && needle.startsWith(logIndex.needle) ? logIndex.matches : logIndex.entries;
+  const matches = [];
+  const selected = [];
+  let nonempty = false;
+  for (const entry of candidates) {
+    if (!entry.folded.includes(needle)) continue;
+    matches.push(entry);
+    if (entry.line) nonempty = true;
+    selected.push(entry.escaped ??= e(entry.line));
+  }
+  logIndex.needle = needle;
+  logIndex.locale = locale;
+  logIndex.matches = matches;
+  logIndex.markup = nonempty ? `<pre class="terminal" dir="ltr">${selected.join('\n')}</pre>` : empty(t('ui.noResults'), 'logs');
+  return logIndex.markup;
 }
 function logsPage(s) {
   return `<div class="segmented" data-key="log-type" role="group" aria-label="${e(t('nav.logs'))}">${['system', 'kernel'].map(type => `<button data-action="log-type" data-type="${type}" aria-pressed="${type === s.logType}">${e(t(`logs.${type}Log`))}</button>`).join('')}</div>
