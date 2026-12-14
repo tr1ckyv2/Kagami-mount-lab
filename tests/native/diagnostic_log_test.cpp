@@ -1,5 +1,6 @@
 #include "core/log.hpp"
 
+#include <sys/wait.h>
 #include <unistd.h>
 #include <cassert>
 #include <cerrno>
@@ -64,5 +65,25 @@ int main() {
     std::ofstream(marker).close();
     logging::write(logging::Level::Warning, "fixture", "enabled again");
     assert(contents().find("[WARN] [fixture] enabled again") != std::string::npos);
+    // Two processes share the same rotation lock and append complete records.
+    const auto child = fork();
+    assert(child >= 0);
+    for (int i = 0; i < 20; ++i) {
+        const auto who = child == 0 ? "child-" : "parent-";
+        logging::write(logging::Level::Info, "writers", who + std::to_string(i));
+    }
+    if (child == 0)
+        _exit(0);
+    int result = 0;
+    assert(waitpid(child, &result, 0) == child && WIFEXITED(result) && WEXITSTATUS(result) == 0);
+    const auto combined = contents();
+    for (const auto* who : {"child-", "parent-"}) {
+        for (int i = 0; i < 20; ++i) {
+            const auto line = std::string("[INFO] [writers] ") + who + std::to_string(i) + "\n";
+            const auto first = combined.find(line);
+            assert(first != std::string::npos);
+            assert(combined.find(line, first + line.size()) == std::string::npos);
+        }
+    }
     fs::remove_all(directory);
 }

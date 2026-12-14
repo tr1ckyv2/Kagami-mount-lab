@@ -1,4 +1,5 @@
 #include "core/log.hpp"
+#include "core/directory.hpp"
 #include "core/runtime.hpp"
 
 #include <fcntl.h>
@@ -17,22 +18,7 @@ namespace kagami::logging {
 namespace {
 std::atomic<bool> debug_enabled{false};
 constexpr std::time_t first_wall_clock = 1577836800;
-class Fd {
-public:
-    explicit Fd(int value = -1) noexcept : value_(value) {}
-    ~Fd() {
-        if (value_ >= 0)
-            close(value_);
-    }
-    Fd(const Fd&) = delete;
-    Fd& operator=(const Fd&) = delete;
-    Fd(Fd&&) = delete;
-    Fd& operator=(Fd&&) = delete;
-    [[nodiscard]] int get() const noexcept { return value_; }
-
-private:
-    int value_;
-};
+using posix::Fd;
 class ErrnoGuard {
 public:
     ErrnoGuard() = default;
@@ -98,7 +84,8 @@ bool save_rotation(const std::string& path, const Rotation& state) {
                             O_RDONLY | O_DIRECTORY | O_CLOEXEC)};
     return directory.get() >= 0 && fsync(directory.get()) == 0;
 }
-bool prepare_locked(const std::string& path, const std::string& boot, std::string& error) {
+bool prepare_locked(const std::string& path, const std::string& boot, std::string& error,
+                    Fd& ready) {
     if (boot.empty() || boot.find_first_of(" \r\n\t") != std::string::npos) {
         error = "boot identity unavailable";
         return false;
@@ -139,7 +126,7 @@ bool prepare_locked(const std::string& path, const std::string& boot, std::strin
         if (rename(path.c_str(), (path + ".old").c_str()) != 0)
             return false;
     }
-    const Fd file{open(path.c_str(), O_CREAT | O_WRONLY | O_APPEND | O_CLOEXEC | O_NOFOLLOW, 0600)};
+    Fd file{open(path.c_str(), O_CREAT | O_WRONLY | O_APPEND | O_CLOEXEC | O_NOFOLLOW, 0600)};
     if (file.get() < 0 || !regular(file.get()) || fchmod(file.get(), 0600) != 0)
         return false;
     if (state.phase == 'P') {
@@ -147,6 +134,7 @@ bool prepare_locked(const std::string& path, const std::string& boot, std::strin
         if (!save_rotation(marker, state))
             return false;
     }
+    ready = std::move(file);
     return true;
 }
 const char* name(Level level) {
@@ -222,8 +210,10 @@ bool prepare_boot_log(std::string& error, const std::string& boot_id) {
         return false;
     const Fd lock{
         open((path.string() + ".lock").c_str(), O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0600)};
+    Fd file;
     if (lock.get() < 0 || !regular(lock.get()) || flock(lock.get(), LOCK_EX) != 0 ||
-        !prepare_locked(path.string(), boot_id.empty() ? runtime_boot_id() : boot_id, error)) {
+        !prepare_locked(path.string(), boot_id.empty() ? runtime_boot_id() : boot_id, error,
+                        file)) {
         if (error.empty())
             error = "prepare " + path.string() + ": " + std::strerror(errno);
         return false;
@@ -244,16 +234,16 @@ void write(Level level, const std::string& component, const std::string& message
         }
         const Fd lock{open((path.string() + ".lock").c_str(),
                            O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0600)};
+        Fd file;
         if (lock.get() < 0 || !regular(lock.get()) || flock(lock.get(), LOCK_EX) != 0 ||
-            !prepare_locked(path.string(), runtime_boot_id(), error)) {
+            !prepare_locked(path.string(), runtime_boot_id(), error, file)) {
             (void)std::fprintf(stderr, "[ERROR] [logging] %s: %s\n", path.c_str(),
                                std::strerror(errno));
             return;
         }
-        const Fd file{open(path.c_str(), O_WRONLY | O_APPEND | O_CLOEXEC | O_NOFOLLOW)};
         const std::string line = timestamp() + " [" + name(level) + "] [" + clean(component) +
                                  "] " + clean(message) + "\n";
-        if (file.get() < 0 || !regular(file.get()) || !write_all(file.get(), line))
+        if (!write_all(file.get(), line))
             (void)std::fprintf(stderr, "[ERROR] [logging] append %s: %s\n", path.c_str(),
                                std::strerror(errno));
     }
