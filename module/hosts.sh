@@ -5,19 +5,53 @@ umask 077
 base=/data/adb/kagami_mount_lab
 modules=/data/adb/modules
 stock=/system/etc/hosts
+visible_hosts=/proc/1/root/system/etc/hosts
 settings=$base/hosts.settings
 run=$base/run
 fail() { echo "$*" >&2; exit 1; }
-conflict() {
-    for dir in "$modules"/* "${modules}_update"/*; do
-        [ -d "$dir" ] || continue
-        id=${dir##*/}
-        case "$id" in
-            bindhosts|hosts|systemless_hosts|magisk-hosts|adaway|adaway_hosts) echo "$id"; return ;;
-        esac
-        for path in "$dir/system/etc/hosts" "$dir/system/system/etc/hosts"; do
-            if [ -e "$path" ] || [ -L "$path" ]; then echo "$id"; return; fi
+known_provider() {
+    case "${1##*/}" in
+        bindhosts|hosts|systemless_hosts|magisk-hosts|adaway|adaway_hosts) return 0 ;;
+    esac
+    for path in "$1/system/etc/hosts" "$1/system/system/etc/hosts"; do
+        [ ! -e "$path" ] && [ ! -L "$path" ] || return 0
+    done
+    return 1
+}
+provider_id() {
+    case "${1##*/}" in ''|*[!A-Za-z0-9._-]*) return 1 ;; esac
+    printf '%s\n' "${1##*/}"
+}
+provider_state() {
+    if [ "$2" = live ] || [ "$2" = inventory ]; then
+        # Only report positive file-identity evidence. A distinct OverlayFS
+        # inode, absent metadata or disabled marker cannot prove absence.
+        for path in "$1/system/etc/hosts" "$1/system/system/etc/hosts"; do
+            if [ "$path" -ef "$visible_hosts" ]; then echo observed; return; fi
         done
+    fi
+    if [ -e "$1/disable" ] || [ -L "$1/disable" ] ||
+       [ -e "$1/remove" ] || [ -L "$1/remove" ]; then
+        echo inactive
+    else
+        case "$1" in
+            "${modules}_update/"*) echo staged ;;
+            *) echo installed ;;
+        esac
+    fi
+}
+conflict() {
+    context=$1
+    for dir in "$modules"/* "${modules}_update"/*; do
+        [ -d "$dir" ] && known_provider "$dir" || continue
+        [ "$context" != live ] || case "$dir" in "${modules}_update/"*) continue ;; esac
+        case "$(provider_state "$dir" "$context")" in
+            inactive) continue ;;
+        esac
+        if id=$(provider_id "$dir"); then printf '%s\n' "$id"; return; fi
+        # Unknown directory name must not waive a known conflict.
+        echo unknown-provider
+        return
     done
     return 0
 }
@@ -77,12 +111,25 @@ case "${1:-}" in
               for (i=1;i<=count;i++) print addresses[i]
           }
         ' "$full" ;;
+    providers)
+        # A staged copy is distinct even when its module ID matches one
+        # already installed. Report compatibility candidates, not claims of
+        # mount presence, except for positive visible file identity.
+        for dir in "$modules"/* "${modules}_update"/*; do
+            [ -d "$dir" ] && known_provider "$dir" || continue
+            id=$(provider_id "$dir") || continue
+            scope=installed
+            case "$dir" in "${modules}_update/"*) scope=staged ;; esac
+            context=inventory
+            [ "$scope" != staged ] || context=future
+            printf '%s %s %s\n' "$id" "$scope" "$(provider_state "$dir" "$context")"
+        done ;;
     read)
-        printf 'provider=%s\n' "$(conflict)"
+        printf 'provider=%s\n' "$(conflict future)"
         if [ -f "$settings" ]; then cat "$settings"; else echo off; fi ;;
     save)
         case "${2:-}" in off|overlay|magic|kasumi) ;; *) fail "Invalid hosts backend";; esac
-        other=$(conflict)
+        other=$(conflict future)
         [ "$2" = off ] || [ -z "$other" ] || fail "Remove $other before enabling Kagami hosts."
         [ "${#3}" -le 16384 ] || fail "Domain list exceeds 16 KiB."
         mkdir -p "$base"
@@ -100,7 +147,7 @@ case "${1:-}" in
             fi
             fail "$2"
         }
-        other=$(conflict)
+        other=$(conflict live)
         [ -z "$other" ] || live_result conflict "Remove $other before changing live hosts."
         boot=$(cat /proc/sys/kernel/random/boot_id)
         [ -n "$boot" ] && [ -r "$run/hosts-ready" ] &&
@@ -115,13 +162,13 @@ case "${1:-}" in
         # Pass the same open file as stdin; the shell's fd 9 retains the lock.
         exec 9>"$run/hosts.live.lock"
         if command -v flock >/dev/null 2>&1; then
-            flock -x 0 <&9 || live_result unverified "Cannot lock the live hosts file."
+            flock -x -n 0 <&9 || live_result busy "Hosts is busy or the live lock is unavailable. Try again."
         else
             locked=false
             for bb in /data/adb/ksu/bin/busybox /data/adb/magisk/busybox /data/adb/ap/bin/busybox; do
-                if [ -x "$bb" ] && "$bb" flock -x 0 <&9; then locked=true; break; fi
+                if [ -x "$bb" ] && "$bb" flock -x -n 0 <&9; then locked=true; break; fi
             done
-            "$locked" || live_result unverified "No usable flock command for live hosts."
+            "$locked" || live_result busy "Hosts is busy or the live lock is unavailable. Try again."
         fi
         daemon=${0%/*}/kagamid
         observe_mount() { "$daemon" api hosts-mount; }
@@ -138,7 +185,7 @@ case "${1:-}" in
         # The kernel can apply Kasumi mappings by process policy. A root lookup
         # via PID 1 does not prove the rule is missing. Use the observed native
         # mount record for Kasumi and edit only Kagami's own backing file.
-        target=/proc/1/root/system/etc/hosts
+        target=$visible_hosts
         if [ "$mounted_mode" = overlay ]; then
             cmp -s "$target" "$full" ||
                 live_result unverified "The prepared OverlayFS hosts file is not visible."
@@ -194,7 +241,7 @@ case "${1:-}" in
         # The orchestrator runs once per boot. Never replace a live source.
         if [ -f "$run/mount_orchestrator_boot" ] && [ "$(cat "$run/mount_orchestrator_boot")" = "$boot" ]; then exit 0; fi
         rm -f "$run/hosts-ready"
-        other=$(conflict)
+        other=$(conflict future)
         [ -z "$other" ] || fail "Kagami hosts paused. Remove $other before enabling it."
         exec 3< "$settings"
         IFS= read -r mode <&3

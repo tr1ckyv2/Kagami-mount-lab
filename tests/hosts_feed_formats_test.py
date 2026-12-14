@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+import time
 import unittest
 
 
@@ -90,6 +91,85 @@ printf '200:0'
             self.assertNotEqual(run("refresh", check=False).returncode, 0)
             self.assertEqual(run("status", "health-v1").stdout.splitlines()[-1],
                              "0 failed https://empty.example/list")
+
+
+    def test_atomic_generation_and_identical_200(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            helper = root / "hosts-feeds.sh"
+            source = Path(__file__).resolve().parents[1] / "module" / helper.name
+            helper.write_text(source.read_text().replace("/data/adb/kagami_mount_lab", directory))
+            (root / "hosts-sources.txt").write_text("https://a.example/list\nhttps://b.example/list\n")
+            curl = root / "curl"
+            curl.write_text("""#!/bin/sh
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        -D) headers=$2; shift ;;
+        -o) body=$2; shift ;;
+        https://*) url=$1 ;;
+    esac
+    shift
+done
+case "$url" in
+    https://a.*) src=a ;;
+    *) src=b
+       if [ -f "$ROOT/pause" ]; then
+           : > "$ROOT/paused"
+           while [ -f "$ROOT/pause" ]; do sleep 0.01; done
+       fi ;;
+esac
+printf '%s\n' "$src" >> "$ROOT/curl.log"
+printf 'HTTP/1.1 200 OK\r\nETag: "%s"\r\n\r\n' "$(cat "$ROOT/etag")" > "$headers"
+cp "$ROOT/$src" "$body" || exit 23
+printf '200:0'
+""")
+            curl.chmod(0o700)
+            env = dict(os.environ, PATH=f"{root}:{os.environ['PATH']}", ROOT=directory)
+
+            def cmd(action, *args, check=True):
+                return subprocess.run(["sh", helper, action, *args], env=env, text=True,
+                                      capture_output=True, check=check, timeout=5)
+
+            (root / "a").write_text("a.example\nc.example\n")
+            (root / "b").write_text("b.example\n")
+            (root / "etag").write_text("first")
+            cmd("refresh")
+            cache = root / "hosts-cache"
+            generation = (cache / "current").read_text().strip()
+            old_files = {f.name: f.stat().st_ino for f in (cache / generation).iterdir()
+                         if len(f.name) == 64}
+            # Same normalized data, reordered and duplicated, must keep inode.
+            (root / "a").write_text("c.example\na.example\na.example\n")
+            (root / "etag").write_text("second")
+            cmd("refresh")
+            generation = (cache / "current").read_text().strip()
+            new_files = {f.name: f.stat().st_ino for f in (cache / generation).iterdir()
+                         if len(f.name) == 64}
+            self.assertEqual(old_files, new_files)
+            self.assertEqual(cmd("status", "health-v2").stdout.count("unchanged"), 2)
+            self.assertEqual(list(cache.glob(".gen.*")), [cache / generation])
+
+            old_output = cmd("append").stdout
+            (root / "a").write_text("changed-a.example\n")
+            (root / "b").write_text("changed-b.example\n")
+            (root / "pause").touch()
+            with subprocess.Popen(["sh", helper, "refresh"], env=env, text=True,
+                                  stderr=subprocess.PIPE) as refresh:
+                try:
+                    deadline = time.monotonic() + 3
+                    while not (root / "paused").exists() and time.monotonic() < deadline:
+                        time.sleep(0.01)
+                    self.assertTrue((root / "paused").exists())
+                    self.assertEqual(cmd("append").stdout, old_output)
+                    calls = (root / "curl.log").read_text()
+                    self.assertEqual(cmd("refresh", check=False).returncode, 75)
+                    self.assertEqual((root / "curl.log").read_text(), calls)
+                finally:
+                    (root / "pause").unlink()
+                _, error = refresh.communicate(timeout=5)
+                self.assertEqual(refresh.returncode, 0, error)
+            self.assertEqual(cmd("append").stdout,
+                             "0.0.0.0 changed-a.example\n0.0.0.0 changed-b.example\n")
 
 
 if __name__ == "__main__":

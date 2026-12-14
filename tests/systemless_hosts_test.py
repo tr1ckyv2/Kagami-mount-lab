@@ -1,4 +1,5 @@
 """Exercise the shipped hosts helper with temporary Android paths."""
+import fcntl
 import hashlib
 import os
 from pathlib import Path
@@ -73,8 +74,12 @@ class HostsTest(unittest.TestCase):
             self.assertIsNotNone(flock_path)
             real_flock = shlex.quote(flock_path)
             flock.write_text(
-                '#!/bin/sh\n[ "$*" = "-x 0" ] || exit 9\n'
-                'case "$(readlink /proc/$$/fd/0)" in */hosts.live.lock) ;; *) exit 9;; esac\n'
+                '#!/bin/sh\n'
+                'case "$(readlink /proc/$$/fd/0)" in\n'
+                '  */hosts.live.lock) [ "$*" = "-x -n 0" ] || exit 9 ;;\n'
+                '  */snapshot.lock) [ "$*" = "-s -n 0" ] || exit 9 ;;\n'
+                '  *) exit 9 ;;\n'
+                'esac\n'
                 f'exec {real_flock} "$@"\n'
             )
             flock.chmod(0o700)
@@ -183,6 +188,25 @@ class HostsTest(unittest.TestCase):
                 self.assertFalse((state / "hosts-ready").exists())
                 if path.name == "bindhosts":
                     path.rmdir()
+            active_provider = modules / "bindhosts"
+            active_provider.mkdir()
+            (active_provider / "disable").touch()
+            self.assertIn("bindhosts installed inactive", run("providers").splitlines())
+            self.assertIn("test staged staged", run("providers").splitlines())
+            shutil.rmtree(root / "modules_update")
+            self.assertIn("provider=\n", run("read"))
+            run("save", "magic", "ads.example")
+            run("prepare")
+            external = active_provider / "system/etc/hosts"
+            external.parent.mkdir(parents=True)
+            external.write_text("0.0.0.0 external.example\n")
+            visible.hardlink_to(external)
+            self.assertIn("bindhosts installed observed", run("providers").splitlines())
+            self.assertTrue(run("status").startswith("conflict "))
+            visible.unlink()
+            with (state / "hosts.live.lock").open("a") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                self.assertEqual(run("status"), "busy magic -\n")
             run("save", "off", "")
             self.assertIn("off", run("read"))
 

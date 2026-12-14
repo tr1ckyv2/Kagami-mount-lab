@@ -3,7 +3,8 @@ set -eu
 umask 077
 base=/data/adb/kagami_mount_lab
 defaults=${0%/*}/hosts-sources.txt
-cache=$base/hosts-cache
+cache_root=$base/hosts-cache
+cache=$cache_root
 sources() {
     if [ -f "$base/hosts.sources" ]; then cat "$base/hosts.sources"; else cat "$defaults"; fi
 }
@@ -14,6 +15,34 @@ valid_sources() {
     }'
 }
 key() { printf %s "$1" | sha256sum | cut -d " " -f1; }
+# The caller's shell holds the open file description. Android mksh can
+# close saved descriptors on exec, so pass each lock fd as stdin.
+feed_flock() {
+    if command -v flock >/dev/null 2>&1; then
+        flock "$@" 0
+        return
+    fi
+    for bb in /data/adb/ksu/bin/busybox /data/adb/magisk/busybox /data/adb/ap/bin/busybox; do
+        if [ -x "$bb" ]; then "$bb" flock "$@" 0; return; fi
+    done
+    return 1
+}
+current_generation() {
+    cache=$cache_root
+    if [ -f "$cache_root/current" ]; then
+        IFS= read -r generation < "$cache_root/current" || return 1
+        case "$generation" in .gen.*) ;; *) return 1 ;; esac
+        case "$generation" in *[!a-zA-Z0-9._-]*) return 1 ;; esac
+        cache=$cache_root/$generation
+        [ -d "$cache" ] && [ ! -L "$cache" ] || return 1
+    fi
+}
+open_snapshot() {
+    [ -d "$cache_root" ] || return 0
+    exec 8>"$cache_root/snapshot.lock" || return 1
+    feed_flock -s -n <&8 || return 1
+    current_generation
+}
 normalize() {
     LC_ALL=C awk '
     {
@@ -129,20 +158,30 @@ refresh_source() {
         [ "$?" -ne 42 ] || reason=invalid
         return 1
     }
-    identity=$(cache_identity "$work/rows") || identity=''
+    # New cache generations can be merged directly at boot. Check
+    # normalization independently so an upstream parse error is never masked
+    # by the success of sort.
+    LC_ALL=C sort -u "$work/rows" > "$work/sorted" || return 1
+    if [ -f "$cached" ] && cmp -s "$work/sorted" "$cached"; then
+        outcome=unchanged
+        identity=$(cache_identity "$cached") || identity=''
+    else
+        mv -f "$work/sorted" "$cached" || return 1
+        outcome=updated
+        identity=$(cache_identity "$cached") || identity=''
+    fi
+    if [ ! -f "$cached.sorted" ]; then : > "$cached.sorted" || return 1; fi
     validator=''
     # The payload/validator identity stays paired even if refreshes overlap.
     if [ "$result" = 200:0 ] && [ -n "$identity" ]; then
         validator=$(response_validator < "$work/headers") || validator=''
     fi
-    mv -f "$work/rows" "$cached" || return 1
     if [ -n "$validator" ]; then
         (printf '%s\n%s\n' "$identity" "$validator" > "$work/validator" &&
             mv -f "$work/validator" "$meta") || :
     else
         rm -f "$meta" || :
     fi
-    outcome=updated
     return 0
 }
 read_outcome() {
@@ -157,6 +196,7 @@ read_outcome() {
 }
 case "${1:-}" in
     status)
+        open_snapshot || exit 1
         cat "$base/hosts.count" 2>/dev/null || echo unknown
         cat "$base/hosts.hours" 2>/dev/null || echo 24
         sources | while IFS= read -r url; do
@@ -216,23 +256,40 @@ case "${1:-}" in
         printf '%s\n' "$2" | valid_sources > "$tmp" || { echo "Enter up to 16 HTTPS file URLs, one per line." >&2; exit 1; }
         mv -f "$tmp" "$base/hosts.sources" ;;
     refresh|retry)
-        mkdir -p "$cache"
-        tmp=$(mktemp -d "$cache/.download.XXXXXX")
-        trap 'rm -rf "$tmp"' EXIT
-        sources > "$tmp/list"
+        mkdir -p "$cache_root"
+        exec 9>"$cache_root/refresh.lock"
+        if ! feed_flock -x -n <&9; then
+            echo 'Hosts refresh is busy or locking is unavailable.' >&2
+            exit 75
+        fi
+        current_generation || exit 1
+        previous=$cache
+        tmp=$(mktemp -d "$cache_root/.download.XXXXXX")
+        next=''
+        trap '[ -z "$next" ] || rm -rf "$next"; rm -rf "$tmp"' EXIT
+        sources > "$tmp/all"
         if [ "$1" = retry ]; then
             [ "$#" -eq 2 ] || exit 2
-            grep -Fxq -e "$2" "$tmp/list" || exit 2
-            read_outcome "$cache/$(key "$2")"
+            grep -Fxq -e "$2" "$tmp/all" || exit 2
+            read_outcome "$previous/$(key "$2")"
             [ "$outcome" = failed ] || exit 2
-            printf '%s\n' "$2" > "$tmp/list"
         else
             date +%s > "$tmp/attempt"
             mv "$tmp/attempt" "$base/hosts.attempt"
         fi
+        next=$(mktemp -d "$cache_root/.gen.XXXXXX")
         failed=0
         while IFS= read -r url; do
-            file=$cache/$(key "$url")
+            hash=$(key "$url")
+            [ "${#hash}" -eq 64 ] || exit 1
+            file=$next/$hash
+            # All payload and metadata are immutable once published. Link
+            # unchanged files rather than copying the blocklist bytes.
+            for extension in '' .validator .outcome .sorted; do
+                from=$previous/$hash$extension
+                [ ! -f "$from" ] || ln "$from" "$file$extension" || exit 1
+            done
+            [ "$1" != retry ] || [ "$2" = "$url" ] || continue
             outcome=unknown
             reason=unknown
             if ! refresh_source "$url" "$file" "$tmp"; then
@@ -240,15 +297,51 @@ case "${1:-}" in
                 echo "Could not refresh Hosts source ($reason)" >&2
                 failed=1
             fi
-            if ! (printf '%s %s\n' "$outcome" "$reason" > "$tmp/outcome" && mv -f "$tmp/outcome" "$file.outcome"); then
-                rm -f "$file.outcome" || :
-            fi
-        done < "$tmp/list"
+            printf '%s %s\n' "$outcome" "$reason" > "$tmp/outcome"
+            mv -f "$tmp/outcome" "$file.outcome"
+        done < "$tmp/all"
+        # Readers hold this only while collecting leaf data or hard links;
+        # downloads never hold it. One rename commits the complete generation.
+        printf '%s\n' "${next##*/}" > "$tmp/current"
+        exec 8>"$cache_root/snapshot.lock"
+        feed_flock -x -n <&8 || { echo 'Hosts snapshot is busy.' >&2; exit 75; }
+        # The signal handler must not delete a directory once a pointer may
+        # refer to it. A crash before publish can only leave an unused cache.
+        next=''
+        mv -f "$tmp/current" "$cache_root/current"
+        # Remove stale generations (including an abandoned, unpublished one).
+        IFS= read -r published < "$cache_root/current"
+        for candidate in "$cache_root"/.gen.*; do
+            [ -d "$candidate" ] && [ ! -L "$candidate" ] || continue
+            [ "${candidate##*/}" = "$published" ] || rm -rf "$candidate"
+        done
         exit "$failed" ;;
     append)
-        sources | while IFS= read -r url; do
-            file=$cache/$(key "$url")
-            if [ -f "$file" ]; then cat "$file"; fi
-        done | LC_ALL=C sort -u ;;
+        [ -d "$cache_root" ] || exit 0
+        tmp=$(mktemp -d "$cache_root/.snapshot.XXXXXX")
+        trap 'rm -rf "$tmp"' EXIT
+        open_snapshot || exit 1
+        sources > "$tmp/list"
+        merge=true
+        set --
+        while IFS= read -r url; do
+            hash=$(key "$url")
+            [ "${#hash}" -eq 64 ] || exit 1
+            file=$cache/$hash
+            if [ -f "$file" ]; then
+                ln "$file" "$tmp/$hash" || exit 1
+                set -- "$@" "$tmp/$hash"
+                [ -f "$file.sorted" ] || merge=false
+            fi
+        done < "$tmp/list"
+        exec 8>&-
+        [ "$#" -gt 0 ] || exit 0
+        if "$merge" && [ "$#" -eq 1 ]; then
+            cat "$1"
+        elif "$merge" && LC_ALL=C sort -m -u /dev/null >/dev/null 2>&1; then
+            LC_ALL=C sort -m -u "$@"
+        else
+            LC_ALL=C sort -u "$@"
+        fi ;;
     *) exit 2 ;;
 esac
