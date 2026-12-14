@@ -1,3 +1,4 @@
+import { previewHostsImport } from './hosts-import.js';
 // SPDX-License-Identifier: MIT
 import { trace, noteInteraction, observeFrames, suspendTrace, setSessionLogging, isSessionLogging } from './session-log.js';
 import { cardClass } from './diagnostic-classes.js';
@@ -862,6 +863,46 @@ async function handleAction(target) {
       await store.refresh(['hosts']);
       return true;
     } });
+    return;
+  }
+  if (action === 'hosts-import-preview') {
+    showDialog({ logClass: 'hosts-inspect', title: 'Hosts backup preview', confirm: 'Preview', keepOpen: true,
+      body: '<p>Select one AdAway JSON backup or supported bindhosts text files. Nothing is saved or uploaded.</p>' +
+        '<input id="hosts-backup-files" type="file" multiple accept=".json,.txt" aria-label="Hosts backup files">' +
+        '<div id="hosts-backup-result" aria-live="polite"></div>',
+      async submit() {
+        const files = Array.from(document.getElementById('hosts-backup-files').files ?? []);
+        const panel = document.getElementById('hosts-backup-result');
+        panel.replaceChildren();
+        if (!files.length || files.length > 5 || new Set(files.map(file => file.name)).size !== files.length ||
+            files.reduce((sum, file) => sum + file.size, 0) > 1024 * 1024) throw new Error('Select distinct backup files totaling at most 1 MiB.');
+        const format = files.length === 1 && /\.json$/i.test(files[0].name) ? 'adaway' : 'bindhosts';
+        const raw = format === 'adaway' ? await files[0].text()
+          : Object.fromEntries(await Promise.all(files.map(async file => [file.name, await file.text()])));
+        const existingHosts = await api.readHosts();
+        const sources = await api.readSources();
+        const allow = await api.hostsRules('allow');
+        const deny = await api.hostsRules('deny');
+        const lines = text => String(text || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+        const result = previewHostsImport(format, raw, {
+          sources: lines(sources), allow: lines(allow), deny: lines(deny), mappings: lines(existingHosts.domains),
+        });
+        const summary = document.createElement('p');
+        summary.textContent = Object.entries(result.skipped).map(([key, count]) => key + ': ' + count).join(' · ');
+        panel.append(summary);
+        for (const [key, values] of Object.entries(result.additions)) {
+          if (!values.length) continue;
+          const label = document.createElement('label');
+          label.className = 'text-field';
+          const heading = document.createElement('span');
+          heading.textContent = key + ' (' + values.length + ')';
+          const field = document.createElement('textarea');
+          field.readOnly = true; field.rows = 3; field.value = values.join('\n');
+          label.append(heading, field); panel.append(label);
+        }
+        return true;
+      },
+    });
     return;
   }
   if (action === 'hosts-inspect-domain') {
