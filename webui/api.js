@@ -1,6 +1,4 @@
 import { dnsProfileArgs, parseDnsStatus } from './dns.js';
-import { protocolVersion, detectedKmi, androidVersion } from './kernel-diagnostics.js';
-import { rememberMountPreferences } from './mount-health.js';
 import { fixturePresets, validateWorkspace, workspaceList } from './workspaces.js';
 import { sessionLog, frameSummary, hitchSummary } from './session-log.js';
 import { isAboutLink } from './about-links.js';
@@ -23,7 +21,7 @@ export const DEFAULT_CONFIG = {
   logfile: PATHS.DEFAULT_LOG,
   debug: false,
   verbose: false,
-  lkm_autoload: false,
+  lkm_autoload: true,
   fs_type: "auto",
   work_dir: "/dev/kagami_mount_lab",
   mirror_dir: "",
@@ -39,12 +37,12 @@ export const DEFAULT_CONFIG = {
   enable_mount_hide: true,
   enable_maps_spoof: true,
   enable_statfs_spoof: false,
-  enable_selinux_fix: false,
+  enable_selinux_fix: true,
   enable_process_camo: false,
   enable_whiteout: false,
-  enable_statx_override: false,
-  enable_dpath_clean: false,
-  enable_property_spoof: false,
+  enable_statx_override: true,
+  enable_dpath_clean: true,
+  enable_property_spoof: true,
   kasumi_enabled: true,
   overlayfs_enabled: true,
   magic_mount_enabled: true,
@@ -662,8 +660,8 @@ const realApi = {
       throw new Error("Could not verify diagnostic logging status.");
     return state === "enabled";
   },
-  async exportDiagnostics(summary = "") {
-    const { stdout } = await checkedExec(`/system/bin/sh /data/adb/modules/kagami_mount_lab/diagnostics.sh '${shellEscape(sessionLog())}' '${frameSummary()}' '${shellEscape(hitchSummary())}' '${shellEscape(summary)}'`);
+  async exportDiagnostics() {
+    const { stdout } = await checkedExec(`/system/bin/sh /data/adb/modules/kagami_mount_lab/diagnostics.sh '${shellEscape(sessionLog())}' '${frameSummary()}' '${shellEscape(hitchSummary())}'`);
     const path = stdout.trim();
     const match = /^\/sdcard\/Download\/(kagami-diagnostics-\d{8}-\d{6}-[A-Za-z0-9]{6}\.txt)$/.exec(path);
     if (!match) throw new Error("The saved diagnostics file could not be verified.");
@@ -820,11 +818,11 @@ const realApi = {
 
   async loadConfig() {
     const raw = objectResponse(await execJson(`${PATHS.BINARY} config show`));
-    return rememberMountPreferences({
+    return {
       ...clone(DEFAULT_CONFIG),
       ...normalizeConfig(raw),
       __lkmAutoloadPresent: hasOwn(raw, "lkm_autoload"),
-    }, raw);
+    };
   },
 
   async saveConfig(updates) {
@@ -1029,9 +1027,9 @@ const realApi = {
     }
     const modules = arrayResponse(mountData.active_modules);
     if (modules.some((id) => typeof id !== "string")) throw new Error("Invalid active module response");
+    const protocolNumber = value => Number.isInteger(value) && value > 0 && value <= 65535 ? value : null;
     return {
-      kernel: typeof systemData.kernel === "string" ? systemData.kernel : "",
-      androidVersion: androidVersion(systemData.android_version),
+      kernel: systemData.kernel || "",
       selinux: systemData.selinux || "",
       mountBase: systemData.mount_base || mountData.mount_base || "",
       kasumiAvailable: systemData.kasumi_available,
@@ -1039,8 +1037,8 @@ const realApi = {
       kasumiModules: modules,
       kasumiMismatch: mountData.protocol_mismatch,
       kasumiApiReachable: typeof mountData.kasumi_available === "boolean" ? mountData.kasumi_available : null,
-      kasumiExpectedApi: protocolVersion(mountData.protocol_version),
-      kasumiKernelApi: protocolVersion(mountData.kernel_version),
+      kasumiExpectedApi: protocolNumber(mountData.protocol_version),
+      kasumiKernelApi: protocolNumber(mountData.kernel_version),
       mismatchMessage: mountData.mismatch_message || "",
       hooks: systemData.hooks || "",
       features: systemData.features,
@@ -1138,15 +1136,7 @@ const realApi = {
         data.last_error = log.stdout?.trim();
       }
     }
-    return { ...data, valid: true,
-      loaded: typeof data.loaded === "boolean" ? data.loaded : null,
-      builtin: typeof data.builtin === "boolean" ? data.builtin : null,
-      available: typeof data.available === "boolean" ? data.available : null,
-      autoload: typeof data.autoload === "boolean" ? data.autoload : null,
-      detected_kmi: detectedKmi(data.detected_kmi) || "",
-      nomount: ["y", "m", "n"].includes(data.nomount) ? data.nomount : null,
-      last_error: typeof data.last_error === "string" ? data.last_error.slice(0, 400) : "",
-    };
+    return { ...data, valid: true };
   },
 
   async lkmSetKmi(kmi) {
