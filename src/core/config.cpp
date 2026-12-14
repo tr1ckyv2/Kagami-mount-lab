@@ -47,9 +47,17 @@ bool ensure_parent_dir(const std::string& path, std::string& error) {
     }
     return true;
 }
-}  // namespace
 
-bool write_file_atomic(const std::string& path, std::string_view data, std::string& error) {
+bool sync_file(int fd) noexcept {
+    int result = 0;
+    do {
+        result = fsync(fd);
+    } while (result != 0 && errno == EINTR);
+    return result == 0;
+}
+
+bool write_file_atomic_impl(const std::string& path, std::string_view data, std::string& error,
+                            bool durable_directory) {
     if (!ensure_parent_dir(path, error))
         return false;
     char temporary[PATH_MAX];
@@ -77,24 +85,50 @@ bool write_file_atomic(const std::string& path, std::string_view data, std::stri
         }
         offset += static_cast<size_t>(written);
     }
-    if (ok) {
-        int result = 0;
-        do {
-            result = fsync(fd);
-        } while (result != 0 && errno == EINTR);
-        ok = result == 0;
-    }
+    if (ok)
+        ok = sync_file(fd);
     int saved_errno = errno;
     if (close(fd) != 0 && ok) {
         ok = false;
         saved_errno = errno;
     }
+    int directory = -1;
+    if (ok && durable_directory) {
+        const auto parent = std::filesystem::path(path).parent_path();
+        directory = open(parent.empty() ? "." : parent.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+        if (directory < 0) {
+            ok = false;
+            saved_errno = errno;
+        }
+    }
     if (!ok || rename(temporary, path.c_str()) != 0) {
         error = "write " + path + ": " + std::strerror(ok ? errno : saved_errno);
+        if (directory >= 0)
+            close(directory);
         unlink(temporary);
         return false;
     }
+    if (directory >= 0) {
+        const bool persisted = sync_file(directory);
+        saved_errno = errno;
+        close(directory);
+        if (!persisted) {
+            error = "updated " + path +
+                    " but directory durability was not confirmed: " + std::strerror(saved_errno);
+            return false;
+        }
+    }
     return true;
+}
+
+bool write_persistent_config(const std::string& path, std::string_view data, std::string& error) {
+    return write_file_atomic_impl(path, data, error, true);
+}
+}  // namespace
+
+bool write_file_atomic(const std::string& path, std::string_view data, std::string& error) {
+    // Boot-local diagnostic and mount journals retain their existing write cost.
+    return write_file_atomic_impl(path, data, error, false);
 }
 
 class ConfigFileLock {
@@ -189,7 +223,7 @@ bool write_default_config(const std::string& path, std::string& error) {
     if (!lock.acquire(path, error)) {
         return false;
     }
-    return write_file_atomic(path, default_config_json(), error);
+    return write_persistent_config(path, default_config_json(), error);
 }
 
 namespace {
@@ -324,7 +358,7 @@ bool save_document(const std::string& path, const json::ObjectWriter& document, 
         error = "config output exceeds capacity";
         return false;
     }
-    return write_file_atomic(path, output.view(), error);
+    return write_persistent_config(path, output.view(), error);
 }
 bool save_document(const std::string& path, const json::ObjectWriter& document,
                    std::string& error) {
@@ -746,7 +780,7 @@ bool create_config_checkpoint(const std::string& path, std::string& error) {
     json::Document document;
     if (!checkpoint_document(path, raw, decoded, document, error))
         return false;
-    return write_file_atomic(backup, raw.view(), error);
+    return write_persistent_config(backup, raw.view(), error);
 }
 
 bool inspect_config_checkpoint(const std::string& path, ConfigCheckpoint& status,
@@ -845,7 +879,7 @@ bool restore_config_checkpoint(const std::string& path, std::string_view revisio
         error = "configuration changed; review the checkpoint again";
         return false;
     }
-    return write_file_atomic(path, backup_raw.view(), error);
+    return write_persistent_config(path, backup_raw.view(), error);
 }
 
 bool update_lkm_autoload_config(const std::string& path, bool enabled, std::string& error) {
