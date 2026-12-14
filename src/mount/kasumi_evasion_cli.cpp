@@ -7,15 +7,49 @@
  *
  * Author: tr1ckyv2 (Kagami integration)
  */
-#include "mount/kasumi_evasion.hpp"
 #include "core/json_value.hpp"
-#include "core/runtime.hpp"
+#include "mount/kasumi_evasion.hpp"
 
 #include <fstream>
 #include <iostream>
+#include <sstream>
 #include <string>
 
 namespace kagami::mount::kasumi {
+
+namespace {
+
+// A profile is a flat object of rule arrays. Absent keys are not an error.
+const JsonValue* member(const JsonValue& object, const char* key) {
+    return object.is_object() ? object.find(key) : nullptr;
+}
+
+const JsonValue* array_member(const JsonValue& object, const char* key) {
+    const JsonValue* value = member(object, key);
+    return (value != nullptr && value->is_array()) ? value : nullptr;
+}
+
+const JsonValue* object_member(const JsonValue& object, const char* key) {
+    const JsonValue* value = member(object, key);
+    return (value != nullptr && value->is_object()) ? value : nullptr;
+}
+
+std::string string_member(const JsonValue& object, const char* key) {
+    const JsonValue* value = member(object, key);
+    return (value != nullptr && value->is_string()) ? value->string_value : std::string{};
+}
+
+bool bool_member(const JsonValue& object, const char* key, bool fallback) {
+    const JsonValue* value = member(object, key);
+    return (value != nullptr && value->is_bool()) ? value->bool_value : fallback;
+}
+
+std::uint32_t u32_member(const JsonValue& object, const char* key, std::uint32_t fallback) {
+    const JsonValue* value = member(object, key);
+    return (value != nullptr && value->is_number()) ? value->u32_or(fallback) : fallback;
+}
+
+}  // namespace
 
 bool apply_evasion_profile(const std::string& profile_path) {
     std::ifstream in(profile_path);
@@ -24,30 +58,40 @@ bool apply_evasion_profile(const std::string& profile_path) {
         return false;
     }
 
-    auto root = core::json::parse(in);
-    if (!root) {
-        std::cerr << "evasion: invalid JSON in profile\n";
+    std::ostringstream buffer;
+    buffer << in.rdbuf();
+
+    JsonValue root;
+    std::string error;
+    if (!parse_json(buffer.str(), root, error)) {
+        std::cerr << "evasion: invalid JSON in profile";
+        if (!error.empty()) std::cerr << ": " << error;
+        std::cerr << "\n";
+        return false;
+    }
+    if (!root.is_object()) {
+        std::cerr << "evasion: profile must be a JSON object\n";
         return false;
     }
 
     // Process camouflage rules
-    if (auto camo_rules = root->get_array("camo_rules")) {
-        for (const auto& rule : *camo_rules) {
-            auto uid = rule->get_int("uid", 0);
-            auto orig = rule->get_string("orig_comm", "");
-            auto mask = rule->get_string("masked_comm", "kworker/0:1");
+    if (const JsonValue* camo_rules = array_member(root, "camo_rules")) {
+        for (const JsonValue& rule : camo_rules->array_value) {
+            const std::uint32_t uid = u32_member(rule, "uid", 0);
+            const std::string orig = string_member(rule, "orig_comm");
+            const std::string mask = string_member(rule, "masked_comm");
             if (!orig.empty()) {
-                set_camo_rule(static_cast<uid_t>(uid), orig, mask);
+                set_camo_rule(static_cast<uid_t>(uid), orig, mask.empty() ? "kworker/0:1" : mask);
             }
         }
     }
 
     // Property spoofing rules
-    if (auto prop_rules = root->get_array("property_rules")) {
-        for (const auto& rule : *prop_rules) {
-            auto name = rule->get_string("name", "");
-            auto value = rule->get_string("value", "");
-            auto flags = static_cast<std::uint32_t>(rule->get_int("flags", 0));
+    if (const JsonValue* prop_rules = array_member(root, "property_rules")) {
+        for (const JsonValue& rule : prop_rules->array_value) {
+            const std::string name = string_member(rule, "name");
+            const std::string value = string_member(rule, "value");
+            const std::uint32_t flags = u32_member(rule, "flags", 0);
             if (!name.empty()) {
                 set_property_rule(name, value, flags);
             }
@@ -55,28 +99,24 @@ bool apply_evasion_profile(const std::string& profile_path) {
     }
 
     // Whiteout paths
-    if (auto whiteouts = root->get_array("whiteouts")) {
-        for (const auto& path : *whiteouts) {
-            if (auto s = path->as_string()) {
-                add_whiteout(*s);
+    if (const JsonValue* whiteouts = array_member(root, "whiteouts")) {
+        for (const JsonValue& path : whiteouts->array_value) {
+            if (path.is_string() && !path.string_value.empty()) {
+                add_whiteout(path.string_value);
             }
         }
     }
 
     // statx policy
-    if (auto statx = root->get_object("statx_policy")) {
-        bool clear_mount_root = statx->get_bool("clear_mount_root", false);
-        bool clear_mount_point = statx->get_bool("clear_mount_point", false);
-        set_statx_policy(clear_mount_root, clear_mount_point);
+    if (const JsonValue* statx = object_member(root, "statx_policy")) {
+        set_statx_policy(bool_member(*statx, "clear_mount_root", false),
+                         bool_member(*statx, "clear_mount_point", false));
     }
 
     // uname override
-    if (auto uname = root->get_object("uname_override")) {
-        set_uname_override(
-            uname->get_string("sysname", ""),
-            uname->get_string("release", ""),
-            uname->get_string("version", ""),
-            uname->get_string("machine", ""));
+    if (const JsonValue* uname = object_member(root, "uname_override")) {
+        set_uname_override(string_member(*uname, "sysname"), string_member(*uname, "release"),
+                           string_member(*uname, "version"), string_member(*uname, "machine"));
     }
 
     return true;
@@ -89,4 +129,4 @@ bool clear_evasion_rules() {
     return true;
 }
 
-} // namespace kagami::mount::kasumi
+}  // namespace kagami::mount::kasumi
