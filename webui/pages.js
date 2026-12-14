@@ -140,7 +140,13 @@ function status(s) {
     if (result?.state === 'skipped') return t('status.backendSkipped');
     return t('ui.unknown');
   };
-  const mounted = s.resources.modules.ready && !s.resources.modules.error ? data(s, 'modules', []).filter(isMounted).length : '—';
+  const modulesReady = s.resources.modules.ready && !s.resources.modules.error;
+  let mountedCount = 0, stagedCount = 0;
+  if (modulesReady) for (const module of data(s, 'modules', [])) {
+    if (isMounted(module)) mountedCount++;
+    if (module.pending && module.id !== 'kagami_mount_lab') stagedCount++;
+  }
+  const mounted = modulesReady ? mountedCount : '—';
   return `${s.preview ? notice(t('ui.preview'), t('ui.previewNote')) : ''}
     <div class="runtime-overview ${tone}" data-key="overview"><span class="runtime-symbol">${icon(ready && !recoveryDisabled ? 'shield-check' : 'circle-alert')}</span><div><h2>${e(title)}</h2><p>${e(ready ? system.kernel || '' : '')}</p>${s.updated ? `<small>${e(s.updated)}</small>` : ''}</div></div>
     ${section(t('ui.bootProtection'), info([[t('nav.status'), t(protectionState)],
@@ -149,6 +155,10 @@ function status(s) {
       mutation(s, 'recovery:reset') + error(s, 'recovery') +
       list(row({ title: t('bootInventory.title'), symbol: 'activity', action: 'boot-inventory' })), { key: 'boot-protection' })}
     ${bootErrorCard(s)}
+    ${stagedCount ? section(t('ui.nextBoot'), list(row({
+      title: t('ui.pendingActivation'), subtitle: stagedCount.toLocaleString(), symbol: 'layers',
+      action: 'modules-pending',
+    })), { key: 'staged-modules' }) : ''}
     ${error(s, 'system')}${error(s, 'modules')}
     <div class="metrics" data-key="metrics"><div class="metric" data-key="mounted-count">${icon('layers')}<strong>${mounted}</strong><span>${e(t('ui.moduleCount'))}</span></div><div class="metric" data-key="module-count">${icon('boxes')}<strong>${count('modules')}</strong><span>${e(t('ui.moduleTotal'))}</span></div></div>
     ${section(t('ui.mountDetails'), `<div class="mount-summary" data-key="mount-summary">

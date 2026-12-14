@@ -1044,6 +1044,11 @@ async function handleAction(target) {
   }
   if (action === 'accessibility-appearance') { editAccessibilityAppearance(); return; }
   if (action === 'module-views') { editModuleViews(); return; }
+  if (action === 'modules-pending') {
+    applyModuleView({ filter: 'pending', query: '', order: state.moduleOrder });
+    navigation.tab('modules');
+    return;
+  }
   if (action === 'module-filter') {
     const options = moduleFilters.map(([value, key]) => ({ value, label: key ? t(key) : modeLabel(value) }));
     const orders = [{ value: 'default', label: t('newUx.defaultOrder') }, { value: 'name', label: t('newUx.orderByName') }];
