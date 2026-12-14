@@ -38,7 +38,7 @@ bool ModuleScanner::read_properties(int fd, ModuleProperties& props, int& error)
     }
     // Opening a FIFO for reading must not block discovery before fstat.
     const posix::Fd file(openat(fd, "module.prop", O_RDONLY | O_CLOEXEC | O_NONBLOCK));
-    struct stat info;
+    struct stat info{};
     if (file.get() < 0 || fstat(file.get(), &info) != 0 || !S_ISREG(info.st_mode))
         return true;  // Keep metadata empty for unavailable or non-regular files.
     char* bytes = storage_.data() + (directory_bytes * 3);
