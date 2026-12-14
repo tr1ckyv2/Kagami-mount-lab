@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "engineLink.title": "控制器连接",
+  "engineLink.connected": "已连接",
+  "engineLink.unreachable": "已加载但无响应",
+  "engineLink.inactive": "未启用",
+  "engineLink.controllerApi": "所需 API",
+  "engineLink.kernelApi": "内核 API",
   "mountOutcomes.title": "挂载结果",
   "mountOutcomes.scope": "配置的挂载策略可能与观测结果不同。此页面不会更改任何挂载。",
   "mountOutcomes.observed": "观测到的后端",

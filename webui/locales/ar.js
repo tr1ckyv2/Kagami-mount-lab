@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "engineLink.title": "اتصال وحدة التحكم",
+  "engineLink.connected": "متصل",
+  "engineLink.unreachable": "محمّل لكنه لا يستجيب",
+  "engineLink.inactive": "غير نشط",
+  "engineLink.controllerApi": "واجهة API المتوقعة",
+  "engineLink.kernelApi": "واجهة API للنواة",
   "mountOutcomes.title": "نتائج التركيب",
   "mountOutcomes.scope": "قد تختلف استراتيجية التركيب المحددة عن الحالة المرصودة. لا تغيّر هذه الشاشة أي عملية تركيب.",
   "mountOutcomes.observed": "نظام التركيب المرصود",

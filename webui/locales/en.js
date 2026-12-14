@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "engineLink.title": "Controller connection",
+  "engineLink.connected": "Connected",
+  "engineLink.unreachable": "Loaded, but not responding",
+  "engineLink.inactive": "Not active",
+  "engineLink.controllerApi": "Expected API",
+  "engineLink.kernelApi": "Kernel API",
   "mountOutcomes.title": "Mount outcomes",
   "mountOutcomes.scope": "Configured strategy and observed status can differ. This screen does not change any mounts.",
   "mountOutcomes.observed": "Observed backend",

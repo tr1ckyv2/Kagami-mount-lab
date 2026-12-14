@@ -532,7 +532,25 @@ function mountOutcomesPage(s) {
     : lkm.loaded === true ? 'loaded' : lkm.loaded === false ? 'not-loaded' : 'unknown';
   const lkmLabel = { unknown: 'ui.unverified', builtin: 'ui.builtin',
     loaded: 'kasumi.lkm.loaded', 'not-loaded': 'kasumi.lkm.notLoaded' }[availability];
-  const scope = `<p class="supporting">${e(t('mountOutcomes.scope'))}</p><div class="mount-outcome-kasumi" data-key="mount-outcome-kasumi" data-lkm-status="${availability}">${info([[`Kasumi · ${t('ui.lkmManagement')}`, t(lkmLabel)]])}</div>`;
+  const system = data(s, 'system');
+  const systemResource = s.resources.system;
+  const link = !systemResource?.ready || systemResource.loading || systemResource.error ? 'unknown'
+    : system.kasumiMismatch ? 'mismatch'
+      : system.kasumiApiReachable === true && system.kasumiAvailable === true ? 'connected'
+        : system.kasumiApiReachable === false && (availability === 'builtin' || availability === 'loaded') ? 'unreachable'
+          : system.kasumiAvailable === false && availability === 'not-loaded' ? 'inactive' : 'unknown';
+  const linkLabel = { unknown: 'ui.unverified', mismatch: 'status.kasumiMismatch',
+    connected: 'engineLink.connected', unreachable: 'engineLink.unreachable',
+    inactive: 'engineLink.inactive' }[link];
+  const fields = [
+    [`Kasumi · ${t('ui.lkmManagement')}`, t(lkmLabel)],
+    [t('engineLink.title'), t(linkLabel)],
+    ...(link === 'unknown' ? [] : [
+      [t('engineLink.controllerApi'), system.kasumiExpectedApi ?? t('ui.unverified')],
+      [t('engineLink.kernelApi'), system.kasumiKernelApi ?? t('ui.unverified')],
+    ]),
+  ];
+  const scope = `<p class="supporting">${e(t('mountOutcomes.scope'))}</p><div class="mount-outcome-kasumi" data-key="mount-outcome-kasumi" data-lkm-status="${availability}" data-engine-link="${link}">${info(fields)}</div>`;
   if (resource.loading || resource.error || !resource.ready) {
     return scope + resourceState({ ...resource, ready: false }, 'modules');
   }
@@ -645,6 +663,6 @@ export function pageTitle(s) {
   return t(s.route.view ? VIEW_LABELS[s.route.view] : TABS.find(tab => tab.id === s.route.tab).label);
 }
 export function pageResources(route) {
-  const byView = { workspaces: ['workspaces', 'workspaceFixture'], 'offline-report': [], module: ['modules'], lkm: ['lkm'], hide: ['userRules', 'rules'], rules: ['rules'], diagnostics: ['system'], storage: ['config', 'storage'], partitions: ['config', 'system'], logs: ['logs'], conflicts: ['conflicts'], 'mount-outcomes': ['modules', 'lkm'], about: ['meta'] };
+  const byView = { workspaces: ['workspaces', 'workspaceFixture'], 'offline-report': [], module: ['modules'], lkm: ['lkm'], hide: ['userRules', 'rules'], rules: ['rules'], diagnostics: ['system'], storage: ['config', 'storage'], partitions: ['config', 'system'], logs: ['logs'], conflicts: ['conflicts'], 'mount-outcomes': ['modules', 'lkm', 'system'], about: ['meta'] };
   return byView[route.view] || ({ status: ['meta', 'system', 'modules', 'storage', 'lkm', 'recovery'], modules: ['modules'], hosts: ['hosts', 'dns', 'config', 'system', 'lkm'], kasumi: ['config', 'system', 'lkm'], settings: ['config', 'meta'] })[route.tab];
 }

@@ -528,7 +528,7 @@ const mockApi = {
   },
 
   async getSystemInfo() {
-    return clone(mockState.systemInfo);
+    return { ...clone(mockState.systemInfo), kasumiApiReachable: mockState.systemInfo.kasumiAvailable };
   },
 
   async hotMount(moduleId) {
@@ -1022,6 +1022,7 @@ const realApi = {
     }
     const modules = arrayResponse(mountData.active_modules);
     if (modules.some((id) => typeof id !== "string")) throw new Error("Invalid active module response");
+    const protocolNumber = value => Number.isInteger(value) && value > 0 && value <= 65535 ? value : null;
     return {
       kernel: systemData.kernel || "",
       selinux: systemData.selinux || "",
@@ -1030,6 +1031,9 @@ const realApi = {
       kasumiStatus: systemData.kasumi_status,
       kasumiModules: modules,
       kasumiMismatch: mountData.protocol_mismatch,
+      kasumiApiReachable: typeof mountData.kasumi_available === "boolean" ? mountData.kasumi_available : null,
+      kasumiExpectedApi: protocolNumber(mountData.protocol_version),
+      kasumiKernelApi: protocolNumber(mountData.kernel_version),
       mismatchMessage: mountData.mismatch_message || "",
       hooks: systemData.hooks || "",
       features: systemData.features,

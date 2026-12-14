@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "engineLink.title": "컨트롤러 연결",
+  "engineLink.connected": "연결됨",
+  "engineLink.unreachable": "로드되었지만 응답 없음",
+  "engineLink.inactive": "비활성",
+  "engineLink.controllerApi": "필요한 API",
+  "engineLink.kernelApi": "커널 API",
   "mountOutcomes.title": "마운트 결과",
   "mountOutcomes.scope": "설정한 방식과 관찰된 상태는 다를 수 있습니다. 이 화면은 마운트를 변경하지 않습니다.",
   "mountOutcomes.observed": "관찰된 백엔드",

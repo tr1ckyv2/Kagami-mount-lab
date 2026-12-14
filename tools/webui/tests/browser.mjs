@@ -897,6 +897,30 @@ try {
       await page.locator('.mount-outcome[data-module="alpha_fonts"]').waitFor();
     }, { query: "?tab=modules", fixture: { failures: { "api lkm": true } } });
 
+    for (const [scenario, status, fixture] of [
+      ["connected", "connected", {}],
+      ["no-response", "unreachable", { unavailable: true }],
+      ["inconsistent-status", "unreachable", { kasumiVersionUnavailable: true }],
+      ["inactive", "inactive", { unavailable: true, noLkm: true }],
+      ["mismatch", "mismatch", { mismatch: true }],
+      ["unverified", "unknown", { failures: { "api system": true } }],
+    ]) {
+      await runCase(project, `engine-link-${scenario}`, async (page) => {
+        await openView(page, "mount-outcomes");
+        const statusCard = page.locator(`[data-key="mount-outcome-kasumi"][data-engine-link="${status}"]`);
+        await statusCard.waitFor();
+        await page.locator('.mount-outcome[data-module="alpha_fonts"]').waitFor();
+        if (scenario === "mismatch") {
+          await statusCard.getByText("18", { exact: true }).waitFor();
+          await statusCard.getByText("17", { exact: true }).waitFor();
+        } else if (scenario === "unverified") {
+          await statusCard.getByText("Unverified", { exact: true }).waitFor();
+          assert.equal(await statusCard.getByText("Expected API", { exact: true }).count(), 0);
+        }
+        await assertNoOverflow(page);
+      }, { query: "?tab=modules", fixture });
+    }
+
     await runCase(project, "conflict-preview-module-links", async (page) => {
       await page.evaluate(() => {
         window.__kagamiFixture.moduleConflicts = [
