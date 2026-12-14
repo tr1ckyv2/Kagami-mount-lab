@@ -11,6 +11,10 @@ export function bootReport(resources, includePhase = false) {
   const signals = [];
   if (recoveryStatus === 'paused') signals.push('protection_paused');
   if (mountStatus === 'failed') signals.push('mount_failed');
+  const backends = current(resources.system)?.bootMount?.backends;
+  if ([backends?.magic, backends?.overlay].some(result => result?.state === 'failed' && result.cleanup_incomplete === true)) {
+    signals.push('cleanup_incomplete');
+  }
   if (resources.recovery?.error || resources.meta?.error) signals.push('snapshot_unavailable');
   const phase = current(resources.meta)?.mount_phase;
   const knownPhase = includePhase && ['start', 'prepare-apks', 'prepare-hosts', 'mount-all', 'mount-finished', 'controller-missing'].includes(phase);

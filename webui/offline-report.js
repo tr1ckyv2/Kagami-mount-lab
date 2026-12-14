@@ -47,6 +47,22 @@ const fixedChecks = (value, keys) => {
   return Object.fromEntries(keys.map(key => [key, value[key]]));
 };
 
+const kmiLabel = /^android[0-9]{1,3}-[0-9]{1,3}\.[0-9]{1,3}$/;
+const kmiProblems = kmiStatuses.slice(1);
+
+function matrixAttention(rows, counts, total) {
+  if (!Array.isArray(rows) || rows.length !== total - counts.candidate_found) return invalid();
+  const remaining = {...counts};
+  const seen = new Set();
+  return rows.map(row => {
+    if (!object(row) || typeof row.kmi !== 'string' || !kmiLabel.test(row.kmi) ||
+        !kmiProblems.includes(row.status) || seen.has(row.kmi) || remaining[row.status] < 1) return invalid();
+    remaining[row.status]--;
+    seen.add(row.kmi);
+    return { kmi: row.kmi, status: row.status };
+  }).sort((a, b) => a.kmi.localeCompare(b.kmi));
+}
+
 function kasumiSupportSummary(input) {
   if (input.schema !== 1 || input.evidence !== 'supplied_offline_reports' ||
       input.kasumi_runtime !== 'unmeasured' || input.android_device_compatibility !== 'unmeasured' ||
@@ -61,9 +77,10 @@ function kasumiSupportSummary(input) {
       if (total < 1 || total > 256 || p.status !==
           (counts.candidate_found === total ? 'matrix_complete' : 'matrix_incomplete')) return invalid();
       pkg = { scope: 'matrix', status: p.status, counts, checks: fixedChecks(p.checks, packageChecks) };
+      if (Object.hasOwn(p, 'attention')) pkg.attention = matrixAttention(p.attention, counts, total);
     } else if (p.scope === 'device_label') {
       if (!deviceStatuses.includes(p.status) || (p.kmi !== null &&
-          (typeof p.kmi !== 'string' || !/^android[0-9]{1,3}-[0-9]{1,3}\.[0-9]{1,3}$/.test(p.kmi)))) return invalid();
+          (typeof p.kmi !== 'string' || !kmiLabel.test(p.kmi)))) return invalid();
       const checks = fixedChecks(p.checks, [...packageChecks, 'label_match', 'elf_header', 'crc_integrity']);
       if (p.status === 'candidate_found' &&
           (p.kmi === null || checks.label_match !== 'passed' || checks.elf_header !== 'passed')) return invalid();

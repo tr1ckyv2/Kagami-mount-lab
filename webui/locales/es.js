@@ -371,6 +371,8 @@ export default () => ({
   "boot.scope": "Estos son indicios observados, no una causa confirmada del fallo de arranque de Android.",
   "boot.signal.protection_paused": "La protección contra bucles de arranque indica que el montaje está en pausa.",
   "boot.signal.mount_failed": "El comando de montaje devolvió un código de salida distinto de cero en este arranque.",
+  "boot.cleanupIncomplete": "Limpieza de montajes incompleta",
+  "boot.signal.cleanup_incomplete": "No se completó la limpieza de un montaje. Revisa el registro de arranque antes de reintentar.",
   "boot.signal.snapshot_unavailable": "No se pudo leer parte del estado; se desconoce su valor actual.",
   "boot.mount.running": "En curso",
   "boot.mount.completed": "Completado",

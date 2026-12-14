@@ -361,6 +361,8 @@ export default () => ({
   "boot.scope": "以下為已報告的訊號，並非 Android 啟動失敗的確定原因。",
   "boot.signal.protection_paused": "啟動循環保護報告掛載已暫停。",
   "boot.signal.mount_failed": "本次啟動的掛載命令傳回了以非零代碼結束碼。",
+  "boot.cleanupIncomplete": "掛載清理未完成",
+  "boot.signal.cleanup_incomplete": "掛載操作未能完成清理。重試前請檢查這次啟動日誌。",
   "boot.signal.snapshot_unavailable": "部分狀態無法讀取，目前值未知。",
   "boot.mount.running": "執行中",
   "boot.mount.completed": "已完成",

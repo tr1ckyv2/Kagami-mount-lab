@@ -371,6 +371,8 @@ export default () => ({
   "boot.scope": "보고된 징후이며 Android 부팅 실패의 원인으로 확인된 것은 아닙니다.",
   "boot.signal.protection_paused": "부트루프 보호에서 마운트가 일시 중지되었다고 보고했습니다.",
   "boot.signal.mount_failed": "이번 부팅에서 마운트 명령이 0이 아닌 종료 코드를 반환했습니다.",
+  "boot.cleanupIncomplete": "마운트 정리 미완료",
+  "boot.signal.cleanup_incomplete": "마운트 정리를 마치지 못했습니다. 다시 시도하기 전에 현재 부팅 로그를 확인하세요.",
   "boot.signal.snapshot_unavailable": "일부 상태를 읽지 못해 현재 값을 알 수 없습니다.",
   "boot.mount.running": "실행 중",
   "boot.mount.completed": "완료",

@@ -346,6 +346,8 @@ export default () => ({
   "boot.scope": "These are reported signals, not a confirmed cause of an Android boot failure.",
   "boot.signal.protection_paused": "Bootloop protection reports that mounting is paused.",
   "boot.signal.mount_failed": "The mount command returned a nonzero exit code this boot.",
+  "boot.cleanupIncomplete": "Mount cleanup incomplete",
+  "boot.signal.cleanup_incomplete": "A mount operation could not finish cleanup. Check the current boot log before retrying.",
   "boot.signal.snapshot_unavailable": "Some status could not be read; its current value is unknown.",
   "boot.mount.running": "Running",
   "boot.mount.completed": "Completed",

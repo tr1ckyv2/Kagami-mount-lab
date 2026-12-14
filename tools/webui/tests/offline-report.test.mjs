@@ -202,3 +202,30 @@ test("Kasumi compares only common scopes and includes stock guest state separate
   const kernel = compareOfflineReports(support("android16-6.12"), support("android16-6.12"));
   assert.equal(kernel.checks.package.before, "candidate_found");
 });
+
+test('reads Kasumi matrix problems without importing raw metadata', () => {
+  const support = {
+    schema: 1, evidence: 'supplied_offline_reports', stock_arm64_qemu: null,
+    kasumi_runtime: 'unmeasured', android_device_compatibility: 'unmeasured',
+    package: {
+      scope: 'matrix', status: 'matrix_incomplete',
+      counts: { candidate_found: 1, asset_missing: 1, ambiguous_asset: 1, invalid_elf_header: 0,
+        asset_size_limit: 0, asset_integrity_failed: 0, asset_unreadable: 0 },
+      checks: { package_sha256_check: 'unmeasured', vermagic_check: 'unmeasured' },
+      attention: [{ kmi: 'android16-6.12', status: 'asset_missing', local_path: 'PRIVATE' },
+        { kmi: 'android15-6.6', status: 'ambiguous_asset' }],
+    },
+  };
+  const result = parse(support);
+  assert.deepEqual(result.package.attention, [
+    { kmi: 'android15-6.6', status: 'ambiguous_asset' }, { kmi: 'android16-6.12', status: 'asset_missing' },
+  ]);
+  assert.doesNotMatch(JSON.stringify(redactOfflineReport(result)), /PRIVATE/);
+  for (const rows of [[], [support.package.attention[0], support.package.attention[0]],
+    [{kmi: '/private', status: 'asset_missing'}, support.package.attention[1]],
+    [{kmi: 'android17-6.18', status: 'asset_missing'}, support.package.attention[0]]]) {
+    assert.throws(() => parse({...support, package: {...support.package, attention: rows}}));
+  }
+  const {attention: _, ...legacy} = support.package;
+  assert.equal(parse({...support, package: legacy}).package.attention, undefined);
+});

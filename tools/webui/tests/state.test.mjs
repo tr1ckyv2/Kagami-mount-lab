@@ -928,3 +928,15 @@ test('completed mutation labels are bounded but failed operations remain retryab
   assert.equal(store.state.mutations['saved:74'].phase, 'saved');
   assert.equal(typeof store.state.mutations['retry-me'].retry, 'function');
 });
+
+test('surfaces unexplained mount cleanup without treating stale snapshots as live', () => {
+  const {state} = createStore({});
+  state.route = {tab: "status", view: "", id: ""};
+  state.resources.system = { ready: true, error: '', data: {bootMount: {backends: {
+    magic: {state: 'failed', cleanup_incomplete: true}, overlay: {state: 'skipped'},
+  }}}};
+  assert.match(renderPage(state), /Mount cleanup incomplete/);
+  assert.match(renderPage(state), /could not finish cleanup/);
+  state.resources.system.error = 'stale';
+  assert.doesNotMatch(renderPage(state), /could not finish cleanup/);
+});

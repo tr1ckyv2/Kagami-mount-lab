@@ -1782,6 +1782,20 @@ try {
       assert.doesNotMatch(await page.evaluate(() => window.copiedKasumiReport), /private/);
 
       await input.fill(JSON.stringify({
+        schema: 1, evidence: "supplied_offline_reports", kasumi_runtime: "unmeasured",
+        android_device_compatibility: "unmeasured", stock_arm64_qemu: null,
+        package: { scope: "matrix", status: "matrix_incomplete",
+          counts: { candidate_found: 1, asset_missing: 1, ambiguous_asset: 0, invalid_elf_header: 0,
+            asset_size_limit: 0, asset_integrity_failed: 0, asset_unreadable: 0 },
+          checks: { package_sha256_check: "unmeasured", vermagic_check: "unmeasured" },
+          attention: [{ kmi: "android15-6.6", status: "asset_missing" }],
+        },
+      }));
+      await preview.click();
+      const missingPackage = support.locator("dl > div").filter({ hasText: "android15-6.6" });
+      await missingPackage.getByText("asset_missing", { exact: true }).waitFor();
+
+      await input.fill(JSON.stringify({
         schema: 1, status: "conflicts_found", live_mounts: "not_inspected", operation_count: 2,
         exact_conflicts: [{ target: "/private/target", modules: ["private-a", "private-b"] }],
         file_ancestor_conflicts: [], comparison: { new: [{}], resolved: [], changed: [], unchanged: 0 },

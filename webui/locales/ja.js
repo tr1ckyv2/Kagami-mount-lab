@@ -371,6 +371,8 @@ export default () => ({
   "boot.scope": "これらは報告された兆候であり、Android の起動失敗の原因が特定されたわけではありません。",
   "boot.signal.protection_paused": "ブートループ保護によりマウントが一時停止されていると報告されています。",
   "boot.signal.mount_failed": "今回の起動でマウントコマンドは 0 以外の終了コードを返しました。",
+  "boot.cleanupIncomplete": "マウントのクリーンアップが未完了",
+  "boot.signal.cleanup_incomplete": "マウントのクリーンアップが完了しませんでした。再試行前に今回の起動ログを確認してください。",
   "boot.signal.snapshot_unavailable": "一部の状態を読み取れなかったため、現在の値は不明です。",
   "boot.mount.running": "実行中",
   "boot.mount.completed": "完了",

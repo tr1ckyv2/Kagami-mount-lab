@@ -154,7 +154,8 @@ function status(s) {
   const bootBackends = ready ? system.bootMount?.backends : null;
   const backendState = result => {
     if (result?.state === 'ok') return t('ui.completed');
-    if (result?.state === 'failed') return t('status.backendFailed');
+    if (result?.state === 'failed') return t(result.cleanup_incomplete === true
+      ? 'boot.cleanupIncomplete' : 'status.backendFailed');
     if (result?.state === 'skipped') return t('status.backendSkipped');
     return t('ui.unknown');
   };
@@ -755,6 +756,7 @@ function kasumiOfflineSummary(report) {
       ...(pkg?.kmi ? [[t('ui.detectedKmi'), pkg.kmi, true]] : []),
       ...(pkg?.counts ? [[t('offline.count.pass'), pkg.counts.candidate_found],
         [t('offline.count.fail'), Object.values(pkg.counts).reduce((sum, n) => sum + n, 0) - pkg.counts.candidate_found]] : []),
+      ...(pkg?.attention || []).map(row => [row.kmi, row.status, true]),
       ...checks,
       ['Stock ARM64 QEMU', guest ? t(`offline.count.${guest.status === 'passed' ? 'pass' : 'fail'}`) : null],
       [t('ui.mountState'), t('offline.count.unmeasured')],

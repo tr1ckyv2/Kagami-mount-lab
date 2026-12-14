@@ -371,6 +371,8 @@ export default () => ({
   "boot.scope": "Ces observations ne permettent pas de confirmer la cause d’un échec de démarrage d’Android.",
   "boot.signal.protection_paused": "La protection contre les boucles de démarrage indique que le montage est suspendu.",
   "boot.signal.mount_failed": "La commande de montage a renvoyé un code de sortie non nul à ce démarrage.",
+  "boot.cleanupIncomplete": "Nettoyage des montages incomplet",
+  "boot.signal.cleanup_incomplete": "Le nettoyage d’un montage n’a pas abouti. Consultez le journal de démarrage avant de réessayer.",
   "boot.signal.snapshot_unavailable": "Certaines données d’état n’ont pas pu être lues ; leur valeur actuelle est inconnue.",
   "boot.mount.running": "En cours",
   "boot.mount.completed": "Terminé",
