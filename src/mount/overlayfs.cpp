@@ -562,7 +562,7 @@ bool relabel_part(const std::string& dst, std::string_view part, Arguments parts
             const auto name_size = std::strlen(name);
             path.reserve(parent.path.size() + 1 + name_size);
             path.append(parent.path).append("/").append(name, name_size);
-            if (!(part == "system" && entry.parent == 0 && is_sub_partition(name, parts))) {
+            if (part != "system" || entry.parent != 0 || !is_sub_partition(name, parts)) {
                 target.reserve(parent.target.size() + 1 + name_size);
                 target.append(parent.target);
             }
