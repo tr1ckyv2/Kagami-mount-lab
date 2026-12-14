@@ -65,7 +65,9 @@ bool apply_evasion_profile(const std::string& profile_path) {
     std::string error;
     if (!parse_json(buffer.str(), root, error)) {
         std::cerr << "evasion: invalid JSON in profile";
-        if (!error.empty()) std::cerr << ": " << error;
+        if (!error.empty()) {
+            std::cerr << ": " << error;
+        }
         std::cerr << "\n";
         return false;
     }
