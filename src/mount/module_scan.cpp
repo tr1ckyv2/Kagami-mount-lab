@@ -36,9 +36,11 @@ bool ModuleScanner::read_properties(int fd, ModuleProperties& props, int& error)
         error = ENOBUFS;
         return false;
     }
-    const posix::Fd file(openat(fd, "module.prop", O_RDONLY | O_CLOEXEC));
-    if (file.get() < 0)
-        return true;  // Metadata fields were empty for unreadable module.prop.
+    // Opening a FIFO for reading must not block discovery before fstat.
+    const posix::Fd file(openat(fd, "module.prop", O_RDONLY | O_CLOEXEC | O_NONBLOCK));
+    struct stat info;
+    if (file.get() < 0 || fstat(file.get(), &info) != 0 || !S_ISREG(info.st_mode))
+        return true;  // Keep metadata empty for unavailable or non-regular files.
     char* bytes = storage_.data() + (directory_bytes * 3);
     std::size_t used = 0;
     for (;;) {
@@ -97,10 +99,12 @@ void ModuleScanner::probe_unlisted(int fd, ModuleFacts& facts) noexcept {
             continue;
         facts.backend_content = true;
         facts.visible_content = facts.visible_content || partition(part, true);
-        const posix::Fd directory(openat(fd, part.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC));
-        if (inspect_root_files_ && !facts.needs_magic && directory.get() >= 0)
-            facts.needs_magic =
-                direct_files(directory.get(), 1, std::string_view(part) == "system");
+        if (inspect_root_files_ && !facts.needs_magic) {
+            const posix::Fd directory(openat(fd, part.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC));
+            if (directory.get() >= 0)
+                facts.needs_magic =
+                    direct_files(directory.get(), 1, std::string_view(part) == "system");
+        }
     }
 }
 
@@ -163,14 +167,13 @@ bool ModuleScanner::observe(const char* path, ModuleFacts& facts, ModuleProperti
         // NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init)
         struct stat st;
         const bool exists = fstatat(module.get(), name, &st, 0) == 0 && S_ISDIR(st.st_mode);
-        const posix::Fd custom(
-            exists ? openat(module.get(), name, O_RDONLY | O_DIRECTORY | O_CLOEXEC) : -1);
         if (exists) {
             facts.visible_content = true;
             facts.backend_content = facts.backend_content || !part.empty();
         }
-        if (custom.get() >= 0) {
-            if (!part.empty() && inspect_root_files_ && !facts.needs_magic)
+        if (exists && !part.empty() && inspect_root_files_ && !facts.needs_magic) {
+            const posix::Fd custom(openat(module.get(), name, O_RDONLY | O_DIRECTORY | O_CLOEXEC));
+            if (custom.get() >= 0)
                 facts.needs_magic = direct_files(custom.get(), 1, false);
         }
         if (!part.empty() && part != "system" && inspect_root_files_ && !facts.needs_magic) {
