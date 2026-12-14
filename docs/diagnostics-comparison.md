@@ -49,3 +49,25 @@ with 75 shared targets (15 trials), the scanner's median was 11.9 ms, versus
 versus 562.3 ms. These are local fixture timings, not a comparison with the
 native Kagami scanner, or Android runtime.
 CI checks correctness rather than imposing a timing threshold.
+
+### Optional developer budget
+
+Record a baseline and compare the same synthetic workload on the **same**
+computer, Python version, filesystem and load conditions. For example:
+
+```sh
+python3 scripts/benchmark-module-inventory.py --fresh-process > baseline.json
+# Switch to the candidate checkout before running the second command.
+python3 scripts/benchmark-module-inventory.py --fresh-process --baseline baseline.json \
+  --max-p95-regression-percent 15
+```
+
+Run once for a small fixture (pass `--modules 3 --files-per-module 100` to
+both commands), then separately with the default 15,000-file fixture.
+The hot, in-process scanner and optional fresh CLI process each have
+independent median/P95 readings. Fresh process includes Python startup and
+JSON output; it does **not** force cold filesystem cache. Exit 1 means a
+measured budget was exceeded, 2 means a mismatched/invalid baseline. The
+reference scanner is a correctness/control comparison, not a budget gate.
+This only measures offline inventory; native startup, mirror copying, phone
+boot and WebUI responsiveness need independent measurement.
