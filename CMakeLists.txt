@@ -81,6 +81,13 @@ target_compile_definitions(kagamid PRIVATE
 option(KAGAMI_BUILD_NATIVE_TESTS "Build focused native runtime fixture tests" OFF)
 if(KAGAMI_BUILD_NATIVE_TESTS)
     enable_testing()
+    foreach(fixture overlay_preflight magic_rollback_order)
+        add_executable(${fixture}_test tests/native/${fixture}_test.cpp)
+        target_include_directories(${fixture}_test PRIVATE src)
+        target_compile_options(${fixture}_test PRIVATE -Wall -Wextra -Wpedantic -UNDEBUG)
+        add_test(NAME ${fixture} COMMAND ${fixture}_test)
+    endforeach()
+
     add_executable(mount_diagnostics_test tests/native/mount_diagnostics_test.cpp)
     target_include_directories(mount_diagnostics_test PRIVATE src)
     target_compile_options(mount_diagnostics_test PRIVATE -Wall -Wextra -Wpedantic -UNDEBUG)
