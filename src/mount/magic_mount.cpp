@@ -1,6 +1,8 @@
 #include "mount/magic_mount.hpp"
 
+#include "core/mount_table.hpp"
 #include "core/runtime.hpp"
+#include "mount/magic_rollback.hpp"
 #include "mount/module_runtime.hpp"
 #include "mount/mount_fs.hpp"
 
@@ -24,7 +26,6 @@
 #include <memory>
 #include <optional>
 #include <set>
-#include <sstream>
 
 #include <string>
 #include <vector>
@@ -614,32 +615,25 @@ bool do_mount(Node& node, const std::string& real, const std::string& work, bool
 // Mount points whose mount source equals `source`. Our skeletons and work tmpfs
 // use config.mount_source; real partitions are block-backed, so teardown can match
 // ours without ever touching a real partition.
-std::set<std::string> mounts_with_source(std::string_view source) {
-    std::set<std::string> out;
+using LegacyMounts = std::set<std::string, std::less<>>;
+std::optional<LegacyMounts> mounts_with_source(std::string_view source) {
+    LegacyMounts out;
     std::ifstream in("/proc/self/mountinfo");
+    if (!in)
+        return std::nullopt;
     std::string line;
     while (std::getline(in, line)) {
-        const auto sep = line.find(" - ");
-        if (sep == std::string::npos) {
-            continue;
-        }
-        std::istringstream pre(line.substr(0, sep));
-        std::vector<std::string> f;
-        std::string t;
-        while (pre >> t) {
-            f.push_back(t);
-        }
-        if (f.size() < 5) {
-            continue;
-        }
-        std::istringstream post(line.substr(sep + 3));
-        std::string fstype;
-        std::string src;
-        post >> fstype >> src;
-        if (fsutil::decode_mount_path(src) == source) {
-            out.insert(fsutil::decode_mount_path(f[4]));
-        }
+        mount_table::Entry entry;
+        if (!mount_table::parse_entry(line, entry) || entry.source.empty())
+            return std::nullopt;
+        const bool match = entry.source.find('\\') == std::string_view::npos
+                               ? entry.source == source
+                               : fsutil::decode_mount_path(std::string(entry.source)) == source;
+        if (match)
+            out.insert(fsutil::decode_mount_path(std::string(entry.mount_point)));
     }
+    if (in.bad() || !in.eof())
+        return std::nullopt;
     return out;
 }
 }  // namespace
@@ -651,19 +645,18 @@ bool read_mounts(std::vector<MountRecord>& records, bool& legacy) {
     return fsutil::read_mount_journal(state_file(), records, legacy);
 }
 
+bool detach_failed_mount(const std::string& path) {
+    if (umount2(path.c_str(), MNT_DETACH) == 0)
+        return true;
+    const int error = errno;
+    mlog("magic: rollback failed for " + path + ": " + std::strerror(error), logging::Level::Error);
+    return false;
+}
+
 bool rollback(const std::vector<std::string>& paths) {
-    const std::set<std::string, std::greater<>> ordered(paths.begin(), paths.end());
-    bool ok = true;
-    for (const auto& path : ordered) {
-        if (umount2(path.c_str(), MNT_DETACH) != 0) {
-            mlog("magic: rollback failed for " + path + ": " + std::strerror(errno),
-                 logging::Level::Error);
-            ok = false;
-        } else {
-            ok = fsutil::unregister_umount(path) && ok;
-        }
-    }
-    return ok;
+    return unwind_magic_mounts(paths, [](const std::string& path) {
+        return detach_failed_mount(path) && fsutil::unregister_umount(path);
+    });
 }
 }  // namespace
 
@@ -674,25 +667,39 @@ bool unmount_all(const Config& config) {
         mlog("magic: invalid or unreadable mount journal", logging::Level::Error);
         return false;
     }
-    std::map<std::string, MountRecord, std::greater<>> ordered;
-    for (const auto& record : records)
-        ordered.emplace(record.path, record);
-    const auto old_mounts =
-        legacy ? mounts_with_source(config.mount_source) : std::set<std::string>{};
+    const auto detach = [](const std::string& path) {
+        if (umount2(path.c_str(), MNT_DETACH) == 0)
+            return fsutil::unregister_umount(path);
+        mlog("magic: detach failed for " + path + ": " + std::strerror(errno),
+             logging::Level::Error);
+        return false;
+    };
     bool ok = true;
-    for (const auto& [path, record] : ordered) {
-        if (legacy ? !old_mounts.count(path) : !fsutil::mount_matches(record)) {
-            if (!legacy)
-                ok = fsutil::unregister_umount(path) && ok;
-            continue;
-        }
-        if (umount2(path.c_str(), MNT_DETACH) != 0) {
-            mlog("magic: detach failed for " + path + ": " + std::strerror(errno),
+    if (legacy) {
+        std::set<std::string_view, std::greater<>> ordered;
+        for (const auto& record : records)
+            ordered.insert(record.path);
+        const auto old_mounts = mounts_with_source(config.mount_source);
+        if (!old_mounts) {
+            mlog("magic: mountinfo unavailable; preserving legacy mount journal",
                  logging::Level::Error);
-            ok = false;
-        } else {
-            ok = fsutil::unregister_umount(path) && ok;
+            return false;
         }
+        // Legacy journals do not carry mount identities. Keep their historical
+        // path-order fallback and only detach paths with the expected source.
+        for (const auto path : ordered) {
+            if (old_mounts->count(path) != 0)
+                ok = detach(std::string(path)) && ok;
+        }
+    } else {
+        std::set<std::string_view> seen;
+        ok = unwind_magic_mounts(records, [&](const MountRecord& record) {
+            if (!seen.insert(record.path).second)
+                return true;
+            if (!fsutil::mount_matches(record))
+                return fsutil::unregister_umount(record.path);
+            return detach(record.path);
+        });
     }
     if (ok) {
         std::error_code ec;
@@ -707,11 +714,12 @@ std::vector<std::string> active_mounts(const Config& config) {
     bool legacy;
     if (!read_mounts(records, legacy))
         return {};
-    const auto old_mounts =
-        legacy ? mounts_with_source(config.mount_source) : std::set<std::string>{};
+    const auto old_mounts = legacy ? mounts_with_source(config.mount_source) : std::nullopt;
+    if (legacy && !old_mounts)
+        return {};
     std::vector<std::string> paths;
     for (const auto& record : records) {
-        if (legacy ? old_mounts.count(record.path) != 0 : fsutil::mount_matches(record, true))
+        if (legacy ? old_mounts->count(record.path) != 0 : fsutil::mount_matches(record, true))
             paths.push_back(record.path);
     }
     return paths;
@@ -747,16 +755,25 @@ bool mount_modules(const std::vector<ModuleEntry>& modules, const Config& config
     }
 
     const std::string work(std::string_view(config.work_dir));
-    if (!fsutil::prepare_empty_mountpoint(work))
+    if (!fsutil::prepare_empty_mountpoint(work)) {
+        mlog("magic: cannot prepare work mountpoint: " + work, logging::Level::Error);
         return false;
+    }
     if (::mount(config.mount_source.c_str(), work.c_str(), "tmpfs", 0, nullptr) != 0) {
         mlog("magic: work tmpfs failed: " + std::string(std::strerror(errno)),
              logging::Level::Error);
         return false;
     }
-    if (::mount("none", work.c_str(), nullptr, MS_PRIVATE | MS_REC, nullptr) != 0 ||
-        !save_mounts({work})) {
-        umount2(work.c_str(), MNT_DETACH);
+    if (::mount("none", work.c_str(), nullptr, MS_PRIVATE | MS_REC, nullptr) != 0) {
+        const int error = errno;
+        mlog("magic: work tmpfs propagation failed: " + std::string(std::strerror(error)),
+             logging::Level::Error);
+        (void)detach_failed_mount(work);
+        return false;
+    }
+    if (!save_mounts({work})) {
+        mlog("magic: cannot save work mount journal", logging::Level::Error);
+        (void)detach_failed_mount(work);
         return false;
     }
 
@@ -766,6 +783,7 @@ bool mount_modules(const std::vector<ModuleEntry>& modules, const Config& config
     w.committed.push_back(work);
 
     if (!save_mounts(w.committed)) {
+        mlog("magic: cannot save completed mount journal", logging::Level::Error);
         const bool cleaned = rollback(w.committed);
         (void)module_runtime::record_mounts("magic", w.observations, cleaned);
         return false;
