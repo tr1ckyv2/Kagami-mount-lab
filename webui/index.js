@@ -777,8 +777,11 @@ async function handleAction(target) {
       `<label class="text-field">${e(t('hosts.activeLinks'))}<textarea name="sources" rows="9" spellcheck="false">${e(sources)}</textarea></label><p>${e(t('hosts.sourcesApplyHint'))}</p>`,
       async submit(form) {
         await api.saveSources(form.get('sources'));
-        await api.refreshSources();
-        await store.refresh(['hosts']);
+        try {
+          await api.refreshSources();
+        } finally {
+          await store.refresh(['hosts']);
+        }
         showToast(t('ui.nextBoot'));
         return true;
       } });

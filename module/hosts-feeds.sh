@@ -101,7 +101,10 @@ refresh_source() {
         result=$(ulimit -f 65536; fetch "$source_url" "$work/raw" "$work/headers" -H "$condition") || return 1
         case "$result" in
             304:0)
-                if [ -s "$cached" ] && [ "$(cache_identity "$cached")" = "$identity" ]; then return 0; fi
+                if [ -s "$cached" ] && [ "$(cache_identity "$cached")" = "$identity" ]; then
+                    outcome=unchanged
+                    return 0
+                fi
                 result='' ;;
             3*:0) result='' ;;
         esac
@@ -125,6 +128,7 @@ refresh_source() {
     else
         rm -f "$meta" || :
     fi
+    outcome=updated
     return 0
 }
 case "${1:-}" in
@@ -132,8 +136,19 @@ case "${1:-}" in
         cat "$base/hosts.count" 2>/dev/null || echo unknown
         cat "$base/hosts.hours" 2>/dev/null || echo 24
         sources | while IFS= read -r url; do
-            stamp=$(stat -c %Y "$cache/$(key "$url")" 2>/dev/null || echo 0)
-            printf '%s %s\n' "$stamp" "$url"
+            file=$cache/$(key "$url")
+            stamp=0
+            if [ -s "$file" ]; then stamp=$(stat -c %Y "$file" 2>/dev/null || echo 0); fi
+            if [ "${2:-}" = health-v1 ]; then
+                outcome=''
+                if [ -f "$file.outcome" ]; then
+                    IFS= read -r outcome < "$file.outcome" || outcome=''
+                fi
+                case "$outcome" in updated|unchanged|failed) ;; *) outcome=unknown ;; esac
+                printf '%s %s %s\n' "$stamp" "$outcome" "$url"
+            else
+                printf '%s %s\n' "$stamp" "$url"
+            fi
         done ;;
     schedule)
         case "$2" in 0|6|12|24|48|168) ;; *) exit 1 ;; esac
@@ -187,9 +202,14 @@ case "${1:-}" in
         failed=0
         while IFS= read -r url; do
             file=$cache/$(key "$url")
+            outcome=unknown
             if ! refresh_source "$url" "$file" "$tmp"; then
+                outcome=failed
                 echo "Could not refresh $url" >&2
                 failed=1
+            fi
+            if ! (printf '%s\n' "$outcome" > "$tmp/outcome" && mv -f "$tmp/outcome" "$file.outcome"); then
+                rm -f "$file.outcome" || :
             fi
         done < "$tmp/list"
         exit "$failed" ;;

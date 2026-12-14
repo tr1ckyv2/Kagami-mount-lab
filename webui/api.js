@@ -745,7 +745,7 @@ const realApi = {
     await checkedExec(`${dnsCommand} save ${args.map(arg => "'" + shellEscape(arg) + "'").join(' ')}`);
   },
   async hostsStatus() {
-    const feeds = () => checkedExec(`${feedCommand} status`);
+    const feeds = () => checkedExec(`${feedCommand} status health-v1`);
     const settings = () => realApi.readHosts();
     const active = () => exec(`${hostsCommand} status`);
     // None of these reads depends on another. Wait for all three even on
@@ -764,8 +764,13 @@ const realApi = {
     const hasMount = backend(prepared) && backend(mounted);
     const live = runtime.errno === 0 && states.includes(reported) && (!activeState || hasMount)
       ? reported : "unverified";
-    return { mode, conflict, live, prepared: backend(prepared), mounted: backend(mounted), count: /^\d+$/.test(count) ? Number(count) : null, hours: Number(hours), feeds: rows.map(line => {
-      const [stamp, url] = line.split(" "); return { stamp: Number(stamp), url };
+    return { mode, conflict, live, prepared: backend(prepared), mounted: backend(mounted), count: /^\d+$/.test(count) ? Number(count) : null, hours: Number(hours), feeds: rows.flatMap(line => {
+      const match = /^(\d+) (?:(updated|unchanged|failed|unknown) )?(https:\/\/[^\s]+)$/.exec(line);
+      if (!match) return [];
+      const [, timestamp, outcome, url] = match;
+      const stamp = Number(timestamp);
+      return [{ stamp: Number.isSafeInteger(stamp) && stamp <= 8_640_000_000_000 ? stamp : 0,
+        url, ...(outcome && { outcome }) }];
     }) };
   },
   async liveHosts(action) {

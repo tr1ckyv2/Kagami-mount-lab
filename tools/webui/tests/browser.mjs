@@ -1365,6 +1365,20 @@ try {
       { id: "upgrade", mode: "auto", pending: true, rules: [], runtime: { state: "mounted", backend: "overlay" } },
     ] } });
 
+    await runCase(project, "hosts-feed-health", async (page) => {
+      const downloads = page.locator('[data-key="hosts-downloads"]');
+      await downloads.getByText(/Already current/).waitFor();
+      await downloads.getByText(/Refresh failed; previous cache retained/).waitFor();
+      await downloads.getByText(/Refresh failed; no cached list/).waitFor();
+      await downloads.getByText("https://legacy.test/list", {exact: true}).waitFor();
+      assert.equal(await page.evaluate(() => window.__kagamiFixture.commands
+        .filter(command => command.includes("hosts-feeds.sh status health-v1")).length), 1);
+    }, { query: "?tab=hosts", fixture: { hostFeedStatus: [
+      "123", "24", "1730000000 unchanged https://ok.test/list",
+      "1730000000 failed https://cache.test/list", "0 failed https://empty.test/list",
+      "1730000000 https://legacy.test/list",
+    ].join("\n") } });
+
     await runCase(project, "module-mount-review", async (page) => {
       await page.evaluate(() => {
         window.__kagamiFixture.moduleConflicts = [{ file: "/system/etc/test<sample>", modules: ["alpha_fonts", "beta_audio"] }];
