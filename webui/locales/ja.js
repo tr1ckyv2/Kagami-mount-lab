@@ -378,6 +378,7 @@ export default () => ({
   "boot.scope": "これらは報告された兆候であり、Android の起動失敗の原因が特定されたわけではありません。",
   "boot.signal.protection_paused": "ブートループ保護によりマウントが一時停止されていると報告されています。",
   "boot.signal.mount_failed": "今回の起動でマウントコマンドは 0 以外の終了コードを返しました。",
+  "boot.cleanupPreview": "記録との照合：一致 {retained}、未確認 {unmatched}",
   "boot.cleanupIncomplete": "マウントのクリーンアップが未完了",
   "boot.timing": "起動時のマウント処理時間",
   "boot.timing.apks": "APK の準備",

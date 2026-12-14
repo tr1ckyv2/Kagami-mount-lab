@@ -1,10 +1,31 @@
 #include "mount/diagnostics.hpp"
+#include "mount/cleanup_preview.hpp"
 
 #include <cassert>
 #include <sstream>
 
 int main() {
     namespace diagnostics = kagami::mount::diagnostics;
+    std::vector<std::string> samples;
+    const auto probe = [&](const std::string& path, uint64_t id, uint64_t device, uint64_t inode) {
+        samples.push_back(path);
+        // The second attachment's identity changed; its old path is not proof.
+        return path == "/system/a" && id == 10 && device == 2 && inode == 20;
+    };
+    const auto sample = diagnostics::preview_cleanup(
+        "KAGAMI_MOUNTS_V2 current\n10 2 20 \"/system/a\"\n11 2 21 \"/system/b\"\n",
+        "current", probe);
+    assert(sample.status == "journal_sampled" && sample.retained == 1 && sample.unmatched == 1);
+    assert((samples == std::vector<std::string>{"/system/b", "/system/a"}));
+    samples.clear();
+    for (const auto* invalid : {"", "KAGAMI_MOUNTS_V2 prior\n10 2 20 \"/system/a\"\n",
+                                "KAGAMI_MOUNTS_V2 current\n10 2 20 \"/system/a\"\nbad\n",
+                                "KAGAMI_MOUNTS_V2 current\n10 2 20 \"/system/../foreign\"\n",
+                                "KAGAMI_MOUNTS_V2 current\n10 2 20 \"/system/a\"",
+                                "/system/a\n"}) {
+        assert(diagnostics::preview_cleanup(invalid, "current", probe).status == "unverified");
+    }
+    assert(samples.empty());
     diagnostics::LiveCounts counts;
     counts.observe("/proc/self/status", "bind");
     counts.observe("/proc/self", "proc");  // symlink, not a mounted directory target

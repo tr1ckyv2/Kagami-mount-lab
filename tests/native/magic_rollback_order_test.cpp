@@ -24,4 +24,11 @@ int main() {
         return path != "/last";
     }));
     assert(calls == expected);
+    calls.clear();
+    assert(!unwind_magic_mounts(journal, [&](std::string_view path) {
+        (void)accept(path);
+        // Simulate a busy second target. Other owned cleanup remains attempted.
+        return path != "/also";
+    }));
+    assert(calls == expected);
 }

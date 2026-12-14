@@ -378,6 +378,7 @@ export default () => ({
   "boot.scope": "هذه مؤشرات مُبلّغ عنها ولا تؤكد سبب فشل إقلاع Android.",
   "boot.signal.protection_paused": "تفيد الحماية من حلقة الإقلاع بأن التركيب متوقف مؤقتًا.",
   "boot.signal.mount_failed": "أعاد أمر التركيب رمز خروج غير صفري في هذا الإقلاع.",
+  "boot.cleanupPreview": "عينة السجل: {retained} مطابقة، {unmatched} غير مؤكدة",
   "boot.cleanupIncomplete": "تنظيف عمليات التركيب غير مكتمل",
   "boot.timing": "مدد بدء التركيب",
   "boot.timing.apks": "تحضير APK",

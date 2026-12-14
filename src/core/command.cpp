@@ -19,6 +19,7 @@
 #include "mount/backend.hpp"
 #include "mount/conflict_preview.hpp"
 #include "mount/diagnostics.hpp"
+#include "mount/cleanup_preview.hpp"
 #include "mount/kasumi.hpp"
 #include "mount/magic_mount.hpp"
 #include "mount/module_inventory.hpp"
@@ -798,6 +799,37 @@ mount::diagnostics::MountStage current_mount_stage() {
     return stage;
 }
 
+// Diagnostic only: look at a bounded, local journal and the currently visible
+// mount identity. Never detach based on this sample.
+mount::diagnostics::CleanupPreview sample_cleanup(const fs::path& journal, std::string_view boot) {
+    const int fd = open(journal.c_str(), O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW);
+    if (fd < 0) {
+        return {};
+    }
+    struct stat metadata{};
+    if (fstat(fd, &metadata) != 0 || !S_ISREG(metadata.st_mode)) {
+        close(fd);
+        return {};
+    }
+    std::string content;
+    char block[1024];
+    ssize_t count;
+    do {
+        count = read(fd, block, sizeof(block));
+        if (count > 0) {
+            content.append(block, static_cast<std::size_t>(count));
+        }
+    } while (count > 0 && content.size() <= mount::diagnostics::max_cleanup_journal_bytes);
+    close(fd);
+    if (count != 0) {
+        return {};
+    }
+    return mount::diagnostics::preview_cleanup(
+        content, boot, [](const std::string& target, uint64_t id, uint64_t device, uint64_t inode) {
+            return mount::fsutil::mount_matches({"/proc/1/root" + target, id, device, inode});
+        });
+}
+
 void print_boot_mount_diagnostics(output::Context& destination) {
     const auto boot = runtime_boot_id();
     const auto path = runtime_data_dir() / "run";
@@ -817,6 +849,14 @@ void print_boot_mount_diagnostics(output::Context& destination) {
         output::out(destination, "{\"state\":", bounded::quoted(result->state));
         if (result->cleanup_incomplete) {
             output::out(destination, ",\"cleanup_incomplete\":true");
+            const std::string_view name(backend);
+            if (name == "magic" || name == "overlay") {
+                const auto evidence = sample_cleanup(
+                    path / (name == "magic" ? "magic_mounts.list" : "overlay_mounts.list"), boot);
+                output::out(destination, ",\"cleanup_preview\":{\"status\":",
+                            bounded::quoted(evidence.status), ",\"retained\":", evidence.retained,
+                            ",\"unmatched\":", evidence.unmatched, "}");
+            }
         }
         if (std::string_view(backend) == "magic" && result->state != "failed")
             output::out(destination, ",\"module_symlinks_created\":", result->symlinks_created);

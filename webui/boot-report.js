@@ -24,11 +24,23 @@ export function bootReport(resources, includePhase = false) {
   if ([backends?.magic, backends?.overlay].some(result => result?.state === 'failed' && result.cleanup_incomplete === true)) {
     signals.push('cleanup_incomplete');
   }
+  const cleanup = {};
+  for (const backend of ['magic', 'overlay']) {
+    const state = backends?.[backend];
+    if (state?.state !== 'failed' || state.cleanup_incomplete !== true) continue;
+    const evidence = state.cleanup_preview;
+    const retained = count(evidence?.retained);
+    const unmatched = count(evidence?.unmatched);
+    cleanup[backend] = evidence?.status === 'journal_sampled' && retained !== null &&
+      unmatched !== null && retained + unmatched > 0 && retained + unmatched <= 512
+      ? { retained, unmatched } : null;
+  }
   if (resources.recovery?.error || resources.meta?.error) signals.push('snapshot_unavailable');
   const phase = current(resources.meta)?.mount_phase;
   const knownPhase = includePhase && ['start', 'prepare-apks', 'prepare-hosts', 'mount-all', 'mount-finished', 'controller-missing'].includes(phase);
   return { schema_version: 1, signals, mount_status: mountStatus, mount_exit_code: code,
     ...(knownPhase ? { mount_phase: phase } : {}),
     ...(timing ? { timing_ms: timing } : {}),
+    ...(Object.keys(cleanup).length ? { cleanup_preview: cleanup } : {}),
     protection_status: recoveryStatus, unconfirmed_boots: count(recovery?.boot_attempts), threshold: count(recovery?.max_attempts) };
 }

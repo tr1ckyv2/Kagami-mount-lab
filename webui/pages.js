@@ -126,10 +126,13 @@ function bootErrorCard(s) {
   const report = bootReport(s.resources);
   if (!report.signals.length) return '';
   const reasons = `<ul>${report.signals.map(signal => `<li>${e(t(`boot.signal.${signal}`))}</li>`).join('')}</ul>`;
+  const cleanup = info(Object.entries(report.cleanup_preview ?? {}).map(([backend, result]) =>
+    [backend === 'magic' ? 'Magic Mount' : 'OverlayFS',
+      result ? t('boot.cleanupPreview', result) : t('ui.unverified')]));
   const fields = info([[t('ui.bootResult'), t(`boot.mount.${report.mount_status}`)],
     [t('boot.exit'), report.mount_exit_code], [t('ui.unconfirmedBoots'),
       report.unconfirmed_boots === null || report.threshold === null ? null : `${report.unconfirmed_boots} / ${report.threshold}`]]);
-  return section(t('boot.title'), `<p class="supporting">${e(t('boot.scope'))}</p>${reasons}${fields}<div class="toolbar" style="flex-wrap:wrap">${button('copy-boot-report', t('boot.copy'))}${button('open-boot-logs', t('boot.openLogs'))}</div>`, { key: 'boot-error' });
+  return section(t('boot.title'), `<p class="supporting">${e(t('boot.scope'))}</p>${reasons}${fields}${cleanup}<div class="toolbar" style="flex-wrap:wrap">${button('copy-boot-report', t('boot.copy'))}${button('open-boot-logs', t('boot.openLogs'))}</div>`, { key: 'boot-error' });
 }
 
 function status(s) {
