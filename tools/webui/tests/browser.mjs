@@ -1060,6 +1060,29 @@ try {
       await page.waitForFunction(() => !new URL(location.href).searchParams.has("view"));
     });
 
+    await runCase(project, "large-log-search-narrows-and-restores-results", async page => {
+      const text = Array.from({ length: 1000 }, (_, i) =>
+        i === 999 ? "[ERROR] Retry operation <img src=x>" : "[INFO] Loading fixture " + i).join("\n");
+      await page.evaluate(text => { window.__kagamiFixture.logs = text; }, text);
+      await openView(page, "logs");
+      const output = page.locator("#log-results pre");
+      await output.waitFor();
+      assert.equal(await output.textContent(), text);
+      const input = page.locator('[data-field="log-search"]');
+      await input.fill("retry");
+      await page.waitForFunction(() => document.querySelector("#log-results pre")?.textContent === "[ERROR] Retry operation <img src=x>");
+      await input.fill("retry missing");
+      await output.waitFor({ state: "hidden" });
+      await input.fill("RETRY");
+      await output.waitFor();
+      assert.equal(await output.textContent(), "[ERROR] Retry operation <img src=x>");
+      assert.equal(await page.locator("#log-results img").count(), 0);
+      await input.fill("");
+      await page.waitForFunction(() => document.querySelector("#log-results pre")?.textContent.split("\n").length === 1000);
+      assert.equal(await output.textContent(), text);
+      assert.equal(await input.evaluate(element => document.activeElement === element), true);
+    });
+
     await runCase(project, "language-focus-and-active-tab-noop", async page => {
       await navigate(page, "settings");
       await page.evaluate(() => {
