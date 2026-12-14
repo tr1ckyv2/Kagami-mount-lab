@@ -60,7 +60,9 @@ const factories = {
       "feed": "Feed entry",
       "none": "No Kagami rule",
       "stock": "Stock Hosts match",
-      "busy": "Hosts operation busy"
+      "busy": "Hosts operation busy",
+      "checked": "Last checked",
+      "succeeded": "Last success"
     },
     "bootInventory": {
       "title": "Changes since a successful boot",
@@ -413,7 +415,9 @@ const factories = {
       "feed": "来源条目",
       "none": "无 Kagami 规则",
       "stock": "匹配原始 Hosts",
-      "busy": "Hosts 操作繁忙"
+      "busy": "Hosts 操作繁忙",
+      "checked": "上次检查",
+      "succeeded": "上次成功"
     },
     "bootInventory": {
       "title": "与成功启动比较",
@@ -766,7 +770,9 @@ const factories = {
       "feed": "來源項目",
       "none": "無 Kagami 規則",
       "stock": "符合原始 Hosts",
-      "busy": "Hosts 操作忙碌"
+      "busy": "Hosts 操作忙碌",
+      "checked": "上次檢查",
+      "succeeded": "上次成功"
     },
     "bootInventory": {
       "title": "與成功開機比較",
@@ -1119,7 +1125,9 @@ const factories = {
       "feed": "Entrée de flux",
       "none": "Aucune règle Kagami",
       "stock": "Entrée Hosts d’origine",
-      "busy": "Opération Hosts en cours"
+      "busy": "Opération Hosts en cours",
+      "checked": "Dernière vérification",
+      "succeeded": "Dernier succès"
     },
     "bootInventory": {
       "title": "Changements depuis un démarrage réussi",
@@ -1467,7 +1475,9 @@ const factories = {
       "feed": "Entrada de fuente",
       "none": "Sin regla de Kagami",
       "stock": "Coincide con Hosts original",
-      "busy": "Hosts ocupado"
+      "busy": "Hosts ocupado",
+      "checked": "Última comprobación",
+      "succeeded": "Último éxito"
     },
     "bootInventory": {
       "title": "Cambios desde un arranque correcto",
@@ -1810,7 +1820,9 @@ const factories = {
       "feed": "Запись из списка",
       "none": "Нет правила Kagami",
       "stock": "Совпадение в системном Hosts",
-      "busy": "Hosts занят"
+      "busy": "Hosts занят",
+      "checked": "Последняя проверка",
+      "succeeded": "Последний успех"
     },
     "bootInventory": {
       "title": "Изменения после успешной загрузки",
@@ -2153,7 +2165,9 @@ const factories = {
       "feed": "フィードのエントリ",
       "none": "Kagami ルールなし",
       "stock": "標準 Hosts に一致",
-      "busy": "Hosts の処理中"
+      "busy": "Hosts の処理中",
+      "checked": "最終確認",
+      "succeeded": "最終成功"
     },
     "bootInventory": {
       "title": "正常起動後の変更",
@@ -2496,7 +2510,9 @@ const factories = {
       "feed": "피드 항목",
       "none": "Kagami 규칙 없음",
       "stock": "기본 Hosts에 있음",
-      "busy": "Hosts 작업 중"
+      "busy": "Hosts 작업 중",
+      "checked": "마지막 확인",
+      "succeeded": "마지막 성공"
     },
     "bootInventory": {
       "title": "성공한 부팅 이후 변경 사항",
@@ -2839,7 +2855,9 @@ const factories = {
       "feed": "إدخال من مصدر",
       "none": "لا توجد قاعدة Kagami",
       "stock": "مطابقة Hosts الأصلي",
-      "busy": "عملية Hosts قيد التنفيذ"
+      "busy": "عملية Hosts قيد التنفيذ",
+      "checked": "آخر تحقق",
+      "succeeded": "آخر نجاح"
     },
     "bootInventory": {
       "title": "التغييرات منذ إقلاع ناجح",

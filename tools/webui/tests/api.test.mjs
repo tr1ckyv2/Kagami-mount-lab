@@ -581,7 +581,7 @@ test("async Hosts status starts all independent reads and joins their results", 
   const { api } = await loadApi(() => { throw new Error("legacy exec should not run"); });
   const pending = new Map();
   globalThis.ksu = { spawn(command, _args, _options, reference) {
-    const key = command.endsWith("hosts-feeds.sh status health-v2") ? "feeds" :
+    const key = command.endsWith("hosts-feeds.sh status health-v3") ? "feeds" :
       command.endsWith("hosts.sh read") ? "settings" : command.endsWith("hosts.sh status") ? "runtime" : command;
     pending.set(key, (status, lines = []) => {
       const callback = Function(`return ${reference}`)();
@@ -592,12 +592,12 @@ test("async Hosts status starts all independent reads and joins their results", 
   const result = api.hostsStatus();
   assert.deepEqual([...pending.keys()], ["feeds", "settings", "runtime"]);
   pending.get("runtime")(0, ["loaded kasumi kasumi"]);
-  pending.get("feeds")(0, ["305441", "24", "12 https://example.test/hosts",
+  pending.get("feeds")(0, ["305441", "24", "12 30 29 unchanged unknown https://example.test/hosts",
     "20 failed timeout https://other.test/hosts", "0 failed https://empty.test/hosts", "4 invalid https://bad.test/hosts"]);
   pending.get("settings")(0, ["provider=", "kasumi"]);
   assert.deepEqual(await result, {
     mode: "kasumi", conflict: "", live: "loaded", prepared: "kasumi", mounted: "kasumi",
-    count: 305441, hours: 24, feeds: [{stamp: 12, url: "https://example.test/hosts"},
+    count: 305441, hours: 24, feeds: [{stamp: 12, checked: 30, succeeded: 29, outcome: "unchanged", url: "https://example.test/hosts"},
       {stamp: 20, outcome: "failed", reason: "timeout", url: "https://other.test/hosts"},
       {stamp: 0, outcome: "failed", url: "https://empty.test/hosts"}],
   });
@@ -622,4 +622,17 @@ test("ordinary backend saves reject a stale expected mode", async () => {
   assert.equal(data.modes.visible, "overlay");
   await api.setModuleMode("visible", "none", "overlay");
   assert.equal(data.modes.visible, "none");
+});
+
+test("Hosts origin is on demand and accepts only bounded sanitized rows", async () => {
+  let response = "reason allow\nstock\nfeed 2 data.example";
+  const { api } = await loadApi(command => {
+    assert.match(command, /hosts\.sh inspect-domain-why 'domain\.example'$/);
+    return { stdout: response };
+  });
+  assert.deepEqual(await api.explainHostsDomain("domain.example"), {
+    reason: "allow", stock: true, sources: [{ index: 2, host: "data.example" }],
+  });
+  response = "reason feed\nfeed 3 https://example.test/token";
+  await assert.rejects(api.explainHostsDomain("domain.example"), /invalid hosts feed/i);
 });

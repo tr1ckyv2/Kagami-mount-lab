@@ -779,7 +779,7 @@ const realApi = {
     await checkedExec(`${dnsCommand} save ${args.map(arg => "'" + shellEscape(arg) + "'").join(' ')}`);
   },
   async hostsStatus() {
-    const feeds = () => checkedExec(`${feedCommand} status health-v2`);
+    const feeds = () => checkedExec(`${feedCommand} status health-v3`);
     const settings = () => realApi.readHosts();
     const active = () => exec(`${hostsCommand} status`);
     // None of these reads depends on another. Wait for all three even on
@@ -799,11 +799,14 @@ const realApi = {
     const live = runtime.errno === 0 && states.includes(reported) && (!activeState || hasMount)
       ? reported : "unverified";
     return { mode, conflict, live, prepared: backend(prepared), mounted: backend(mounted), count: /^\d+$/.test(count) ? Number(count) : null, hours: Number(hours), feeds: rows.flatMap(line => {
-      const match = /^(\d+) (?:(updated|unchanged|failed|unknown) (?:(timeout|network|http|invalid|disk|unknown) )?)?(https:\/\/[^\s]+)$/.exec(line);
+      const match = /^(\d+) (?:(\d+) (\d+) )?(?:(updated|unchanged|failed|unknown) (?:(timeout|network|http|invalid|disk|unknown) )?)?(https:\/\/[^\s]+)$/.exec(line);
       if (!match) return [];
-      const [, timestamp, outcome, reason, url] = match;
-      const stamp = Number(timestamp);
-      return [{ stamp: Number.isSafeInteger(stamp) && stamp <= 8_640_000_000_000 ? stamp : 0,
+      const [, timestamp, checked, succeeded, outcome, reason, url] = match;
+      const time = value => {
+        const parsed = Number(value);
+        return Number.isSafeInteger(parsed) && parsed >= 0 && parsed <= 8_640_000_000_000 ? parsed : 0;
+      };
+      return [{ stamp: time(timestamp), ...(checked && { checked: time(checked), succeeded: time(succeeded) }),
         url, ...(outcome && { outcome }), ...(outcome === "failed" && reason && { reason }) }];
     }) };
   },
