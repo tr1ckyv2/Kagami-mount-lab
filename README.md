@@ -4,7 +4,7 @@
   <img src="./banner.jpg" alt="Kagami Mount Lab" width="100%">
 </p>
 
-An Android metamodule for systemless module mounting with **Kasumi, OverlayFS, or Magic Mount**, plus hosts-based ad blocking and an offline WebUI.
+A KernelSU metamodule powered by **Kasumi’s kernel-level VFS engine** for systemless module mounting and hosts-based ad blocking on supported kernels. OverlayFS and Magic Mount are also available where supported.
 
 [Stable releases](https://github.com/tr1ckyv2/Kagami-mount-lab/releases) · [Telegram CI builds](https://t.me/tr1ckyscrappylab) · [Discussion](https://t.me/tr1ckyscrappyworks) · [Actions](https://github.com/tr1ckyv2/Kagami-mount-lab/actions)
 
