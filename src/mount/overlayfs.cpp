@@ -1,4 +1,5 @@
 #include "mount/overlayfs.hpp"
+#include "core/directory.hpp"
 #include "core/mount_table.hpp"
 #include "core/runtime.hpp"
 
@@ -6,6 +7,7 @@
 #include "mount/backend.hpp"
 #include "mount/module_runtime.hpp"
 #include "mount/mount_fs.hpp"
+#include "mount/overlay_preflight.hpp"
 #include "mount/storage.hpp"
 
 #include <dirent.h>
@@ -26,6 +28,7 @@
 #include <set>
 
 #include <string>
+#include <utility>
 #include <vector>
 
 // The new mount API (fsopen/fsconfig/fsmount/move_mount). bionic doesn't wrap
@@ -226,17 +229,35 @@ bool select_layers(const std::vector<std::string>& roots, const std::string& rel
 // Mount an overlay at dest: lower_dirs stacked over lowest, with an optional
 // writable upper/work layer. Tries the fsopen API (no length limit on the
 // lowerdir list) and falls back to classic mount(2).
-bool mount_overlayfs(const std::vector<std::string>& lower_dirs, const std::string& lowest,
+bool mount_overlayfs(LayerSelection selected, const std::string& lowest,
                      const std::string& upperdir, const std::string& workdir,
                      const std::string& dest, Argument source, std::vector<AttachedMount>& attached,
-                     Observation& observation, bool include_stock = true) {
-    LayerSelection selected;
-    if (!select_layers(lower_dirs, "", selected) || selected.dirs.empty())
+                     Observation& observation) {
+    if (selected.dirs.empty()) {
+        mlog("overlay: no usable lower layers for " + dest, logging::Level::Error);
         return false;
+    }
+    const auto error = check_writable_layers(upperdir, workdir);
+    if (error.stage) {
+        mlog(std::string("overlay: invalid ") + error.stage + " for " + dest + ": " +
+                 std::strerror(error.number),
+             logging::Level::Error);
+        return false;
+    }
+    const bool writable = !upperdir.empty();
     observation.mounts.push_back(
         {dest, layer_owners(observation.content_dir, selected.dirs), false, false, {}});
-    include_stock = include_stock && selected.include_stock;
-    if (include_stock) {
+    if (selected.include_stock) {
+        struct stat stock{};
+        if (stat(lowest.c_str(), &stock) != 0) {
+            mlog("overlay: stock layer for " + dest + ": " + std::strerror(errno),
+                 logging::Level::Error);
+            return false;
+        }
+        if (!S_ISDIR(stock.st_mode)) {
+            mlog("overlay: stock layer is not a directory for " + dest, logging::Level::Error);
+            return false;
+        }
         selected.dirs.push_back(lowest);
     } else if (selected.dirs.size() == 1) {
         // A read-only OverlayFS mount needs at least two lower directories.
@@ -252,42 +273,47 @@ bool mount_overlayfs(const std::vector<std::string>& lower_dirs, const std::stri
         lowerdir += dir;
     }
 
-    std::error_code writable_error;
-    const bool writable = !upperdir.empty() && !workdir.empty() &&
-                          fs::exists(upperdir, writable_error) &&
-                          fs::exists(workdir, writable_error);
-    if (writable_error) {
-        errno = writable_error.value();
-        return false;
-    }
-
-    const int fsfd = sys_fsopen("overlay", kFsopenCloexec);
-    if (fsfd >= 0) {
-        bool ok = sys_fsconfig(fsfd, kFsconfigSetString, "lowerdir", lowerdir.c_str(), 0) == 0;
-        if (ok && writable) {
-            ok = sys_fsconfig(fsfd, kFsconfigSetString, "upperdir", upperdir.c_str(), 0) == 0 &&
-                 sys_fsconfig(fsfd, kFsconfigSetString, "workdir", workdir.c_str(), 0) == 0;
-        }
-        if (ok) {
-            ok = sys_fsconfig(fsfd, kFsconfigSetString, "source", source.c_str(), 0) == 0;
-        }
-        if (ok) {
-            ok = sys_fsconfig(fsfd, kFsconfigCmdCreate, nullptr, nullptr, 0) == 0;
-        }
-        const int mfd = ok ? sys_fsmount(fsfd, kFsmountCloexec, 0) : -1;
-        if (mfd >= 0) {
-            const bool moved =
-                sys_move_mount(mfd, "", AT_FDCWD, dest.c_str(), kMoveMountEmptyPath) == 0;
-            close(mfd);
-            close(fsfd);
-            if (moved) {
-                return record_mount(dest, attached, true, &observation);
-            }
+    const char* failed_stage = "fsopen";
+    int modern_error = 0;
+    bool moved = false;
+    {
+        const posix::Fd context(sys_fsopen("overlay", kFsopenCloexec));
+        if (context.get() < 0) {
+            modern_error = errno;
         } else {
-            close(fsfd);
+            const auto option = [&](const char* key, const char* value) {
+                if (sys_fsconfig(context.get(), kFsconfigSetString, key, value, 0) == 0)
+                    return true;
+                failed_stage = key;
+                modern_error = errno;
+                return false;
+            };
+            if (option("lowerdir", lowerdir.c_str()) &&
+                (!writable ||
+                 (option("upperdir", upperdir.c_str()) && option("workdir", workdir.c_str()))) &&
+                option("source", source.c_str())) {
+                failed_stage = "fsconfig create";
+                if (sys_fsconfig(context.get(), kFsconfigCmdCreate, nullptr, nullptr, 0) != 0) {
+                    modern_error = errno;
+                } else {
+                    const posix::Fd mount_fd(sys_fsmount(context.get(), kFsmountCloexec, 0));
+                    if (mount_fd.get() < 0) {
+                        failed_stage = "fsmount";
+                        modern_error = errno;
+                    } else if (sys_move_mount(mount_fd.get(), "", AT_FDCWD, dest.c_str(),
+                                              kMoveMountEmptyPath) == 0) {
+                        moved = true;
+                    } else {
+                        failed_stage = "move_mount";
+                        modern_error = errno;
+                    }
+                }
+            }
         }
     }
 
+    if (moved)
+        return record_mount(dest, attached, true, &observation);
     std::string data = "lowerdir=" + lowerdir;
     if (writable) {
         data += ",upperdir=" + upperdir + ",workdir=" + workdir;
@@ -295,7 +321,11 @@ bool mount_overlayfs(const std::vector<std::string>& lower_dirs, const std::stri
     if (::mount(source.c_str(), dest.c_str(), "overlay", 0, data.c_str()) == 0) {
         return record_mount(dest, attached, true, &observation);
     }
-    mlog("overlay: mount " + dest + " failed: " + std::strerror(errno), logging::Level::Error);
+    const int legacy_error = errno;
+    const std::string legacy_message = std::strerror(legacy_error);
+    mlog(std::string("overlay: ") + dest + ": " + failed_stage + " failed (" +
+             std::strerror(modern_error) + "); mount(2) failed (" + legacy_message + ")",
+         logging::Level::Error);
     return false;
 }
 
@@ -320,9 +350,11 @@ bool rbind_mount(const std::string& src, const std::string& dst,
 
 // Mount points strictly under root (a sub-mount shadowed once we overlay root),
 // sorted shallowest-first.
-std::vector<std::string> child_mounts(const std::string& root) {
+bool child_mounts(const std::string& root, std::vector<std::string>& children) {
     std::set<std::string> found;
     std::ifstream in("/proc/self/mountinfo");
+    if (!in)
+        return false;
     std::string line;
     while (std::getline(in, line)) {
         std::string_view fields(line);
@@ -337,7 +369,10 @@ std::vector<std::string> child_mounts(const std::string& root) {
             found.insert(mp);
         }
     }
-    return {found.begin(), found.end()};
+    if (in.bad() || !in.eof())
+        return false;
+    children.assign(found.begin(), found.end());
+    return true;
 }
 
 // Re-establish a sub-mount that the root overlay just shadowed: overlay the
@@ -351,8 +386,8 @@ bool mount_overlay_child(const std::string& mount_point, const std::string& rela
         return false;
     if (selected.dirs.empty())
         return !selected.include_stock || rbind_mount(stock, mount_point, attached);
-    return mount_overlayfs(selected.dirs, stock, "", "", mount_point, source, attached, observation,
-                           selected.include_stock);
+    return mount_overlayfs(std::move(selected), stock, "", "", mount_point, source, attached,
+                           observation);
 }
 
 // Overlay module_roots over the stock partition at root, then re-overlay every
@@ -367,18 +402,21 @@ bool mount_overlay(const std::string& root, const std::vector<std::string>& modu
         return false;
     }
     const std::string stock = ".";
-    const std::vector<std::string> children = child_mounts(root);
-    observation.batch_limit = children.empty() ? 0 : capture_batch_limit();
     LayerSelection selected;
-    if (!select_layers(module_roots, "", selected))
+    if (!select_layers(module_roots, "", selected)) {
+        mlog("overlay: could not inspect lower layers for " + root, logging::Level::Error);
         return false;
-
-    if (!mount_overlayfs(module_roots, stock, upperdir, workdir, root, source, attached,
+    }
+    std::vector<std::string> children;
+    if (selected.include_stock && !child_mounts(root, children)) {
+        mlog("overlay: mountinfo unavailable for " + root, logging::Level::Error);
+        return false;
+    }
+    observation.batch_limit = children.empty() ? 0 : capture_batch_limit();
+    if (!mount_overlayfs(std::move(selected), stock, upperdir, workdir, root, source, attached,
                          observation)) {
         return false;
     }
-    if (!selected.include_stock)
-        return true;
     for (const auto& mp : children) {
         const std::string relative = mp.substr(root.size());
         const std::string stock_child = stock + relative;
@@ -432,73 +470,72 @@ bool add_leaf(std::map<std::string, std::vector<std::string>>& ops, const std::s
     return true;
 }
 
-// Emit depth-1 leaves under a partition root: every subdirectory of subroot
-// becomes an overlay at <mount>/<child>. The partition root itself is NEVER
-// overlaid — doing so shadows its bind sub-mounts (e.g. /system/vendor, or
-// /vendor's qcrild tree) and breaks the device. Deeper sub-mounts under a leaf
-// are re-established at mount time by mount_overlay's child handling.
-bool plan_partition_root(std::map<std::string, std::vector<std::string>>& ops,
-                         const std::string& subroot, const std::string& mount) {
-    const std::unique_ptr<DIR, decltype(&closedir)> d(opendir(subroot.c_str()), closedir);
-    if (!d) {
-        return true;
+// Missing optional trees are normal; unreadable or interrupted scans must not
+// produce a partially valid plan which could shadow stock content.
+template <typename Visit>
+bool visit_layer_dirs(const std::string& root, Visit&& visit) {
+    const std::unique_ptr<DIR, decltype(&closedir)> dir(opendir(root.c_str()), closedir);
+    if (!dir) {
+        const int error = errno;
+        if (error == ENOENT || error == ENOTDIR)
+            return true;
+        mlog("overlay: open layer " + root + ": " + std::strerror(error), logging::Level::Error);
+        return false;
     }
-    std::error_code ec;
-    struct dirent* e;
-    while ((e = readdir(d.get())) != nullptr) {
-        if (std::strcmp(e->d_name, ".") == 0 || std::strcmp(e->d_name, "..") == 0) {
+    for (;;) {
+        errno = 0;
+        const auto* entry = readdir(dir.get());
+        if (!entry) {
+            const int error = errno;
+            if (error == 0)
+                return true;
+            mlog("overlay: read layer " + root + ": " + std::strerror(error),
+                 logging::Level::Error);
+            return false;
+        }
+        const std::string_view name(entry->d_name);
+        if (name == "." || name == "..")
             continue;
-        }
-        const std::string layer = subroot + "/" + e->d_name;
+        const std::string layer = root + "/" + entry->d_name;
+        std::error_code ec;
         if (fs::is_directory(layer, ec)) {
-            if (!add_leaf(ops, mount + "/" + e->d_name, layer))
+            if (!visit(entry->d_name, layer))
                 return false;
+        } else if (ec && ec != std::errc::no_such_file_or_directory &&
+                   ec != std::errc::not_a_directory) {
+            mlog("overlay: inspect layer " + layer + ": " + ec.message(), logging::Level::Error);
+            return false;
         }
     }
-    return true;
 }
 
-// Build the leaf overlay plan for all enabled modules. Module content lives at
-// content_dir/<id>/<part>. Under system/, managed children (vendor/product/...)
-// remap to /<part>; other system/ children and top-level partition trees become
-// depth-1 leaves. Leaves are grouped by target so multiple modules stack.
+// Emit depth-1 leaves only, never the partition root itself.
+bool plan_partition_root(std::map<std::string, std::vector<std::string>>& ops,
+                         const std::string& subroot, const std::string& mount) {
+    return visit_layer_dirs(subroot, [&](const char* name, const std::string& layer) {
+        return add_leaf(ops, mount + "/" + name, layer);
+    });
+}
+
+// Under system/, managed children (vendor/product/...) remap to /<part>.
+// Other children and top-level partition trees become depth-1 leaves.
 bool plan_overlays(const std::string& content_dir, const std::vector<std::string>& enabled,
                    Arguments parts, std::map<std::string, std::vector<std::string>>& ops) {
-    std::error_code ec;
     for (const auto& id : enabled) {
-        const std::string mbase = (fs::path(content_dir) / id).string();
-
-        const std::string sysroot = mbase + "/system";
-        const std::unique_ptr<DIR, decltype(&closedir)> d(opendir(sysroot.c_str()), closedir);
-        if (d) {
-            struct dirent* e;
-            while ((e = readdir(d.get())) != nullptr) {
-                if (std::strcmp(e->d_name, ".") == 0 || std::strcmp(e->d_name, "..") == 0) {
-                    continue;
-                }
-                const std::string child = sysroot + "/" + e->d_name;
-                if (!fs::is_directory(child, ec)) {
-                    continue;
-                }
-                if (is_sub_partition(e->d_name, parts)) {
-                    if (!plan_partition_root(ops, child, std::string("/") + e->d_name))
-                        return false;
-                } else {
-                    if (!add_leaf(ops, (fs::path("/system") / e->d_name).string(), child))
-                        return false;
-                }
-            }
-        }
-
-        for (const auto& p : parts) {
-            if (p == "system") {
+        const auto base = fs::path(content_dir) / id;
+        if (!visit_layer_dirs(
+                (base / "system").string(), [&](const char* name, const std::string& child) {
+                    if (is_sub_partition(name, parts))
+                        return plan_partition_root(ops, child, std::string("/") + name);
+                    return add_leaf(ops, std::string("/system/") + name, child);
+                }))
+            return false;
+        for (const auto& part : parts) {
+            if (part == "system")
                 continue;
-            }
-            const std::string top = (fs::path(mbase) / std::string_view(p)).string();
-            if (fs::is_directory(top, ec)) {
-                if (!plan_partition_root(ops, top, fsutil::partition_mount_point(p)))
-                    return false;
-            }
+            const auto top = (base / std::string_view(part)).string();
+            if (!plan_partition_root(ops, top, fsutil::partition_mount_point(part)))
+                return false;
         }
     }
     return true;
@@ -712,7 +749,17 @@ bool mount_modules(const std::vector<ModuleEntry>& modules, const Config& config
         return false;
     std::vector<AttachedMount> attached;
     Observation observation{base.content_dir, {}, {}, {}};
-    bool ok = !ops.empty();
+    if (ops.empty()) {
+        mlog("overlay: no mountable leaves in the plan", logging::Level::Warning);
+        return false;
+    }
+    const posix::Fd original_workdir(open(".", O_PATH | O_DIRECTORY | O_CLOEXEC));
+    if (original_workdir.get() < 0) {
+        mlog("overlay: could not preserve working directory: " + std::string(std::strerror(errno)),
+             logging::Level::Error);
+        return false;
+    }
+    bool ok = true;
     for (const auto& [target, layers] : ops) {
         if (layers.empty())
             continue;
@@ -734,12 +781,19 @@ bool mount_modules(const std::vector<ModuleEntry>& modules, const Config& config
             break;
         }
     }
+    if (fchdir(original_workdir.get()) != 0) {
+        mlog("overlay: could not restore working directory: " + std::string(std::strerror(errno)),
+             logging::Level::Error);
+        ok = false;
+    }
     if (ok) {
         std::vector<std::string> paths;
         for (const auto& entry : attached)
             if (entry.registered)
                 paths.push_back(entry.path);
         ok = fsutil::write_mount_journal(overlay_journal(), paths);
+        if (!ok)
+            mlog("overlay: mount journal commit failed; rolling back", logging::Level::Error);
     }
     if (!ok) {
         bool cleaned = true;
