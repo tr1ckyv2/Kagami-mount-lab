@@ -7,6 +7,7 @@
 #include "mount/backend.hpp"
 #include "mount/module_runtime.hpp"
 #include "mount/mount_fs.hpp"
+#include "mount/overlay_mountinfo.hpp"
 #include "mount/overlay_preflight.hpp"
 #include "mount/storage.hpp"
 
@@ -174,9 +175,6 @@ bool record_mount(const std::string& target, std::vector<AttachedMount>& attache
     return attached.back().registered;
 }
 
-bool starts_with(const std::string& s, const std::string& prefix) {
-    return s.size() >= prefix.size() && s.compare(0, prefix.size(), prefix) == 0;
-}
 }  // namespace
 
 struct LayerSelection {
@@ -348,33 +346,6 @@ bool rbind_mount(const std::string& src, const std::string& dst,
            record_mount(dst, attached, false);
 }
 
-// Mount points strictly under root (a sub-mount shadowed once we overlay root),
-// sorted shallowest-first.
-bool child_mounts(const std::string& root, std::vector<std::string>& children) {
-    std::set<std::string> found;
-    std::ifstream in("/proc/self/mountinfo");
-    if (!in)
-        return false;
-    std::string line;
-    while (std::getline(in, line)) {
-        std::string_view fields(line);
-        for (int i = 0; i < 4; ++i)
-            (void)mount_table::next_token(fields);
-        const auto path = mount_table::next_token(fields);
-        if (path.empty()) {
-            continue;
-        }
-        const std::string mp = fsutil::decode_mount_path(std::string(path));
-        if (mp != root && starts_with(mp, root + "/")) {
-            found.insert(mp);
-        }
-    }
-    if (in.bad() || !in.eof())
-        return false;
-    children.assign(found.begin(), found.end());
-    return true;
-}
-
 // Re-establish a sub-mount that the root overlay just shadowed: overlay the
 // modules that touch it on top of the stock content, or bind the stock back.
 bool mount_overlay_child(const std::string& mount_point, const std::string& relative,
@@ -408,9 +379,12 @@ bool mount_overlay(const std::string& root, const std::vector<std::string>& modu
         return false;
     }
     std::vector<std::string> children;
-    if (selected.include_stock && !child_mounts(root, children)) {
-        mlog("overlay: mountinfo unavailable for " + root, logging::Level::Error);
-        return false;
+    if (selected.include_stock) {
+        std::ifstream mountinfo("/proc/self/mountinfo");
+        if (!collect_child_mounts(mountinfo, root, children)) {
+            mlog("overlay: mountinfo unavailable for " + root, logging::Level::Error);
+            return false;
+        }
     }
     observation.batch_limit = children.empty() ? 0 : capture_batch_limit();
     if (!mount_overlayfs(std::move(selected), stock, upperdir, workdir, root, source, attached,

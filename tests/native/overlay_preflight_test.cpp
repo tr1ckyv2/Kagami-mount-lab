@@ -1,11 +1,42 @@
 #include "mount/overlay_preflight.hpp"
+#include "mount/overlay_mountinfo.hpp"
 
 #include <cassert>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <sstream>
+
+namespace {
+void mountinfo_children() {
+    using kagami::mount::overlay::collect_child_mounts;
+    const std::string mountinfo = "1 0 0:1 / /system rw - ext4 /dev/a rw\n"
+                                  "2 1 0:2 / /system_backup/not-a-child rw - tmpfs none rw\n"
+                                  "3 1 0:3 / /system/x/z rw - tmpfs none rw\n"
+                                  "4 1 0:4 / /system/x rw - tmpfs none rw\n"
+                                  "5 1 0:5 / /system/x rw - tmpfs none rw\n"
+                                  "6 1 0:6 / /system/space\\040name rw - tmpfs none rw\n"
+                                  "7 1 0:7 / /system/slash\\134name rw - tmpfs none rw\n"
+                                  "8 1 0:8 / /system/space\\040name/child rw - tmpfs none rw\n"
+                                  "malformed";
+    std::istringstream input(mountinfo);
+    std::vector<std::string> paths{"old data"};
+    assert(collect_child_mounts(input, "/system", paths));
+    assert((paths == std::vector<std::string>{"/system/slash\\name", "/system/space name",
+                                              "/system/space name/child", "/system/x",
+                                              "/system/x/z"}));
+    std::istringstream nested(mountinfo);
+    assert(collect_child_mounts(nested, "/system/space name", paths));
+    assert((paths == std::vector<std::string>{"/system/space name/child"}));
+    std::istringstream damaged(mountinfo);
+    damaged.setstate(std::ios_base::badbit);
+    assert(!collect_child_mounts(damaged, "/system", paths));
+    assert((paths == std::vector<std::string>{"/system/space name/child"}));
+}
+}  // namespace
 
 int main() {
+    mountinfo_children();
     namespace fs = std::filesystem;
     using kagami::mount::overlay::check_writable_layers;
     auto pattern = (fs::temp_directory_path() / "kagami-overlay-XXXXXX").string();
