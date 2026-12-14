@@ -911,6 +911,22 @@ try {
       assert.equal(await page.locator(selector("module-detail")).count(), 1);
     }, { query: "?tab=modules" });
 
+    await runCase(project, "startup-reads-only-the-open-tab", async page => {
+      await page.locator(selector("module-detail")).first().waitFor();
+      const commands = () => page.evaluate(() => window.__kagamiFixture.commands);
+      const startup = (await commands()).join("\n");
+      assert.match(startup, /module list/);
+      assert.match(startup, /kasumi conflicts/);
+      assert.doesNotMatch(startup, /config show|api storage|api system|recovery status|api meta/);
+      await navigate(page, "status");
+      await page.getByText("Monitoring", { exact: true }).waitFor();
+      await page.waitForFunction(() => !document.querySelector('[data-action="refresh"]').disabled);
+      const status = (await commands()).join("\n");
+      assert.match(status, /api storage/);
+      assert.match(status, /api system/);
+      assert.match(status, /recovery status/);
+    }, { query: "?tab=modules" });
+
     await runCase(project, "hidden-view-pauses-poll-and-resumes-once", async page => {
       await page.locator(selector("module-detail")).first().waitFor();
       const scans = () => page.evaluate(() => window.__kagamiFixture.commands.filter(cmd => cmd.includes("module list")).length);

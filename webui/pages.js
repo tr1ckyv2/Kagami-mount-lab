@@ -798,6 +798,6 @@ export function pageTitle(s) {
   return t(s.route.view ? VIEW_LABELS[s.route.view] : TABS.find(tab => tab.id === s.route.tab).label);
 }
 export function pageResources(route) {
-  const byView = { 'kernel-diagnostics': ['system', 'lkm'], workspaces: ['workspaces', 'workspaceFixture'], 'offline-report': [], module: ['modules'], lkm: ['lkm'], hide: ['userRules', 'rules'], rules: ['rules'], diagnostics: ['system'], storage: ['config', 'storage'], partitions: ['config', 'system'], logs: ['logs'], conflicts: ['conflicts'], 'mount-outcomes': ['modules', 'lkm', 'system'], about: ['meta'] };
+  const byView = { 'kernel-diagnostics': ['system', 'lkm'], workspaces: ['workspaces', 'workspaceFixture'], 'offline-report': [], module: ['modules', 'system'], lkm: ['lkm'], hide: ['userRules', 'rules', 'system'], rules: ['rules'], diagnostics: ['system', 'meta', 'config'], storage: ['config', 'storage'], partitions: ['config', 'system'], logs: ['logs'], conflicts: ['conflicts', 'modules'], 'mount-outcomes': ['modules', 'lkm', 'system'], about: ['meta'] };
   return byView[route.view] || ({ status: ['meta', 'system', 'modules', 'storage', 'lkm', 'recovery'], modules: ['modules'], hosts: ['hosts', 'dns', 'config', 'system', 'lkm'], kasumi: ['config', 'system', 'lkm'], settings: ['config', 'meta'] })[route.tab];
 }

@@ -88,6 +88,7 @@ state.route = { tab: 'status', view: '', id: '' };
 const dialog = document.getElementById('editor');
 let dialogModel = null;
 let mounted = false;
+let postRenderQueued = false;
 let toastTimer;
 let pollTimer;
 let pollGeneration = 0;
@@ -131,7 +132,7 @@ function mountApp() {
   render();
 }
 function render() {
-  if (!mounted) return;
+  if (!mounted || document.hidden) return;
   renderUpdates.cancel();
   searchUpdates.cancel();
   const renderStart = performance.now();
@@ -156,10 +157,15 @@ function render() {
   } catch {
     showRenderError(content, renderStart);
   }
-  queueMicrotask(() => {
-    showKasumiWarning();
-    showCiWelcome();
-  });
+  if (!postRenderQueued) {
+    postRenderQueued = true;
+    queueMicrotask(() => {
+      postRenderQueued = false;
+      if (document.hidden) return;
+      showKasumiWarning();
+      showCiWelcome();
+    });
+  }
 }
 function showRenderError(content, started) {
   trace('render', 'error', started);
@@ -218,11 +224,12 @@ function schedulePoll() {
   }, 15000);
 }
 let pendingKernelRefresh;
-function refreshKernelDiagnostics(passive = false) {
+function refreshKernelDiagnostics(passive = false, includeWarnings = false) {
   if (!passive && pendingKernelRefresh) return pendingKernelRefresh;
   const generation = routeGeneration;
   const current = () => generation === routeGeneration && !document.hidden;
-  const result = store.refresh(['system', 'lkm'], passive, current);
+  const names = includeWarnings ? ['system', 'lkm', 'kasumiConflicts'] : ['system', 'lkm'];
+  const result = store.refresh(names, passive, current);
   if (!passive) {
     pendingKernelRefresh = result;
     const clear = () => { if (pendingKernelRefresh === result) pendingKernelRefresh = null; };
@@ -232,7 +239,7 @@ function refreshKernelDiagnostics(passive = false) {
 }
 async function refreshCurrent(reuse = false, passive = false, allowed = () => true) {
   if (state.route.view === 'offline-report') return;
-  if (state.route.view === 'kernel-diagnostics') return refreshKernelDiagnostics(passive);
+  if (state.route.view === 'kernel-diagnostics') return refreshKernelDiagnostics(passive, true);
   const names = [...new Set([...pageResources(state.route), 'kasumiConflicts'])];
   const generation = routeGeneration;
   const current = () => generation === routeGeneration && !document.hidden;
@@ -1197,7 +1204,10 @@ if (!state.preview) {
     document.head.appendChild(link);
   }
 }
-void store.refresh([...new Set(['config', 'system', 'modules', 'storage', 'lkm', 'recovery', 'meta', 'kasumiConflicts', ...pageResources(state.route)])]);
+// Route dependencies and the global safety notice are the only startup reads.
+// Use the same route guard as later passive refreshes.
+if (state.route.view === 'offline-report') void store.refresh(['kasumiConflicts']);
+else void refreshCurrent(false, true);
 if (!state.preview && preference('kagami_experimental_ack', '') !== 'true') {
   showDialog({ logClass: 'experimental', title: t('ui.experimental'), body: `<p>${e(t('ui.experimentalBody'))}</p>`, confirm: t('ui.understand'), requiredAck: true, submit() { storePreference('kagami_experimental_ack', 'true'); return true; } });
 }
