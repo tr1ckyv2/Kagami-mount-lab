@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { moduleConflictSummary, mountReviewEvidence } from '../../../webui/mount-review.js';
+import { moduleConflictSummary, mountReviewEvidence, validateBackendPreviews } from '../../../webui/mount-review.js';
 
 test('finds exact and ancestor conflicts, including modules on descendant-only paths', () => {
   const rows = [
@@ -84,4 +84,22 @@ test('surfaces failures and unverified paths ahead of successful rows', async ()
   assert.equal(summary.count, 22);
   assert.equal(summary.rows.length, 8);
   assert.deepEqual(summary.rows.slice(0, 2).map(row => row.state), ['failed', 'unknown']);
+});
+
+test('validates only known ordinary previews and strips extra controller fields', () => {
+  const previews = {
+    auto: { backend: 'magic', reason: 'direct_files', secret: 'not retained' },
+    overlay: { backend: 'overlay', reason: 'explicit' },
+    magic: { backend: 'unknown', reason: 'pending_update' },
+    none: { backend: 'none', reason: 'disabled' },
+  };
+  const accepted = validateBackendPreviews(previews);
+  assert.deepEqual(accepted.auto, { backend: 'magic', reason: 'direct_files' });
+  assert.throws(() => validateBackendPreviews({ ...previews,
+    overlay: { backend: 'kasumi', reason: 'explicit' } }));
+  assert.throws(() => validateBackendPreviews({ ...previews,
+    overlay: { backend: 'magic', reason: 'explicit' } }));
+  assert.throws(() => validateBackendPreviews({ ...previews,
+    none: { backend: 'none', reason: '__proto__' } }));
+  assert.throws(() => validateBackendPreviews({ ...previews, none: null }));
 });

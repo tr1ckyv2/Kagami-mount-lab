@@ -1,4 +1,5 @@
 #include "mount/module_scan.hpp"
+#include "mount/backend_preview.hpp"
 
 #include <cassert>
 #include <filesystem>
@@ -8,6 +9,22 @@ namespace fs = std::filesystem;
 using namespace kagami::mount;
 
 int main() {
+    assert(!supported_preview_mode("kasumi"));
+    const BackendPlan automatic{"overlay", "magic", true};
+    const BackendPlan magic{"magic", "magic", false};
+    ModuleFacts preview_facts;
+    assert(explain_backend(automatic, preview_facts, "auto", "auto").backend == "unknown");
+    preview_facts.has_prop = true;
+    preview_facts.backend_content = true;
+    assert(explain_backend(automatic, preview_facts, "auto", "auto").backend == "overlay");
+    preview_facts.needs_magic = true;
+    const auto direct = explain_backend(automatic, preview_facts, "auto", "auto");
+    assert(direct.backend == "magic" && direct.reason == "direct_files");
+    const auto forced = explain_backend(magic, preview_facts, "none", "magic");
+    assert(forced.backend == "magic" && forced.reason == "global_override");
+    preview_facts.disabled = true;
+    assert(explain_backend(magic, preview_facts, "magic", "").reason == "module_inactive");
+
     char pattern[] = "/tmp/kagami-scan-XXXXXX";
     const char* created = mkdtemp(pattern);
     assert(created);

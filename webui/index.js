@@ -16,7 +16,7 @@ import { supportReport } from './support-report.js';
 import { bootReport } from './boot-report.js';
 import { kernelDiagnosticSummary, kernelDiagnosticExport } from './kernel-diagnostics.js';
 import { mountHealth } from './mount-health.js';
-import { importedModuleResult, MAX_BOOT_REVIEW_BYTES, moduleConflictSummary, mountReviewEvidence, mountReviewLabel } from './mount-review.js';
+import { backendPreviewModes, importedModuleResult, MAX_BOOT_REVIEW_BYTES, moduleConflictSummary, mountReviewEvidence, mountReviewLabel } from './mount-review.js';
 import { compareOfflineReports, MAX_REPORT_LENGTH, parseOfflineReport, redactOfflineComparison, redactOfflineReport } from './offline-report.js';
 import { TABS, FIELDS, configReady, configValue, hostsKasumiReady, hostsScheduleHours, renderPage, pageTitle, pageResources, moduleResults, logResults, clearLogSearchIndex } from './pages.js';
 import { e, t, getLanguage, setLanguage, icon, iconButton, button, notice, patchHtml, invalidatePatchedHtml, radioOptions, textField, modeLabel } from './ui.js';
@@ -437,6 +437,7 @@ function editModuleMode(id) {
   showDialog({ logClass: 'module-mode', title: t('ui.configMode'), body: radioOptions(optionsFor(module), module.mode) + `<p>${e(t(note))}</p>` +
     (module.nativeOnly ? '' : `<div id="mount-review" class="supporting"><strong>${e(label('title'))}</strong>
       <p id="mount-review-draft" aria-live="polite"></p><p id="mount-review-evidence"></p>
+      <p id="mount-review-selection" aria-live="polite"></p>
       <p id="mount-review-result" aria-live="polite"></p>
       <div id="mount-review-targets"></div>
       <details><summary>${e(label('import'))}</summary>
@@ -453,12 +454,24 @@ function editModuleMode(id) {
   const result = panel.querySelector('#mount-review-result');
   const targets = panel.querySelector('#mount-review-targets');
   const evidenceLine = panel.querySelector('#mount-review-evidence');
+  const selection = panel.querySelector('#mount-review-selection');
   const model = dialogModel;
   const current = () => dialog.open && model === dialogModel;
+  let previews;
+  let previewFailed = false;
   const updateDraft = () => {
     const next = dialog.querySelector('input[name="value"]:checked')?.value;
     if (!next) return;
     draft.textContent = label('draft', { saved: modeLabel(module.mode), draft: modeLabel(next) });
+    if (!backendPreviewModes.includes(next)) {
+      selection.textContent = label('preview.outside_scope');
+      return;
+    }
+    const preview = previews?.[next];
+    selection.textContent = preview ? label('selection', {
+      backend: preview.backend === 'unknown' ? t('ui.unknown') : modeLabel(preview.backend),
+      reason: label(`preview.${preview.reason}`),
+    }) : label(previewFailed ? 'selectionFailed' : 'selectionPending');
   };
   const signal = (model.mountReviewAbort = new AbortController()).signal;
   panel.closest('form').addEventListener('change', updateDraft, { signal });
@@ -495,8 +508,16 @@ function editModuleMode(id) {
   };
   updateEvidence();
   result.textContent = t('ui.loading');
-  // Both reads already have timeouts. The dialog is a consumer, not a mount planner;
-  // it never writes settings or changes the priority of any declared target.
+  // These reads do not write settings or change declared target precedence.
+  void api.previewModuleBackends(id).then(value => {
+    if (!current()) return;
+    previews = value;
+    updateDraft();
+  }, () => {
+    if (!current()) return;
+    previewFailed = true;
+    updateDraft();
+  });
   void store.refresh(['system'], true).then(updateEvidence, updateEvidence);
   void api.checkConflicts().then(conflicts => {
     if (!current()) return;

@@ -4,6 +4,7 @@ import { rememberMountPreferences } from './mount-health.js';
 import { fixturePresets, validateWorkspace, workspaceList } from './workspaces.js';
 import { sessionLog, frameSummary, hitchSummary } from './session-log.js';
 import { isAboutLink } from './about-links.js';
+import { backendPreviewModes, validateBackendPreviews } from './mount-review.js';
 import { exec, hasAsyncExec, hasKernelSU } from "./assets/kernelsu.js";
 
 export const PATHS = {
@@ -467,6 +468,13 @@ const mockApi = {
     return clone(mockState.modules);
   },
 
+  async previewModuleBackends(id) {
+    validModuleId(id);
+    return Object.fromEntries(backendPreviewModes.map(mode => [
+      mode, { backend: 'unknown', reason: 'config_unavailable' },
+    ]));
+  },
+
   async setModuleMode(id, mode) {
     validModuleId(id);
     validMode(mode);
@@ -890,6 +898,12 @@ const realApi = {
         rules,
       };
     });
+  },
+
+  async previewModuleBackends(id) {
+    validModuleId(id);
+    return validateBackendPreviews(await execJson(
+      `${PATHS.BINARY} module preview-backends '${shellEscape(id)}'`));
   },
 
   async setModuleMode(id, mode) {

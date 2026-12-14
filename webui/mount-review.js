@@ -42,12 +42,60 @@ export function mountReviewEvidence(module, system) {
   };
 }
 
+export const backendPreviewModes = Object.freeze(['auto', 'overlay', 'magic', 'none']);
+const previewReasons = {
+  metadata_unavailable: ['unknown'],
+  config_unavailable: ['unknown'],
+  capability_unavailable: ['unknown'],
+  pending_update: ['unknown'],
+  outside_scope: ['unknown'],
+  recovery_paused: ['none'],
+  module_inactive: ['none'],
+  global_override: ['overlay', 'magic', 'none', 'native'],
+  disabled: ['none'],
+  no_partition_content: ['none', 'native'],
+  direct_files: ['magic', 'none'],
+  automatic: ['overlay', 'magic', 'none'],
+  explicit: ['overlay', 'magic'],
+  requested_unavailable: ['overlay', 'magic', 'none'],
+};
+
+export function validateBackendPreviews(value) {
+  return Object.fromEntries(backendPreviewModes.map(mode => {
+    const item = value?.[mode];
+    if (typeof item?.reason !== 'string' || !Object.hasOwn(previewReasons, item.reason) ||
+        !previewReasons[item.reason].includes(item.backend) ||
+        (item.reason === 'explicit' && item.backend !== mode) ||
+        (item.reason === 'requested_unavailable' && item.backend === mode)) {
+      throw new Error('Invalid mount preview');
+    }
+    return [mode, { backend: item.backend, reason: item.reason }];
+  }));
+}
+
 const labels = {
   "mountReview.title": "Review mount change",
   "mountReview.draft": "Saved: {saved}. Selected: {draft}. Changes to this mode are scheduled for the next boot.",
+  "mountReview.selection": "Current-input preview: {backend}. {reason} This does not apply any mounts or predict whether the next boot will succeed.",
+  "mountReview.selectionPending": "Checking the proposed backend…",
+  "mountReview.selectionFailed": "The proposed backend could not be checked.",
+  "mountReview.preview.metadata_unavailable": "The module metadata could not be verified.",
+  "mountReview.preview.config_unavailable": "The current configuration could not be read.",
+  "mountReview.preview.capability_unavailable": "The filesystem capabilities could not be checked.",
+  "mountReview.preview.pending_update": "A staged update can change the result.",
+  "mountReview.preview.outside_scope": "This preview only covers ordinary mount backends.",
+  "mountReview.preview.recovery_paused": "Boot recovery currently pauses mounting.",
+  "mountReview.preview.module_inactive": "A module status marker currently excludes these mounts.",
+  "mountReview.preview.global_override": "The global backend setting overrides the selected module mode.",
+  "mountReview.preview.disabled": "The selected mode disables Kagami mounting for this module.",
+  "mountReview.preview.no_partition_content": "No mountable partition content was found.",
+  "mountReview.preview.direct_files": "Automatic selection needs Magic Mount for direct partition files.",
+  "mountReview.preview.automatic": "Automatic selection uses the enabled and available ordinary backends.",
+  "mountReview.preview.explicit": "The requested backend is enabled and available to the planner.",
+  "mountReview.preview.requested_unavailable": "The requested backend is unavailable or disabled, so the ordinary fallback applies.",
   "mountReview.evidence": "Module now: {observed}. Kasumi at this boot (all modules): {boot}. Neither result predicts the next boot.",
-  "mountReview.conflicts": "{count} potential target conflict(s) in the current module files. This list does not determine which module wins or simulate the selected mode.",
-  "mountReview.noConflicts": "No target conflicts involving this module were found in the current scan. The selected mode is not simulated.",
+  "mountReview.conflicts": "{count} potential target conflict(s) in the current module files. These declarations do not determine which module wins.",
+  "mountReview.noConflicts": "No target conflicts involving this module were found in the current scan.",
   "mountReview.more": "{count} more not shown.",
   "mountReview.scanUnavailable": "Target conflicts could not be checked. This is not a clean result.",
   "mountReview.observed.mounted": "Mounted",

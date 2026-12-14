@@ -1392,6 +1392,9 @@ try {
       const editor = page.locator("#editor");
       await editor.locator('#mount-review-evidence').getByText(/Mounted · OverlayFS.*Skipped/).waitFor();
       await editor.getByText("/system/etc/test<sample>", { exact: true }).waitFor();
+      await editor.locator('#mount-review-selection').getByText(/preview: Magic Mount.*direct partition files/).waitFor();
+      await editor.locator('input[name="value"][value="overlay"]').check();
+      await editor.locator('#mount-review-selection').getByText(/preview: OverlayFS.*requested backend/).waitFor();
       await editor.locator('input[name="value"][value="magic"]').check();
       await editor.locator('#mount-review-draft').getByText(/Selected: Magic Mount/).waitFor();
       await editor.locator('#mount-review details summary').click();
@@ -1404,7 +1407,9 @@ try {
       await editor.getByText(/Imported evidence for boot offline-test.*1 failed/).waitFor();
       await editor.getByText('/system/etc/<sample>', { exact: true }).waitFor();
 
-      assert.equal(await page.evaluate(() => window.__kagamiFixture.commands.some(cmd => cmd.startsWith("module set-mode"))), false);
+      const commands = await page.evaluate(() => window.__kagamiFixture.commands);
+      assert.equal(commands.filter(cmd => cmd.includes("module preview-backends")).length, 1);
+      assert.equal(commands.some(cmd => /module (set-mode|mount-all|apply|hot-mount|unmount)\b/.test(cmd)), false);
       await page.locator(selector("dialog-cancel")).click();
       await editor.waitFor({ state: "hidden" });
       await page.evaluate(() => { window.__kagamiFixture.failures["module check-conflicts"] = 1; });

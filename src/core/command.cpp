@@ -17,6 +17,7 @@
 #include "kagami/kasumi_client.hpp"
 #include "kagami/kasumi_uapi.h"
 #include "mount/backend.hpp"
+#include "mount/backend_preview.hpp"
 #include "mount/conflict_preview.hpp"
 #include "mount/diagnostics.hpp"
 #include "mount/cleanup_preview.hpp"
@@ -125,7 +126,7 @@ void print_usage(output::Context& destination) {
         "list|add|delete|set-mode|set-bypass|add-rule|remove-rule|apply|hot-mount|hot-unmount|"
         "check-conflicts|"
         "mount-all|unmount|normalize\n",
-        "  kagamid module mount-all [--late-load]\n",
+        "  kagamid module preview-backends <id>\n", "  kagamid module mount-all [--late-load]\n",
         "  kagamid recovery status|boot-completed|reset\n",
         "  kagamid kasumi "
         "version|list|enable|disable|clear|fix-mounts|hide-overlay-xattrs|mount-hide "
@@ -1407,8 +1408,107 @@ bool save_bypass(const std::string& key, bool enabled, const char* file) {
     return false;
 }
 
+// Report the same backend selection as the ordinary mount planner, without
+// entering any namespace, changing settings, or inspecting the Kasumi engine.
+int preview_module_backends(output::Context& destination, const std::string& id) {
+    if (id.size() > NAME_MAX || !valid_module_id(id) || id == "." || id == "..") {
+        output::err(destination, "invalid module ID\n");
+        return 1;
+    }
+
+    const auto emit = [&](std::string_view mode, mount::BackendPreview item) {
+        output::out(destination, bounded::quoted(mode),
+                    ":{\"backend\":", bounded::quoted(item.backend),
+                    ",\"reason\":", bounded::quoted(item.reason), '}');
+    };
+    const auto emit_previews = [&](const auto& lookup) {
+        output::out(destination, '{');
+        for (std::size_t i = 0; i < mount::preview_modes.size(); ++i) {
+            if (i != 0) {
+                output::out(destination, ',');
+            }
+            emit(mount::preview_modes[i], lookup(i));
+        }
+        output::out(destination, "}\n");
+        return 0;
+    };
+    const auto unavailable = [&](std::string_view backend, std::string_view reason) {
+        return emit_previews([&](std::size_t) { return mount::BackendPreview{backend, reason}; });
+    };
+
+    PreparedConfig config;
+    std::string config_error;
+    if (!read_config_file(config_file().string(), config, config_error)) {
+        return unavailable("unknown", "config_unavailable");
+    }
+    if (mount::recovery_mounting_disabled()) {
+        return unavailable("none", "recovery_paused");
+    }
+    const std::string_view global(config.mount_backend);
+    if (!global.empty() && !mount::supported_preview_mode(global)) {
+        return unavailable("unknown", "outside_scope");
+    }
+    const fs::path root =
+        config.module_dir.empty() ? modules_dir() : fs::path(std::string_view(config.module_dir));
+    int staged_error = 0;
+    if (has_staged_module(module_update_root(root), id, staged_error)) {
+        return unavailable("unknown", "pending_update");
+    }
+    if (staged_error) {
+        return unavailable("unknown", "metadata_unavailable");
+    }
+    const auto path = root / id;
+    struct stat module_directory {};
+    if (lstat(path.c_str(), &module_directory) != 0 || !S_ISDIR(module_directory.st_mode)) {
+        return unavailable("unknown", "metadata_unavailable");
+    }
+    // The availability probe is shared for all four alternatives. If the
+    // kernel capability list cannot be opened, don't report a fallback as certain.
+    mount::BackendAvailability observed;
+    if (config.overlayfs_enabled && global != "none" &&
+        !(global == "magic" && config.magic_mount_enabled)) {
+        std::ifstream filesystems("/proc/filesystems");
+        std::string line;
+        bool supports_overlay = false;
+        while (std::getline(filesystems, line)) {
+            const auto last_space = line.find_last_of(" \t");
+            if (line.substr(last_space == std::string::npos ? 0 : last_space + 1) == "overlay") {
+                supports_overlay = true;
+            }
+        }
+        if (!filesystems.eof()) {
+            return unavailable("unknown", "capability_unavailable");
+        }
+        observed.overlay = supports_overlay;
+    }
+    std::array<mount::BackendPlan, mount::preview_modes.size()> plans{};
+    bool inspect_root_files = false;
+    for (std::size_t i = 0; i < plans.size(); ++i) {
+        plans[i] = mount::prepare_backend_plan(config, mount::preview_modes[i], observed, false);
+        inspect_root_files = inspect_root_files || plans[i].inspect_root_files;
+    }
+    mount::ModuleScanner scanner;
+    mount::ModuleFacts facts;
+    mount::ModuleProperties ignored;
+    int scan_error = 0;
+    if (!scanner.prepare_scan(config, false) ||
+        !scanner.observe(path.c_str(), facts, ignored, scan_error, inspect_root_files, false)) {
+        return unavailable("unknown", "metadata_unavailable");
+    }
+    return emit_previews([&](std::size_t i) {
+        return mount::explain_backend(plans[i], facts, mount::preview_modes[i], global);
+    });
+}
+
 int handle_module(output::Context& destination, Arguments args) {
     const auto sub = arg_or_default(args, 1, "");
+    if (sub == "preview-backends") {
+        if (args.size() != 3) {
+            output::err(destination, "usage: kagamid module preview-backends <id>\n");
+            return 1;
+        }
+        return preview_module_backends(destination, arg_or_default(args, 2, ""));
+    }
     if (sub == "list") {
         const bool include_inactive =
             std::find(args.begin() + 2, args.end(), "--include-inactive") != args.end();
@@ -2476,8 +2576,8 @@ int run_command(output::Context& destination, Arguments args) {
     const auto group = args.empty() ? std::string_view{} : std::string_view(args.front());
     const auto policy_action = arg_or_default(args, 2, "show");
     const bool module_mutation = group == "module" && sub != "list" && sub != "check-conflicts" &&
-                                 sub != "set-mode" && sub != "set-bypass" && sub != "add-rule" &&
-                                 sub != "remove-rule";
+                                 sub != "preview-backends" && sub != "set-mode" &&
+                                 sub != "set-bypass" && sub != "add-rule" && sub != "remove-rule";
     const bool kasumi_mutation =
         group == "kasumi" && sub != "version" && sub != "list" && sub != "features" &&
         sub != "hooks" && sub != "conflicts" && sub != "ack-conflicts" &&
@@ -2505,7 +2605,8 @@ bool is_query(Arguments args) {
     const auto sub = arg_or_default(args, 1, "");
     return args[0] == "api" || args[0] == "version" || args[0] == "help" ||
            (args[0] == "config" && (sub == "show" || sub == "checkpoint-diff")) ||
-           (args[0] == "module" && (sub == "list" || sub == "check-conflicts")) ||
+           (args[0] == "module" &&
+            (sub == "list" || sub == "check-conflicts" || sub == "preview-backends")) ||
            (args[0] == "hide" && sub == "list") ||
            (args[0] == "kasumi" && (sub == "version" || sub == "list" || sub == "features" ||
                                     sub == "hooks" || sub == "conflicts")) ||
