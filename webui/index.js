@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 import { trace, noteInteraction, observeFrames, suspendTrace, setSessionLogging, isSessionLogging } from './session-log.js';
 import { cardClass } from './diagnostic-classes.js';
+import { moduleFilters, savedViews, saveView, viewSettings } from './module-views.js';
+import { projectHelp, readLocalHelp } from './offline-help.js';
 import { checkUpdates } from './updates.js';
 // Kagami interface, adapted from YukiZygisk and KOWX712/ksu-webui-demo.
 // Authors: KOWX712 and Anatdx.
@@ -35,6 +37,15 @@ if (!LANGUAGE_OPTIONS.some(option => option.value === state.language)) state.lan
 state.blur = preference('kagami_static_blur', 'on') !== 'off';
 state.theme = preference('kagami_static_theme', 'system');
 if (!['system', 'light', 'dark'].includes(state.theme)) state.theme = 'system';
+state.contrast = preference('kagami_contrast', 'off') === 'on';
+state.reducedMotion = preference('kagami_reduced_motion', 'off') === 'on';
+const viewsKey = 'kagami_module_views';
+try { state.savedModuleViews = savedViews(JSON.parse(preference(viewsKey, '[]'))); }
+catch { state.savedModuleViews = []; }
+state.moduleOrder = 'default';
+const pinnedKey = 'kagami_pinned_version';
+const savedPin = preference(pinnedKey, '');
+state.pinnedVersion = /^v?\d+\.\d+\.\d+$/.test(savedPin) && savedPin.length < 25 ? savedPin : '';
 state.preview = getRuntimeMode() === 'mock';
 const ciWelcomeKey = 'kagami_ci_welcome_seen';
 const ciTelegramChannel = 'tr1ckyscrappylab';
@@ -116,6 +127,8 @@ function syncMonetPalette() {
 function applyPreferences() {
   setLanguage(state.language);
   document.documentElement.dataset.blur = state.blur ? 'on' : 'off';
+  document.documentElement.dataset.contrast = state.contrast ? 'high' : 'normal';
+  document.documentElement.dataset.motion = state.reducedMotion ? 'reduced' : 'system';
   if (state.theme === 'system') delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = state.theme;
   syncMonetPalette();
@@ -402,6 +415,80 @@ function editPreference(key) {
     storePreference(`kagami_static_${key}`, value);
     applyPreferences(); render(); return true;
   } });
+}
+async function refreshModuleConflictFilter() {
+  const snapshot = state.resources.modules.data;
+  state.moduleConflictSnapshot = null;
+  if (await store.refresh(['conflicts']) && snapshot === state.resources.modules.data && !state.resources.modules.error)
+    state.moduleConflictSnapshot = snapshot;
+  if (state.route.tab === 'modules' && !state.route.view) render();
+}
+function applyModuleView(settings) {
+  const { filter, query, order } = viewSettings(settings);
+  state.moduleFilter = filter;
+  state.moduleSearch = query;
+  state.moduleOrder = order;
+  const input = document.querySelector('[data-field="module-search"]');
+  if (input) input.value = query;
+  render();
+  if (filter === 'conflict') void refreshModuleConflictFilter();
+}
+function editModuleViews() {
+  const options = [
+    { value: 'save', label: t('newUx.saveView') },
+    { value: 'reset', label: t('newUx.defaultView') },
+    ...state.savedModuleViews.flatMap(({ name }, i) => [
+      { value: `load:${i}`, label: t('newUx.loadView', { name }) },
+      { value: `delete:${i}`, label: t('newUx.deleteView', { name }) },
+    ]),
+  ];
+  showDialog({ logClass: 'module-filter', title: t('newUx.views'), confirm: t('common.confirm'),
+    body: radioOptions(options, 'save') + textField(t('newUx.viewName'), '', { name: 'name', required: false }),
+    submit(form) {
+      const action = form.get('value');
+      if (!options.some(option => option.value === action)) throw new Error(t('ui.required'));
+      if (action === 'reset') applyModuleView({});
+      else if (action === 'save') {
+        const views = saveView(state.savedModuleViews, form.get('name'), {
+          filter: state.moduleFilter, query: state.moduleSearch, order: state.moduleOrder,
+        });
+        if (!views) throw new Error(t('newUx.viewLimit'));
+        state.savedModuleViews = views;
+        storePreference(viewsKey, JSON.stringify(views));
+      } else {
+        const i = Number(action.split(':')[1]);
+        if (action.startsWith('load:')) applyModuleView(state.savedModuleViews[i]);
+        else {
+          state.savedModuleViews = state.savedModuleViews.filter((_, at) => at !== i);
+          storePreference(viewsKey, JSON.stringify(state.savedModuleViews));
+        }
+      }
+      return true;
+    },
+  });
+}
+function showHelpText(text) {
+  showDialog({ logClass: 'module-filter', title: t('newUx.offlineHelp'), confirm: t('common.confirm'),
+    body: `<pre class="offline-help-text" dir="auto" tabindex="0">${e(text)}</pre>`, submit: () => true,
+  });
+}
+function editAccessibilityAppearance() {
+  const toggles = [
+    ['contrast', 'newUx.contrast', state.contrast],
+    ['motion', 'newUx.motion', state.reducedMotion],
+  ];
+  showDialog({ logClass: 'theme', title: t('newUx.accessibility'),
+    body: toggles.map(([name, key, checked]) =>
+      `<label class="radio-option"><span class="row-copy"><strong>${e(t(key))}</strong></span><input name="${name}" type="checkbox" ${checked ? 'checked' : ''}></label>`).join('') +
+      `<p class="appearance-contrast-sample" data-sample-high="${state.contrast ? 'on' : 'off'}">${e(t('newUx.contrastSample'))}</p>`,
+    submit(form) {
+      state.contrast = form.has('contrast');
+      state.reducedMotion = form.has('motion');
+      storePreference('kagami_contrast', state.contrast ? 'on' : 'off');
+      storePreference('kagami_reduced_motion', state.reducedMotion ? 'on' : 'off');
+      applyPreferences(); resetEdgeStretch?.(); render(); return true;
+    },
+  });
 }
 function editConfig(key) {
   const field = FIELDS[key];
@@ -721,6 +808,14 @@ async function handleAction(target) {
     return;
   }
   if (action === 'check-updates') return checkUpdates(state, render);
+  if (action === 'toggle-update-pin') {
+    const version = state.resources.meta.data?.version;
+    if (state.pinnedVersion) state.pinnedVersion = '';
+    else if (typeof version === 'string' && version.length < 25 && /^v?\d+\.\d+\.\d+$/.test(version)) state.pinnedVersion = version;
+    storePreference(pinnedKey, state.pinnedVersion); render(); return;
+  }
+  if (action === 'open-project-help') return showHelpText(projectHelp);
+  if (action === 'read-local-help') { document.getElementById('module-help-file')?.click(); return; }
   if (action === 'dismiss-toast') { document.getElementById('toast-stack').replaceChildren(); return; }
   if (action === 'dialog-save') return; // The form submit event owns the transaction.
   if (action === 'dialog-cancel' || action === 'close-dialog') { closeDialog(); return; }
@@ -906,9 +1001,17 @@ async function handleAction(target) {
     confirmAction('rule-remove', t('ui.removeRule'), path, `module:${id}:rule:${path}`, () => nativeOnly ? remove() : saveModuleRules(id, remove), { reload: ['modules'], success: nativeOnly ? 'ui.nativeModeSaved' : moduleApplyMessage });
     return;
   }
+  if (action === 'accessibility-appearance') { editAccessibilityAppearance(); return; }
+  if (action === 'module-views') { editModuleViews(); return; }
   if (action === 'module-filter') {
-    const options = [{ value: 'all', label: t('ui.all') }, ...modes(), { value: 'active', label: t('ui.mounted') }, { value: 'xposed', label: t('ui.xposedFramework') }, { value: 'zygisk-provider', label: t('ui.zygiskProvider') }];
-    showDialog({ logClass: 'module-filter', title: t('ui.filter'), body: radioOptions(options, state.moduleFilter), submit(form) { state.moduleFilter = form.get('value'); render(); return true; } }); return;
+    const options = moduleFilters.map(([value, key]) => ({ value, label: key ? t(key) : modeLabel(value) }));
+    const orders = [{ value: 'default', label: t('newUx.defaultOrder') }, { value: 'name', label: t('newUx.orderByName') }];
+    showDialog({ logClass: 'module-filter', title: t('ui.filter'),
+      body: radioOptions(options, state.moduleFilter) + radioOptions(orders, state.moduleOrder, 'order'),
+      submit(form) {
+        applyModuleView({ filter: form.get('value'), query: state.moduleSearch, order: form.get('order') });
+        return true;
+      } }); return;
   }
   if (action === 'log-type') {
     if (state.logType === target.dataset.type) return;
@@ -1114,9 +1217,26 @@ document.addEventListener('input', event => {
   }
 });
 document.addEventListener('change', event => {
+  if (dialog.open && event.target.name === 'contrast') {
+    const sample = dialog.querySelector('.appearance-contrast-sample');
+    if (sample) sample.dataset.sampleHigh = event.target.checked ? 'on' : 'off';
+    return;
+  }
   if (!dialog.open && isSessionLogging() && event.target.matches?.('md-switch:not([disabled])')) {
     const label = cardClass(event.target);
     if (label !== '-') noteInteraction('card-change', undefined, label);
+  }
+  if (event.target.id === 'module-help-file') {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    const generation = routeGeneration;
+    void readLocalHelp(file).then(text => {
+      if (generation === routeGeneration && !dialog.open) showHelpText(text);
+    }).catch(() => {
+      if (generation === routeGeneration) showToast(t('newUx.invalidHelp'));
+    });
+    return;
   }
   if (event.target.id === 'background-file') {
     const file = event.target.files?.[0];

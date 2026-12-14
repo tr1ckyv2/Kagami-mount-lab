@@ -106,6 +106,7 @@ export function createNavigation({ onRoute, onDialogBack }) {
 export function installEdgeStretch(scroller) {
   const page = scroller.querySelector('.page');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const reduceMotion = () => reduced.matches || scroller.ownerDocument?.documentElement?.dataset.motion === 'reduced';
   let lastY = null;
   let pull = 0;
   let pageHeight = 1;
@@ -113,18 +114,18 @@ export function installEdgeStretch(scroller) {
     lastY = null;
     if (!pull) return;
     pull = 0;
-    page.style.transition = reduced.matches ? '' : 'transform 260ms cubic-bezier(.2,.8,.3,1)';
+    page.style.transition = reduceMotion() ? '' : 'transform 260ms cubic-bezier(.2,.8,.3,1)';
     page.style.transform = '';
   }
   scroller.addEventListener('touchstart', event => {
     release();
-    if (event.touches.length === 1 && !reduced.matches && !event.target.closest('textarea, pre, input, [contenteditable]')) {
+    if (event.touches.length === 1 && !reduceMotion() && !event.target.closest('textarea, pre, input, [contenteditable]')) {
       lastY = event.touches[0].clientY;
     }
   }, { passive: true });
   scroller.addEventListener('touchmove', event => {
     if (lastY === null) return;
-    if (event.touches.length !== 1 || reduced.matches) return release();
+    if (event.touches.length !== 1 || reduceMotion()) return release();
     const y = event.touches[0].clientY;
     const delta = y - lastY;
     lastY = y;

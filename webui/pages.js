@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { workspacesPage } from "./workspaces.js";
 import { projectLinks as links, releaseLink } from './about-links.js';
+import { moduleFilters, moduleRole, hasKagamiMount as isMounted, moduleMatches, conflictModuleIds } from './module-views.js';
 import { buildNumber } from './updates.js';
 import { gallery } from './background.js';
 import { LANGUAGE_OPTIONS } from './i18n.js';
@@ -77,35 +78,11 @@ export function setting(s, key) {
 }
 function settings(s, keys) { return `<div class="setting-list">${keys.map(key => setting(s, key)).join('')}</div>`; }
 function viewRow(view, title, subtitle, symbol) { return row({ title: title || t(VIEW_LABELS[view]), subtitle, symbol, action: 'open-view', data: { 'data-view': view }, key: `link-${view}` }); }
-const isMounted = module => !module.runtime?.error
-  && ['overlay', 'magic', 'kasumi'].includes(module.runtime?.backend)
-  && ['mounted', 'partial'].includes(module.runtime?.state);
-const isXposedFramework = module => ['zygisk_vector', 'zygisk_lsposed', 'riru_lsposed'].includes(module.id);
-// These are installed module identities only; they do not prove activation.
-const isZygiskProvider = module => ['rezygisk', 'zygisksu', 'yukizygisk'].includes(module.id);
-function moduleRole(module) {
-  if (isZygiskProvider(module)) return 'ui.zygiskProvider';
-  if (isXposedFramework(module)) return 'ui.xposedFramework';
-  return null;
-}
-function matchesModuleFilter(module, filter) {
-  switch (filter) {
-    case 'all': return true;
-    case 'active': return isMounted(module);
-    case 'xposed': return isXposedFramework(module);
-    case 'zygisk-provider': return isZygiskProvider(module);
-    default: return module.mode === filter;
-  }
-}
 function moduleFilterLabel(filter) {
-  switch (filter) {
-    case 'all': return t('ui.all');
-    case 'active': return t('ui.mounted');
-    case 'xposed': return t('ui.xposedFramework');
-    case 'zygisk-provider': return t('ui.zygiskProvider');
-    default: return modeLabel(filter);
-  }
+  const label = moduleFilters.find(([id]) => id === filter)?.[1];
+  return label ? t(label) : modeLabel(filter);
 }
+const isXposedFramework = module => moduleRole(module) === 'ui.xposedFramework';
 function isNativeModule(module) {
   const backend = module.runtime?.backend;
   return backend === 'native' || (module.nativeOnly && (!backend || backend === 'none'));
@@ -119,7 +96,7 @@ function moduleBadges(module, readFailed = false) {
     : `${runtime.backend && runtime.backend !== 'none' ? `${modeLabel(runtime.backend)} ` : ''}${t(state === 'mounted' ? 'ui.mounted' : state === 'partial' ? 'ui.partialMount' : 'ui.unmounted')}`;
   const pending = module.pending && !readFailed ? badge(t('ui.pendingActivation')) : '';
   const role = moduleRole(module);
-  const framework = role ? badge(t(role), role === 'ui.zygiskProvider' ? 'role-zygisk' : 'role-xposed') : '';
+  const framework = role ? badge(`${t(role)} · ${t(!readFailed && module.disabled === true ? 'newUx.disabledMarker' : 'newUx.identityOnly')}`, role === 'ui.zygiskProvider' ? 'role-zygisk' : 'role-xposed') : '';
   return `${pending}${framework}<span data-key="runtime-status" data-runtime-state="${e(state)}">${badge(label, failed ? 'danger' : state === 'mounted' ? 'success' : state === 'partial' ? 'warning' : 'muted')}</span>`;
 }
 function bootErrorCard(s) {
@@ -220,9 +197,23 @@ export function moduleResults(s) {
   if (!resource.ready || (s.moduleFilter === 'active' && readFailed)) return '';
   const needle = s.moduleSearch.toLocaleLowerCase();
   const index = moduleSearchIndex(resource.data ?? emptyModuleSnapshot, getLanguage(), readFailed);
+  const conflictsResource = s.resources.conflicts;
+  const conflicts = s.moduleFilter === 'conflict' && conflictsResource?.ready && !conflictsResource.loading &&
+    !conflictsResource.error && s.moduleConflictSnapshot === resource.data ? conflictModuleIds(conflictsResource.data) : null;
+  if (s.moduleFilter === 'conflict' && !conflicts) return notice(t('newUx.conflictsUnavailable'), t('newUx.conflictsHint'));
   const rows = [];
-  for (const { module, text } of index.entries) {
-    if (!text.includes(needle) || !matchesModuleFilter(module, s.moduleFilter)) continue;
+  const predicate = { readFailed, conflicts };
+  let entries = index.entries;
+  if (s.moduleOrder === 'name') {
+    if (!index.sorted || index.sortLocale !== getLanguage()) {
+      const collator = new Intl.Collator(getLanguage(), { numeric: true, sensitivity: 'base' });
+      index.sorted = [...entries].sort((a, b) => collator.compare(a.module.name, b.module.name));
+      index.sortLocale = getLanguage();
+    }
+    entries = index.sorted;
+  }
+  for (const { module, text } of entries) {
+    if (!text.includes(needle) || !moduleMatches(module, s.moduleFilter, predicate)) continue;
     let rowMarkup = index.rows.get(module);
     if (rowMarkup === undefined) {
       rowMarkup = moduleRow(module, readFailed);
@@ -230,11 +221,11 @@ export function moduleResults(s) {
     }
     rows.push(rowMarkup);
   }
-  if (!rows.length) return empty(t(s.moduleSearch || s.moduleFilter !== 'all' ? 'ui.noResults' : 'modules.noModules'));
-  return list(rows.join(''));
+  return `<p class="supporting" role="status">${e(t('newUx.matchCount', { count: rows.length }))}</p>` +
+    (rows.length ? list(rows.join('')) : empty(t(s.moduleSearch || s.moduleFilter !== 'all' ? 'ui.noResults' : 'modules.noModules')));
 }
 function modules(s) {
-  return `<div class="toolbar" data-key="module-toolbar">${search('module-search', s.moduleSearch, t('modules.search'))}${iconButton('module-filter', 'filter', t('ui.filter'))}</div>
+  return `<div class="toolbar" data-key="module-toolbar">${search('module-search', s.moduleSearch, t('modules.search'))}${iconButton('module-filter', 'filter', t('ui.filter'))}${iconButton('module-views', 'save', t('newUx.views'))}</div>
     ${section('APK management', list(
       row({ title: 'Mount as system app', subtitle: 'Choose an APK from Downloads', symbol: 'download', action: 'apk-stage', key: 'apk-stage' }) +
       row({ title: 'Remove mounted APK', subtitle: 'Applies after reboot', symbol: 'trash-2', action: 'apk-remove', key: 'apk-remove' })
@@ -281,6 +272,7 @@ function moduleDetail(s) {
     ${nativeDiagnostics(module, Boolean(s.resources.modules.error))}
     ${nativeFramework ? '' : section(t('ui.mounting'), `${list(row({ title: t('ui.configMode'), subtitle: modeLabel(module.mode), symbol: 'git-branch', action: 'module-mode', data: { 'data-id': module.id }, disabled }))}${mutation(s, `module:${module.id}:mode`)}${bypassSwitch(s, module.bypass, 'module_bypass', `data-id="${e(module.id)}"`, disabled || module.nativeOnly)}${mutation(s, `module:${module.id}:bypass`)}<p class="supporting">${e(t(module.skipMount ? 'ui.skipMountScope' : module.nativeOnly ? 'ui.nativeMountScope' : 'ui.mountBackendNextBoot'))}</p>${info(mountDetails)}`, { key: 'module-mode' })}
     ${nativeFramework ? '' : section(t('modules.rules'), `${module.rules.length ? `<div class="row-list">${module.rules.map(rule => `<div class="rule-row" data-key="${e(rule.path)}"><button class="rule-content" data-action="rule-edit" data-id="${e(module.id)}" data-path="${e(rule.path)}" ${disabled || module.nativeOnly ? 'disabled' : ''}><code dir="ltr">${e(rule.path)}</code><span>${e(modeLabel(rule.mode))}${module.bypass || rule.bypass ? ` · ${e(t('bypass.title'))}` : ''}</span></button>${iconButton('rule-remove', 'trash-2', t('ui.remove'), { 'data-id': module.id, 'data-path': rule.path, disabled })}</div>`).join('')}</div>` : empty(t('ui.empty'), 'list')}${Object.keys(s.mutations).filter(key => key.startsWith(`module:${module.id}:rule`)).map(key => mutation(s, key)).join('')}`, { key: 'module-rules', action: button('rule-add', t('modules.addRule'), { 'data-id': module.id, disabled: disabled || module.nativeOnly }, 'tonal', 'plus') })}
+    ${section(t('newUx.offlineHelp'), `<p class="supporting">${e(t('newUx.localHelpHint'))}</p>${button('read-local-help', t('newUx.chooseHelp'), {}, 'text')}`, { key: 'local-module-help' })}
     ${section(t('ui.moduleInfo'), info([[t('ui.id'), module.id, true], [t('ui.author'), module.author || '—'], ...(moduleRole(module) ? [[t('ui.moduleRole'), t(moduleRole(module))]] : []), [t('modules.path'), module.path, true]]), { key: 'module-info' })}`;
 }
 const diagnosticTime = date => date ? new Date(date).toLocaleTimeString() : null;
@@ -504,7 +496,7 @@ function settingsPage(s) {
     </div>
   </div>`;
   const preferences = row({ title: t('ui.theme'), subtitle: t(`ui.theme.${s.theme}`), symbol: 'moon', action: 'preference', data: { 'data-key': 'theme' } })
-    + blur + row({ title: t('ui.language'), subtitle: LANGUAGE_OPTIONS.find(option => option.value === s.language)?.label, symbol: 'languages', action: 'preference', data: { 'data-key': 'language' } });
+    + blur + row({ title: t('newUx.accessibility'), symbol: 'monitor', action: 'accessibility-appearance' }) + row({ title: t('ui.language'), subtitle: LANGUAGE_OPTIONS.find(option => option.value === s.language)?.label, symbol: 'languages', action: 'preference', data: { 'data-key': 'language' } });
   return `${section(t('ui.preferences'), list(preferences + background), { key: 'preferences' })}
     ${error(s, 'config')}${section(t('ui.mounting'), `${settings(s, ['mount_backend', 'overlayfs_enabled', 'magic_mount_enabled'])}${list(viewRow('storage', '', t('config.fsType'), 'hard-drive') + viewRow('partitions', '', `${data(s, 'config').partitions?.length ?? '—'}`, 'folder'))}<p class="supporting">${e(t('ui.nextBoot'))}</p>`, { key: 'mount-settings' })}
 
@@ -690,13 +682,16 @@ function aboutPage(s) {
     [t('info.discussionGroup'), 'tr1ckyscrappyworks', 'link'],
   ];
   return `<div class="module-intro" data-key="brand"><button type="button" class="update-banner" data-action="check-updates" ${s.checkingUpdates ? 'disabled' : ''}><img class="project-banner" src="./banner.jpg" alt="Kagami Mount Lab" width="1280" height="640"><span class="update-banner-footer" dir="ltr"><span class="update-banner-credit" aria-hidden="true">tr1ckyv2</span><span dir="auto" class="update-banner-label">${e(t(s.checkingUpdates ? 'updates.checking' : 'updates.check'))}</span></span></button>
+    <div class="toolbar"><span>${e(s.pinnedVersion ? t('newUx.pinnedVersion', { version: s.pinnedVersion }) : t('newUx.pinHint'))}</span>${button('toggle-update-pin', t(s.pinnedVersion ? 'newUx.unpin' : 'newUx.pin'), { disabled: !s.pinnedVersion && !/^v?\d+\.\d+\.\d+$/.test(meta.version || '') }, 'text')}</div>
     <div role="status" class="update-results">${s.updateResults ? `
       <div class="build-pair">
         <span>${e(t('updates.installedBuild'))}<strong>${e(buildNumber)}</strong></span>
         <span>${e(t('updates.latestBuild'))}<strong>${s.updateResults.build.number ? '#' + s.updateResults.build.number : e(t('updates.unavailable'))}</strong></span>
       </div>
       <a data-action="open-about" href="${releaseLink}" target="_blank" rel="noopener noreferrer">${e(s.updateResults.release)}</a>
-      <a data-action="open-telegram" data-telegram="${ciChannel}" href="https://t.me/${ciChannel}" target="_blank" rel="noopener noreferrer">${e(ciBuild.text || ciBuild)}</a>` : ''}</div><h2>Kagami Mount Lab</h2><p>${e(t('ui.aboutDescription'))}</p></div>${error(s, 'meta')}${info([[t('ui.version'), meta.version], [t('updates.buildNumber'), buildNumber], [t('ui.author'), meta.author || 'Anatdx & tr1ckyv2']])}
+      <a data-action="open-telegram" data-telegram="${ciChannel}" href="https://t.me/${ciChannel}" target="_blank" rel="noopener noreferrer">${e(ciBuild.text || ciBuild)}</a>
+      ${s.updateResults.releaseNotes ? `<details data-key="release-notes"><summary>${e(t('newUx.releaseNotes', { version: s.updateResults.releaseNotes.tag }))}</summary><p class="supporting">${e(t('newUx.releaseNotesScope'))}</p><pre dir="auto" class="offline-help-text">${e(s.updateResults.releaseNotes.text)}${s.updateResults.releaseNotes.truncated ? '\n…' : ''}</pre></details>` : ''}` : ''}</div><h2>Kagami Mount Lab</h2><p>${e(t('ui.aboutDescription'))}</p></div>${error(s, 'meta')}${info([[t('ui.version'), meta.version], [t('updates.buildNumber'), buildNumber], [t('ui.author'), meta.author || 'Anatdx & tr1ckyv2']])}
+    ${section(t('newUx.offlineHelp'), list(row({ title: t('newUx.openProjectHelp'), action: 'open-project-help', symbol: 'file-text' })), { key: 'help-link' })}
     ${section('Telegram', list(telegram.map(([label, username, symbol]) =>
       `<a class="list-row telegram-link" data-action="open-telegram" data-telegram="${username}" href="https://t.me/${username}" target="_blank" rel="noopener noreferrer"><span class="row-symbol">${icon(symbol)}</span><span class="row-copy"><strong>${e(label)}</strong><small>@${username}</small></span>${icon('external-link')}</a>`).join('')), { key: 'telegram-links' })}
     ${section(t('info.links'), list(links.map(([label, url]) => `<a class="list-row" data-action="open-about" href="${url}" target="_blank" rel="noopener noreferrer"><span class="row-symbol">${icon('link')}</span><span class="row-copy"><strong>${e(label)}</strong></span>${icon('external-link')}</a>`).join('')), { key: 'project-links' })}

@@ -914,6 +914,7 @@ const realApi = {
         description: item.description || "",
         mode: item.mode || "auto",
         pending: item.pending === true,
+        ...(typeof item.disabled === "boolean" ? { disabled: item.disabled } : {}),
         skipMount: item.skip_mount === true,
         bypass: item.bypass === true,
         strategy: item.strategy || "unknown",

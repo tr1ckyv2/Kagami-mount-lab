@@ -1558,6 +1558,52 @@ try {
       mode: "auto", strategy: "overlay", rules: [],
     })) } });
 
+
+    await runCase(project, "module-saved-view-and-offline-help", async page => {
+      await page.locator(`${selector("module-detail")}[data-id="alpha_fonts"]`).waitFor();
+      const search = page.locator('[data-field="module-search"]');
+      await search.fill("alpha");
+      await page.locator(selector("module-views")).click();
+      await page.locator('#editor input[name="name"]').fill("Fonts");
+      await page.locator(selector("dialog-save")).click();
+      await page.locator('#editor').waitFor({ state: "hidden" });
+      await search.fill("");
+      await page.locator(selector("module-views")).click();
+      await page.locator('#editor input[value="load:0"]').check();
+      await page.locator(selector("dialog-save")).click();
+      await page.locator('#editor').waitFor({ state: "hidden" });
+      assert.equal(await search.inputValue(), "alpha");
+      assert.equal(await page.locator(selector("module-detail")).count(), 1);
+      await page.locator(selector("module-detail")).click();
+      await page.locator('#module-help-file').setInputFiles({
+        name: 'README.md', mimeType: 'text/plain', buffer: Buffer.from('<img src=x onerror="window.unsafeHelp=1">'),
+      });
+      const help = page.locator('#editor .offline-help-text');
+      await help.waitFor();
+      assert.match(await help.textContent(), /<img src=x/);
+      assert.equal(await help.locator('img').count(), 0);
+      assert.equal(await page.evaluate(() => window.unsafeHelp), undefined);
+    }, { query: "?tab=modules" });
+
+    await runCase(project, "display-accessibility-preview-persists-independently", async page => {
+      await navigate(page, "settings");
+      await page.locator(selector("accessibility-appearance")).click();
+      await page.locator('#editor input[name="contrast"]').check();
+      await page.locator('#editor input[name="motion"]').check();
+      assert.equal(await page.locator('.appearance-contrast-sample').getAttribute("data-sample-high"), "on");
+      assert.equal(await page.locator('html').getAttribute("data-contrast"), "normal");
+      const before = await page.locator('html').getAttribute('data-blur');
+      await page.locator(selector("dialog-save")).click();
+      await page.locator('#editor').waitFor({ state: "hidden" });
+      assert.equal(await page.locator('html').getAttribute("data-contrast"), "high");
+      assert.equal(await page.locator('html').getAttribute("data-motion"), "reduced");
+      assert.equal(await page.locator('html').getAttribute("data-blur"), before);
+      await page.reload();
+      await page.locator(selector("accessibility-appearance")).waitFor();
+      assert.equal(await page.locator('html').getAttribute("data-contrast"), "high");
+      assert.equal(await page.locator('html').getAttribute("data-motion"), "reduced");
+    });
+
     await runCase(project, "module-mounted-filter-and-search-focus", async (page) => {
       await page.locator(selector("module-filter")).click();
       await page.locator('#editor input[name="value"][value="active"]').check();

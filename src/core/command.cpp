@@ -1650,17 +1650,19 @@ int handle_module(output::Context& destination, Arguments args) {
                 output::out(destination, ',');
             }
             first = false;
-            output::out(destination, "{\"id\":", bounded::quoted(id), ",\"name\":",
-                        bounded::quoted(props.has_name ? props.name : std::string_view(id)),
-                        ",\"version\":", bounded::quoted(props.version),
-                        ",\"author\":", bounded::quoted(props.author),
-                        ",\"description\":", bounded::quoted(props.description),
-                        ",\"mode\":", bounded::quoted(mode),
-                        ",\"bypass\":", (bypasses.find(id) == "on") ? "true" : "false",
-                        ",\"skip_mount\":", live.skip_mount ? "true" : "false",
-                        ",\"native_only\":", facts.native_only() ? "true" : "false",
-                        has_update ? ",\"pending\":true" : "",
-                        ",\"strategy\":", bounded::quoted(strategy), ",\"runtime\":");
+            output::out(
+                destination, "{\"id\":", bounded::quoted(id),
+                ",\"name\":", bounded::quoted(props.has_name ? props.name : std::string_view(id)),
+                ",\"version\":", bounded::quoted(props.version),
+                ",\"author\":", bounded::quoted(props.author),
+                ",\"description\":", bounded::quoted(props.description),
+                ",\"mode\":", bounded::quoted(mode),
+                ",\"bypass\":", (bypasses.find(id) == "on") ? "true" : "false",
+                ",\"skip_mount\":", live.skip_mount ? "true" : "false",
+                live.has_prop ? (live.disabled ? ",\"disabled\":true" : ",\"disabled\":false") : "",
+                ",\"native_only\":", facts.native_only() ? "true" : "false",
+                has_update ? ",\"pending\":true" : "", ",\"strategy\":", bounded::quoted(strategy),
+                ",\"runtime\":");
             const auto& summary = has_runtime ? recorded->second : snapshot.missing;
             output::out(destination, "{");
             if (summary.backend == "native" && summary.reason == "managed_by_root_provider") {

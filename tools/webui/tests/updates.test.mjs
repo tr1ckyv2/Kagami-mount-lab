@@ -22,3 +22,27 @@ for (const [run, version, release, ci] of [
     assert.ok(state.updateResults.build.text.startsWith(ci));
   });
 }
+
+test('release notes are bounded and only appear for a newer stable release', async t => {
+  const { checkUpdates } = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
+  t.mock.method(globalThis, 'fetch', async url => Response.json(url.endsWith('latest')
+    ? { tag_name: 'v0.1.9', assets: [{ name: 'kagami_mount_lab-v0.1.9.zip' }], body: '<img>' + 'x'.repeat(9000) }
+    : { workflow_runs: [] }));
+  const state = { resources: { meta: { data: { version: 'v0.1.8' } } }, route: { view: 'about' } };
+  await checkUpdates(state, () => {});
+  assert.equal(state.updateResults.releaseNotes.tag, 'v0.1.9');
+  assert.equal(state.updateResults.releaseNotes.text.length, 8192);
+  assert.equal(state.updateResults.releaseNotes.truncated, true);
+  state.resources.meta.data.version = 'v0.1.9';
+  await checkUpdates(state, () => {});
+  assert.equal(state.updateResults.releaseNotes, undefined);
+});
+
+test('oversized update responses are rejected rather than retained', async t => {
+  const { checkUpdates } = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
+  t.mock.method(globalThis, 'fetch', async () => new Response('x'.repeat(512 * 1024 + 1)));
+  const state = { resources: { meta: { data: { version: 'v0.1.8' } } }, route: { view: 'about' } };
+  await checkUpdates(state, () => {});
+  assert.match(state.updateResults.release, /Release check failed/);
+  assert.equal(state.checkingUpdates, false);
+});

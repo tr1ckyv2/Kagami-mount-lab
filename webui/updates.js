@@ -12,7 +12,23 @@ async function request(path) {
       signal: controller.signal, credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer',
     });
     if (!response.ok) throw new Error();
-    return await response.json();
+    if (!response.body || Number(response.headers.get('Content-Length')) > 512 * 1024) throw new Error();
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let size = 0;
+    let text = '';
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        if (size > 512 * 1024) { controller.abort(); throw new Error(); }
+        text += decoder.decode(value, { stream: true });
+      }
+      return JSON.parse(text + decoder.decode());
+    } finally {
+      reader.releaseLock();
+    }
   } finally { clearTimeout(timer); }
 }
 
@@ -23,10 +39,14 @@ async function stable(version) {
   if (!semver.test(tag) || !release.assets?.some(a => a.name === 'kagami_mount_lab-' + tag + '.zip')) {
     return 'Release package unavailable';
   }
-  if (!semver.test(version)) return 'Cannot compare installed version · ' + tag;
+  if (!semver.test(version)) return { summary: 'Cannot compare installed version · ' + tag };
   const current = version.match(semver);
   const delta = tag.match(semver).slice(1).map((n,i) => Number(n) - Number(current[i+1])).find(Boolean);
-  if (delta > 0) return 'A new release is available · ' + tag;
+  if (delta > 0) return {
+    summary: 'A new release is available · ' + tag,
+    notes: typeof release.body === 'string' && release.body.trim() ?
+      { tag, text: release.body.slice(0, 8192), truncated: release.body.length > 8192 } : null,
+  };
   if (delta < 0) return 'No newer release available';
   return 'You’re using the latest release · ' + tag;
 }
@@ -53,7 +73,11 @@ export async function checkUpdates(state, render) {
     stable(state.resources.meta.data?.version).catch(() => 'Release check failed. Try again later.'),
     actions().catch(() => 'Build check failed. Try again later.'),
   ]);
-  state.updateResults = { release, build };
+  state.updateResults = {
+    release: typeof release === 'string' ? release : release.summary,
+    build,
+    ...(release?.notes ? { releaseNotes: release.notes } : {}),
+  };
   state.checkingUpdates = false;
   if (state.route.view === 'about') render();
 }
