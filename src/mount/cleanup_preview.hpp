@@ -32,7 +32,8 @@ CleanupPreview preview_cleanup(std::string_view content, std::string_view boot,
     }
     std::istringstream input{std::string(content)};
     std::string line;
-    if (!std::getline(input, line) || line != std::string("KAGAMI_MOUNTS_V2 ") + std::string(boot)) {
+    if (!std::getline(input, line) ||
+        line != std::string("KAGAMI_MOUNTS_V2 ") + std::string(boot)) {
         return {};
     }
     struct Row {
@@ -47,11 +48,14 @@ CleanupPreview preview_cleanup(std::string_view content, std::string_view boot,
         std::istringstream row(line);
         if (!(row >> ids[0] >> ids[1] >> ids[2] >> std::ws) || row.peek() != '"' ||
             !(row >> std::quoted(entry.target)) || !(row >> std::ws).eof() ||
-            entry.target.size() < 2 || entry.target.front() != '/' ||
-            entry.target.back() == '/' || entry.target.find("//") != std::string::npos ||
+            entry.target.size() < 2 || entry.target.front() != '/' || entry.target.back() == '/' ||
+            entry.target.find("//") != std::string::npos ||
             entry.target.find("/./") != std::string::npos ||
-            entry.target.find("/../") != std::string::npos || entry.target.compare(entry.target.size() - 2, 2, "/.") == 0 ||
-            (entry.target.size() >= 3 && entry.target.compare(entry.target.size() - 3, 3, "/..") == 0) || entry.target.find_first_of("\r\n") != std::string::npos ||
+            entry.target.find("/../") != std::string::npos ||
+            entry.target.compare(entry.target.size() - 2, 2, "/.") == 0 ||
+            (entry.target.size() >= 3 &&
+             entry.target.compare(entry.target.size() - 3, 3, "/..") == 0) ||
+            entry.target.find_first_of("\r\n") != std::string::npos ||
             entry.target.find('\0') != std::string::npos || !paths.insert(entry.target).second ||
             rows.size() >= 512) {
             return {};

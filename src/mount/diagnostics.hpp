@@ -1,8 +1,8 @@
 #pragma once
 
-#include <array>
 #include <limits.h>
 #include <sys/stat.h>
+#include <array>
 #include <charconv>
 #include <cstddef>
 #include <cstring>
@@ -86,7 +86,7 @@ inline MountStage read_mount_stage(std::istream& input, std::string_view current
 
 template <std::size_t Size>
 std::optional<std::array<unsigned, Size>> read_timing(std::istream& input,
-                                                     std::string_view current_boot) {
+                                                      std::string_view current_boot) {
     std::string token;
     if (current_boot.empty() || !(input >> token) || token != current_boot) {
         return std::nullopt;

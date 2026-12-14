@@ -18,9 +18,9 @@
 #include "kagami/kasumi_uapi.h"
 #include "mount/backend.hpp"
 #include "mount/backend_preview.hpp"
+#include "mount/cleanup_preview.hpp"
 #include "mount/conflict_preview.hpp"
 #include "mount/diagnostics.hpp"
-#include "mount/cleanup_preview.hpp"
 #include "mount/kasumi.hpp"
 #include "mount/magic_mount.hpp"
 #include "mount/module_inventory.hpp"
@@ -854,8 +854,9 @@ void print_boot_mount_diagnostics(output::Context& destination) {
             if (name == "magic" || name == "overlay") {
                 const auto evidence = sample_cleanup(
                     path / (name == "magic" ? "magic_mounts.list" : "overlay_mounts.list"), boot);
-                output::out(destination, ",\"cleanup_preview\":{\"status\":",
-                            bounded::quoted(evidence.status), ",\"retained\":", evidence.retained,
+                output::out(destination,
+                            ",\"cleanup_preview\":{\"status\":", bounded::quoted(evidence.status),
+                            ",\"retained\":", evidence.retained,
                             ",\"unmatched\":", evidence.unmatched, "}");
             }
         }
@@ -1458,7 +1459,7 @@ int preview_module_backends(output::Context& destination, const std::string& id)
         return unavailable("unknown", "metadata_unavailable");
     }
     const auto path = root / id;
-    struct stat module_directory {};
+    struct stat module_directory{};
     if (lstat(path.c_str(), &module_directory) != 0 || !S_ISDIR(module_directory.st_mode)) {
         return unavailable("unknown", "metadata_unavailable");
     }

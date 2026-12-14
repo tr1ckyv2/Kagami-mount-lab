@@ -1,5 +1,5 @@
-#include "mount/diagnostics.hpp"
 #include "mount/cleanup_preview.hpp"
+#include "mount/diagnostics.hpp"
 
 #include <cassert>
 #include <sstream>
@@ -13,16 +13,15 @@ int main() {
         return path == "/system/a" && id == 10 && device == 2 && inode == 20;
     };
     const auto sample = diagnostics::preview_cleanup(
-        "KAGAMI_MOUNTS_V2 current\n10 2 20 \"/system/a\"\n11 2 21 \"/system/b\"\n",
-        "current", probe);
+        "KAGAMI_MOUNTS_V2 current\n10 2 20 \"/system/a\"\n11 2 21 \"/system/b\"\n", "current",
+        probe);
     assert(sample.status == "journal_sampled" && sample.retained == 1 && sample.unmatched == 1);
     assert((samples == std::vector<std::string>{"/system/b", "/system/a"}));
     samples.clear();
     for (const auto* invalid : {"", "KAGAMI_MOUNTS_V2 prior\n10 2 20 \"/system/a\"\n",
                                 "KAGAMI_MOUNTS_V2 current\n10 2 20 \"/system/a\"\nbad\n",
                                 "KAGAMI_MOUNTS_V2 current\n10 2 20 \"/system/../foreign\"\n",
-                                "KAGAMI_MOUNTS_V2 current\n10 2 20 \"/system/a\"",
-                                "/system/a\n"}) {
+                                "KAGAMI_MOUNTS_V2 current\n10 2 20 \"/system/a\"", "/system/a\n"}) {
         assert(diagnostics::preview_cleanup(invalid, "current", probe).status == "unverified");
     }
     assert(samples.empty());
@@ -72,7 +71,7 @@ int main() {
     const auto dirty = diagnostics::read_result(incomplete, "current");
     assert(dirty && dirty->state == "failed" && dirty->cleanup_incomplete);
     for (const auto* text : {"prior failed 0 cleanup_incomplete", "current ok 0 cleanup_incomplete",
-                            "current failed 0 cleanup_incomplete extra"}) {
+                             "current failed 0 cleanup_incomplete extra"}) {
         std::istringstream invalid(text);
         assert(!diagnostics::read_result(invalid, "current"));
     }
