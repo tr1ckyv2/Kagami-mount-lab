@@ -113,6 +113,25 @@ def markers(root, module, area):
     return {"directory": "present", **values}
 
 
+def removal_preview(root):
+    # Deliberately never enumerate unknown children or follow configuration paths.
+    base = root / "kagami_mount_lab"
+    base_kind = kind(base) if kind(root) == "directory" else "unknown"
+    if base_kind == "directory":
+        checkpoint = kind(base / "config.json.checkpoint")
+        saved_settings = kind(base / "config.json")
+    else:
+        checkpoint = saved_settings = "absent" if base_kind == "absent" else "unknown"
+    return {
+        "private_data_directory": base_kind,
+        "settings": {"observation": saved_settings, "policy": "remove_on_success"},
+        "manual_checkpoint": {"observation": checkpoint, "policy": "retain_regular_file"},
+        "shared_or_external_mirror": "not_inspected",
+        "live_mounts_and_dns_cleanup": "unmeasured",
+        "removal": "not_attempted",
+    }
+
+
 def preview(package, state_root=None, current_provider=None):
     result = inspect_zip(package)
     installed = markers(state_root, result["id"], "modules")
@@ -134,6 +153,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("package", type=Path)
     parser.add_argument("--state-root", type=Path, help="trusted offline Manager state snapshot")
+    parser.add_argument("--removal-snapshot", type=Path, help="trusted offline copy of /data/adb")
     parser.add_argument("--current-provider", help="explicitly reported current metamodule ID")
     args = parser.parse_args()
     if args.current_provider and not ID.fullmatch(args.current_provider):
@@ -142,6 +162,8 @@ def main():
         result = preview(args.package, args.state_root, args.current_provider)
     except (OSError, ValueError, RuntimeError, NotImplementedError, zipfile.BadZipFile, EOFError):
         parser.exit(2, "Could not inspect the ZIP or its module metadata.\n")
+    if args.removal_snapshot is not None:
+        result["removal_preview"] = removal_preview(args.removal_snapshot)
     print(json.dumps(result, indent=2))
 
 

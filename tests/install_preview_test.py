@@ -68,3 +68,19 @@ class InstallPreview(unittest.TestCase):
         result = json.loads(self.cli("--state-root", self.root).stdout)
         self.assertEqual(result["installed"]["disable"], "unknown")
         self.assertEqual(result["notices"], [])
+
+    def test_removal_separates_checkpoint_and_settings_without_writes(self):
+        local = self.root / "kagami_mount_lab"
+        local.mkdir()
+        config = local / "config.json"
+        config.write_text('{"mirror_dir": "/external"}')
+        checkpoint = local / "config.json.checkpoint"
+        checkpoint.write_text("fixture")
+        self.write()
+        result = self.cli("--removal-snapshot", self.root)
+        report = json.loads(result.stdout)["removal_preview"]
+        self.assertEqual(report["manual_checkpoint"]["policy"], "retain_regular_file")
+        self.assertEqual(report["settings"]["policy"], "remove_on_success")
+        self.assertNotIn("/external", result.stdout)
+        self.assertEqual(checkpoint.read_text(), "fixture")
+        self.assertTrue(config.is_file())
