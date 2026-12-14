@@ -47,6 +47,7 @@ export function createStore(api, notify = () => {}) {
   const expires = new Map();
   async function read(names) {
     names = [...new Set(names)];
+    if (!names.length) return true;
     for (const name of names) resources[name].loading = true;
     notify();
     await Promise.all(names.map(async name => {
@@ -73,11 +74,14 @@ export function createStore(api, notify = () => {}) {
   // Share only consecutive, identical module-list reads, even in the queue.
   // A different refresh or queued mutation begins a new observation.
   let moduleRefresh;
-  function refresh(names, reuse = false) {
+  function refresh(names, reuse = false, shouldRead) {
     names = [...new Set(names)];
-    const modulesOnly = names.length === 1 && names[0] === 'modules';
+    const modulesOnly = !shouldRead && names.length === 1 && names[0] === 'modules';
     if (modulesOnly && moduleRefresh) return moduleRefresh;
     const promise = schedule(() => {
+      // Only discard passive reads that have not started. Writes, explicit
+      // refreshes and in-flight reads keep their existing queue order.
+      if (shouldRead && !shouldRead()) return false;
       const now = performance.now();
       const needed = reuse ? names.filter(name => !(expires.get(name) > now)) : names;
       return needed.length ? read(needed) : true;
@@ -118,6 +122,8 @@ export function createStore(api, notify = () => {}) {
         throw error;
       } finally {
         trace('write', record.phase, started);
+        // Keep the visible success label, not the completed operation's closure.
+        if (record.phase === 'saved') record.operation = record.retry = record.promise = null;
         if (pendingConfig) for (const field of Object.keys(pendingConfig)) delete state.pendingConfig[field];
         notify();
       }

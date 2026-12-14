@@ -153,6 +153,9 @@ function morphChildren(parent, desired) {
   while (cursor) { const next = cursor.nextSibling; cursor.remove(); cursor = next; }
 }
 const renderedMarkup = new WeakMap();
+export function invalidatePatchedHtml(element) {
+  renderedMarkup.delete(element);
+}
 export function patchHtml(element, markup, skipUnchanged = false) {
   if (skipUnchanged && renderedMarkup.get(element) === markup) return;
   const template = document.createElement('template');

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createFrameNotifier, createStore } from '../../../webui/state.js';
-import { renderPage } from '../../../webui/pages.js';
+import { clearLogSearchIndex, logResults, renderPage } from '../../../webui/pages.js';
 import { patchHtml, setLanguage, t } from '../../../webui/ui.js';
 
 function deferred() {
@@ -36,6 +36,47 @@ test('a delayed refresh completes before queued writes and pending input stays v
   assert.deepEqual(events, ['read', 'write', 'read']);
   assert.equal(store.state.resources.config.data.debug, true);
   assert.deepEqual(store.state.pendingConfig, {});
+});
+
+test('superseded passive reads skip queued host work without moving a write or manual refresh', async () => {
+  const gate = deferred(), started = deferred();
+  const calls = [];
+  let current = 1;
+  const store = createStore({
+    async scanModules() { calls.push('modules'); started.resolve(); await gate.promise; return []; },
+    async hostsStatus() { calls.push('hosts'); return {}; },
+    async getMeta() { calls.push('meta'); return {}; },
+    async loadConfig() { calls.push('config'); return {}; },
+  });
+  const initial = store.refresh(['modules']);
+  await started.promise;
+  const staleHosts = store.refresh(['hosts'], true, () => current === 1);
+  const write = store.mutate('safe-test', async () => { calls.push('write'); }, { reload: ['config'] });
+  const manual = store.refresh(['hosts']);
+  current = 2;
+  const currentTab = store.refresh(['meta'], true, () => current === 2);
+  gate.resolve();
+  assert.deepEqual(await Promise.all([initial, staleHosts, write, manual, currentTab]), [true, false, true, true, true]);
+  assert.deepEqual(calls, ['modules', 'write', 'config', 'hosts', 'meta']);
+  assert.equal(store.state.mutations['safe-test'].operation, null);
+  assert.equal(store.state.mutations['safe-test'].retry, null);
+});
+
+test('log search keeps source casing and markup escaped across snapshot changes', () => {
+  const { state } = createStore({});
+  const logs = state.resources.logs;
+  Object.assign(logs, { ready: true, data: 'Alpha <img>\nBeta ALPHA\nOther\n' });
+  assert.match(logResults(Object.assign(state, { logSearch: '' })), /Alpha &lt;img&gt;\nBeta ALPHA\nOther\n/);
+  state.logSearch = 'ALPHA';
+  assert.match(logResults(state), /Alpha &lt;img&gt;\nBeta ALPHA<\/pre>/);
+  state.logSearch = 'be';
+  assert.doesNotMatch(logResults(state), /img/);
+  logs.data = 'Gamma\n';
+  assert.match(logResults(state), /No (matching )?results/i);
+  logs.data = '\n';
+  state.logSearch = '';
+  assert.match(logResults(state), /No logs/i);
+  clearLogSearchIndex();
 });
 
 test('independent config mutations retain each pending field and merge sequentially', async () => {

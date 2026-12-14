@@ -817,6 +817,66 @@ try {
       await back(page);
     }, { query: "?tab=modules", clock: true, touch: true });
 
+    await runCase(project, "route-refresh-skips-abandoned-tab", async page => {
+      await page.locator(selector("module-detail")).first().waitFor();
+      await page.waitForFunction(() => !document.querySelector('[data-action="refresh"]').disabled);
+      await page.evaluate(() => { window.__kagamiFixture.held = ["module list"]; });
+      await page.locator(selector("refresh")).click();
+      await page.waitForFunction(() => window.__kagamiFixture.pending.length > 0);
+      const marker = await page.evaluate(() => window.__kagamiFixture.commands.length);
+      await navigate(page, "hosts");
+      await navigate(page, "settings");
+      await page.evaluate(() => { window.__kagamiFixture.release(); });
+      // A manual Settings refresh is queued after both tab changes.
+      await page.locator(selector("refresh")).click();
+      await page.waitForFunction(marker => window.__kagamiFixture.commands.slice(marker).some(cmd => cmd.endsWith("api meta")), marker);
+      await page.waitForFunction(() => !document.querySelector('[data-action="refresh"]').disabled);
+      assert.equal(await page.evaluate(marker => window.__kagamiFixture.commands.slice(marker)
+        .some(cmd => /hosts[^ ]*\.sh (?:status|read)/.test(cmd)), marker), false);
+    }, { query: "?tab=modules" });
+
+    await runCase(project, "search-commits-only-final-input-per-frame", async page => {
+      await page.locator(selector("module-detail")).first().waitFor();
+      const addedIntermediateResult = await page.evaluate(async () => {
+        const results = document.querySelector('#module-results');
+        const search = document.querySelector('[data-field="module-search"]');
+        let intermediate = false;
+        const observer = new MutationObserver(records => {
+          intermediate ||= records.some(record => [...record.addedNodes].some(node => node.textContent.includes('No matching results')));
+        });
+        observer.observe(results, { subtree: true, childList: true });
+        for (const value of ['does-not-exist', 'Beta']) {
+          search.value = value;
+          search.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        observer.disconnect();
+        return intermediate;
+      });
+      assert.equal(addedIntermediateResult, false);
+      await page.locator(`${selector("module-detail")}[data-id="beta_audio"]`).waitFor();
+      assert.equal(await page.locator(selector("module-detail")).count(), 1);
+    }, { query: "?tab=modules" });
+
+    await runCase(project, "hidden-view-pauses-poll-and-resumes-once", async page => {
+      await page.locator(selector("module-detail")).first().waitFor();
+      const scans = () => page.evaluate(() => window.__kagamiFixture.commands.filter(cmd => cmd.includes("module list")).length);
+      const visibility = hidden => page.evaluate(hidden => {
+        Object.defineProperty(document, "hidden", { configurable: true, value: hidden });
+        document.dispatchEvent(new Event("visibilitychange"));
+      }, hidden);
+      const before = await scans();
+      await visibility(true);
+      await page.clock.fastForward(31000);
+      assert.equal(await scans(), before);
+      await visibility(false);
+      await page.waitForFunction(before => window.__kagamiFixture.commands.filter(cmd => cmd.includes("module list")).length === before + 1, before);
+      await page.waitForFunction(() => !document.querySelector('[data-action="refresh"]').disabled);
+      await page.clock.fastForward(16000);
+      await page.waitForFunction(before => window.__kagamiFixture.commands.filter(cmd => cmd.includes("module list")).length === before + 2, before);
+      assert.equal(await scans(), before + 2);
+    }, { query: "?tab=modules", clock: true });
+
     await runCase(project, "legacy-host-does-not-poll-synchronous-exec", async (page) => {
       await page.waitForFunction(() => !document.querySelector('[data-action="refresh"]').disabled);
       const count = await page.evaluate(() => window.__kagamiFixture.commands.length);

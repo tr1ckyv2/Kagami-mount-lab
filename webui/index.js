@@ -14,8 +14,8 @@ import { DNS_PROFILES } from './dns.js';
 import { createNavigation, installEdgeStretch } from './navigation.js';
 import { bootReport } from './boot-report.js';
 import { compareOfflineReports, MAX_REPORT_LENGTH, parseOfflineReport, redactOfflineComparison, redactOfflineReport } from './offline-report.js';
-import { TABS, FIELDS, configReady, configValue, hostsKasumiReady, hostsScheduleHours, renderPage, pageTitle, pageResources, moduleResults, logResults } from './pages.js';
-import { e, t, getLanguage, setLanguage, icon, iconButton, button, patchHtml, radioOptions, textField, modeLabel } from './ui.js';
+import { TABS, FIELDS, configReady, configValue, hostsKasumiReady, hostsScheduleHours, renderPage, pageTitle, pageResources, moduleResults, logResults, clearLogSearchIndex } from './pages.js';
+import { e, t, getLanguage, setLanguage, icon, iconButton, button, patchHtml, invalidatePatchedHtml, radioOptions, textField, modeLabel } from './ui.js';
 
 function preference(key, fallback) {
   try { return localStorage.getItem(key) || fallback; } catch { return fallback; }
@@ -24,7 +24,7 @@ function storePreference(key, value) {
   try { localStorage.setItem(key, value); } catch { /* Host storage may be disabled. */ }
 }
 const renderUpdates = createFrameNotifier(render);
-const store = createStore(api, renderUpdates.enqueue);
+const store = createStore(api, () => { if (!document.hidden) renderUpdates.enqueue(); });
 const state = store.state;
 state.language = preference('kagami_static_language', 'en');
 if (!LANGUAGE_OPTIONS.some(option => option.value === state.language)) state.language = 'en';
@@ -87,7 +87,8 @@ let dialogModel = null;
 let mounted = false;
 let toastTimer;
 let pollTimer;
-let refreshPromise;
+let pollGeneration = 0;
+let routeGeneration = 0;
 let activeMutation = null;
 
 function syncMonetPalette() {
@@ -126,6 +127,7 @@ function mountApp() {
 function render() {
   if (!mounted) return;
   renderUpdates.cancel();
+  searchUpdates.cancel();
   const renderStart = performance.now();
   const title = pageTitle(state);
   const documentTitle = `${title} · Kagami Mount Lab`;
@@ -141,9 +143,7 @@ function render() {
   }
   const loading = pageResources(state.route).some(name => state.resources[name].loading);
   patchHtml(document.getElementById('page-heading'), `${state.route.view ? iconButton('back', 'arrow-left', t('ui.back')) : ''}<h1>${e(title)}</h1>${state.preview ? `<span class="preview-badge">${e(t('ui.preview'))}</span>` : ''}${iconButton('refresh', 'refresh-cw', t('ui.refresh'), { disabled: loading, 'aria-busy': loading })}`, true);
-  // Status owns its markup. Modules and Logs also patch their search results directly.
-  const stableStatus = state.route.tab === 'status' && !state.route.view;
-  patchHtml(document.getElementById('page-content'), renderPage(state), stableStatus);
+  patchHtml(document.getElementById('page-content'), renderPage(state), true);
   trace('render', 'ok', renderStart);
   queueMicrotask(() => {
     showKasumiWarning();
@@ -152,16 +152,22 @@ function render() {
 }
 const navigation = createNavigation({
   onRoute(route, changed) {
+    if (changed) routeGeneration++;
     if (changed && state.route.view === 'offline-report') resetOfflineReport();
+    if (changed && state.route.view === 'logs') clearLogSearchIndex();
     if (changed) { noteInteraction('tab', route.tab, route.view ? 'view.' + route.view : undefined); trace(route.tab, 'open'); }
     state.route = route;
     if (!mounted) return;
-    if (changed) document.getElementById('page-content').replaceChildren();
+    if (changed) {
+      const content = document.getElementById('page-content');
+      invalidatePatchedHtml(content);
+      content.replaceChildren();
+    }
     render();
     if (changed) {
       // Fading the parent isolates glass cards from the wallpaper until the fade ends.
       document.getElementById('page-content').focus({ preventScroll: true });
-      void refreshCurrent(!route.view);
+      void refreshCurrent(!route.view, true);
     }
     schedulePoll();
   },
@@ -175,22 +181,28 @@ const navigation = createNavigation({
 state.route = navigation.route;
 trace(state.route.tab, 'open');
 
-function schedulePoll() {
+function stopPoll() {
+  pollGeneration++;
   clearTimeout(pollTimer);
+  pollTimer = undefined;
+}
+const canPoll = () => !dialog.open && !document.activeElement?.matches('input,textarea,select');
+function schedulePoll() {
+  stopPoll();
   if ((!state.preview && !hasAsyncExec()) || document.hidden || state.route.view || !['status', 'modules'].includes(state.route.tab)) return;
+  const generation = pollGeneration;
   pollTimer = setTimeout(async () => {
-    if (!dialog.open && !document.activeElement?.matches('input,textarea,select')) await refreshCurrent();
-    schedulePoll();
+    if (canPoll()) await refreshCurrent(false, true, () => generation === pollGeneration && canPoll());
+    if (generation === pollGeneration) schedulePoll();
   }, 15000);
 }
-async function refreshCurrent(reuse = false) {
+async function refreshCurrent(reuse = false, passive = false, allowed = () => true) {
   if (state.route.view === 'offline-report') return;
   const names = [...new Set([...pageResources(state.route), 'kasumiConflicts'])];
-  // Route-specific queued refreshes retain the destination that requested them.
-  if (refreshPromise && names.every(name => state.resources[name].loading)) return refreshPromise;
-  const promise = store.refresh(names, reuse);
-  refreshPromise = promise;
-  try { return await promise; } finally { if (refreshPromise === promise) refreshPromise = null; }
+  const generation = routeGeneration;
+  return store.refresh(names, reuse, passive
+    ? () => generation === routeGeneration && !document.hidden && allowed()
+    : undefined);
 }
 function showKasumiWarning() {
   const resource = state.resources.kasumiConflicts;
@@ -715,6 +727,7 @@ async function handleAction(target) {
   if (action === 'log-type') {
     if (state.logType === target.dataset.type) return;
     state.logType = target.dataset.type;
+    clearLogSearchIndex();
     Object.assign(state.resources.logs, { ready: false, data: null, error: '' });
     render(); await store.refresh(['logs']); return;
   }
@@ -849,14 +862,20 @@ document.addEventListener('click', event => {
   }
   void handleAction(target).catch(error => showToast(error.message || String(error)));
 });
+const searchUpdates = createFrameNotifier(() => {
+  const results = document.getElementById(state.route.view === 'logs' ? 'log-results' : 'module-results');
+  if (!results) return;
+  invalidatePatchedHtml(document.getElementById('page-content'));
+  patchHtml(results, state.route.view === 'logs' ? logResults(state) : moduleResults(state), true);
+});
 document.addEventListener('input', event => {
   const field = event.target.dataset.field;
   if (field === 'module-search') {
     state.moduleSearch = event.target.value;
-    patchHtml(document.getElementById('module-results'), moduleResults(state), true);
+    searchUpdates.enqueue();
   } else if (field === 'log-search') {
     state.logSearch = event.target.value;
-    patchHtml(document.getElementById('log-results'), logResults(state), true);
+    searchUpdates.enqueue();
   }
   if (dialog.contains(event.target) && dialogModel && !dialogModel.busy) {
     // Editing after an error starts a fresh, explicitly confirmed transaction.
@@ -956,13 +975,44 @@ dialog.addEventListener('click', event => {
   const rect = dialog.getBoundingClientRect();
   if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) closeDialog();
 });
+const viewportUpdates = createFrameNotifier(updateViewport);
+let viewSuspended = document.hidden;
+function suspendView() {
+  if (viewSuspended) return;
+  viewSuspended = true;
+  stopPoll();
+  routeGeneration++;
+  renderUpdates.cancel();
+  searchUpdates.cancel();
+  viewportUpdates.cancel();
+  clearLogSearchIndex();
+  suspendTrace();
+}
+function resumeView() {
+  if (!viewSuspended) return;
+  viewSuspended = false;
+  updateViewport();
+  renderUpdates.enqueue();
+  store.invalidate();
+  if (!dialog.open) void refreshCurrent(false, true);
+  void refreshDiagnosticLogging();
+  schedulePoll();
+}
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { clearTimeout(pollTimer); suspendTrace(); }
-  else { store.invalidate(); if (!dialog.open) void refreshCurrent(); void refreshDiagnosticLogging(); schedulePoll(); }
+  if (document.hidden) suspendView();
+  else resumeView();
 });
-function updateViewport() { document.documentElement.style.setProperty('--viewport-height', `${window.visualViewport?.height || innerHeight}px`); }
-window.visualViewport?.addEventListener('resize', updateViewport);
-window.addEventListener('resize', updateViewport);
+window.addEventListener('pagehide', suspendView);
+window.addEventListener('pageshow', event => { if (event.persisted && !document.hidden) resumeView(); });
+let viewportHeight;
+function updateViewport() {
+  const height = window.visualViewport?.height || innerHeight;
+  if (viewportHeight === height) return;
+  viewportHeight = height;
+  document.documentElement.style.setProperty('--viewport-height', `${height}px`);
+}
+window.visualViewport?.addEventListener('resize', viewportUpdates.enqueue);
+window.addEventListener('resize', viewportUpdates.enqueue);
 updateViewport();
 applyPreferences();
 const updateBackground = backgroundController(state, render);

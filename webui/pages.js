@@ -482,11 +482,23 @@ function partitionsPage(s) {
     ${partitions.length ? list(partitions.map(name => `<div class="rule-row" data-key="${e(name)}"><code class="rule-content" dir="ltr">${e(name)}</code>${iconButton('partition-remove', 'trash-2', t('ui.remove'), { 'data-name': name, disabled })}</div>`).join('')) : empty()}
     ${mutation(s, 'config:partitions')}`;
 }
+let logIndex;
+export function clearLogSearchIndex() { logIndex = undefined; }
 export function logResults(s) {
   if (!s.resources.logs.ready) return '';
   const text = data(s, 'logs', '');
-  const lines = text.split('\n').filter(line => line.toLocaleLowerCase().includes(s.logSearch.toLocaleLowerCase()));
-  return lines.some(Boolean) ? `<pre class="terminal" dir="ltr">${e(lines.join('\n'))}</pre>` : empty(t(s.logSearch ? 'ui.noResults' : 'logs.noLogs'), 'logs');
+  const needle = s.logSearch.toLocaleLowerCase();
+  let result = text;
+  if (needle) {
+    if (logIndex?.text !== text) {
+      const lines = text.split('\n');
+      logIndex = { text, lines, folded: lines.map(line => line.toLocaleLowerCase()) };
+    }
+    result = logIndex.lines.filter((_, index) => logIndex.folded[index].includes(needle)).join('\n');
+  } else {
+    clearLogSearchIndex();
+  }
+  return /[^\n]/.test(result) ? `<pre class="terminal" dir="ltr">${e(result)}</pre>` : empty(t(needle ? 'ui.noResults' : 'logs.noLogs'), 'logs');
 }
 function logsPage(s) {
   return `<div class="segmented" data-key="log-type" role="group" aria-label="${e(t('nav.logs'))}">${['system', 'kernel'].map(type => `<button data-action="log-type" data-type="${type}" aria-pressed="${type === s.logType}">${e(t(`logs.${type}Log`))}</button>`).join('')}</div>

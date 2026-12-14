@@ -5,6 +5,9 @@ export function createNavigation({ onRoute, onDialogBack }) {
   let pendingTab = null;
   let backing = false;
   const scroll = new Map();
+  const moduleScroll = new Map();
+  const moduleScrollLimit = 64;
+  let scrollFrame;
   const routeKey = route => `${route.tab}/${route.view || ''}/${route.id || ''}`;
   const legacyTabs = { overview: 'status', config: 'settings', info: 'settings', logs: 'status' };
   const params = new URLSearchParams(location.search);
@@ -31,14 +34,27 @@ export function createNavigation({ onRoute, onDialogBack }) {
   }
   function publish(route) {
     const previous = current;
-    scroll.set(routeKey(previous), document.querySelector(".workspace")?.scrollTop || 0);
+    const scroller = document.querySelector('.workspace');
+    const positions = previous.view === 'module' ? moduleScroll : scroll;
+    const key = routeKey(previous);
+    positions.delete(key);
+    positions.set(key, scroller?.scrollTop || 0);
+    if (positions === moduleScroll && positions.size > moduleScrollLimit) positions.delete(positions.keys().next().value);
     current = route;
-    onRoute(route, routeKey(previous) !== routeKey(route));
-    requestAnimationFrame(() => {
+    onRoute(route, key !== routeKey(route));
+    if (scrollFrame !== undefined) cancelAnimationFrame(scrollFrame);
+    scrollFrame = requestAnimationFrame(() => {
+      scrollFrame = undefined;
       if (current !== route) return;
-      document.querySelector(".workspace")?.scrollTo({ top: scroll.get(routeKey(route)) || 0, behavior: 'instant' });
+      const saved = route.view === 'module' ? moduleScroll : scroll;
+      scroller?.scrollTo({ top: saved.get(routeKey(route)) || 0, behavior: 'instant' });
     });
   }
+  window.addEventListener('pagehide', () => {
+    if (scrollFrame === undefined) return;
+    cancelAnimationFrame(scrollFrame);
+    scrollFrame = undefined;
+  });
   window.addEventListener('popstate', () => {
     backing = false;
     if (onDialogBack() === false) {
