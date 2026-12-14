@@ -610,3 +610,11 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 .build-pair span + span { border-inline-start:1px solid var(--glass-edge); }
 .build-pair strong { display:block; font-size:17px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
 [data-key="diagnose-export"] .info-list { margin-block-start: 14px; }
+
+#mount-review code {
+  overflow-wrap: anywhere;
+}
+#mount-review input[type="file"] {
+  max-inline-size: 100%;
+  margin-block: 0.5em;
+}

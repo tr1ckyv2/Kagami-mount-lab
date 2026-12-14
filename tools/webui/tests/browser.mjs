@@ -1278,6 +1278,36 @@ try {
       { id: "upgrade", mode: "auto", pending: true, rules: [], runtime: { state: "mounted", backend: "overlay" } },
     ] } });
 
+    await runCase(project, "module-mount-review", async (page) => {
+      await page.evaluate(() => {
+        window.__kagamiFixture.moduleConflicts = [{ file: "/system/etc/test<sample>", modules: ["alpha_fonts", "beta_audio"] }];
+      });
+      await page.locator(selector("module-mode")).click();
+      const editor = page.locator("#editor");
+      await editor.locator('#mount-review-evidence').getByText(/Mounted · OverlayFS.*Skipped/).waitFor();
+      await editor.getByText("/system/etc/test<sample>", { exact: true }).waitFor();
+      await editor.locator('input[name="value"][value="magic"]').check();
+      await editor.locator('#mount-review-draft').getByText(/Selected: Magic Mount/).waitFor();
+      await editor.locator('#mount-review details summary').click();
+      await editor.locator('#mount-review-file').setInputFiles({
+        name: 'result.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({
+          schema: 1, kind: 'mount-boot-result', boot_id: 'offline-test', plan_sha256: 'a'.repeat(64),
+          operations: [{ module: 'alpha_fonts', target: '/system/etc/<sample>', state: 'failed', reason: 'io_error' }],
+        })),
+      });
+      await editor.getByText(/Imported evidence for boot offline-test.*1 failed/).waitFor();
+      await editor.getByText('/system/etc/<sample>', { exact: true }).waitFor();
+
+      assert.equal(await page.evaluate(() => window.__kagamiFixture.commands.some(cmd => cmd.startsWith("module set-mode"))), false);
+      await page.locator(selector("dialog-cancel")).click();
+      await editor.waitFor({ state: "hidden" });
+      await page.evaluate(() => { window.__kagamiFixture.failures["module check-conflicts"] = 1; });
+      await page.locator(selector("module-mode")).click();
+      await editor.getByText(/Target conflicts could not be checked/).waitFor();
+    }, { query: "?tab=modules&view=module&id=alpha_fonts", fixture: {
+      bootMount: { backends: { kasumi: { state: 'skipped' } } },
+    } });
+
     await runCase(project, "module-dialog-save-cancel", async (page) => {
       const opener = page.locator(`${selector("module-mode")}[data-id="alpha_fonts"]`);
       await opener.click();

@@ -38,3 +38,23 @@ preparation, Hosts preparation, and the mount command. It is the last observed
 checkpoint, not proof of what caused a boot failure. No phase is captured or
 exposed while diagnostic logging is disabled. This does not change bootloop
 counting, reset behavior, or recovery decisions.
+
+## Review a module mode change
+
+Open **Modules → [module] → Mounting mode**. Before saving, the dialog shows
+the saved and draft modes, the current module evidence (if known), the latest
+recorded Kasumi boot result across modules, and potential target conflicts
+involving this module. Checking or dismissing the preview does not write
+configuration, apply rules, or mount files. Saving the mode still uses the
+existing next-boot flow.
+
+The target preview reuses the ordinary conflict scan. It lists current
+candidate declarations, not every target in the module, and does not simulate
+the draft backend or predict a winning module. A failed or timed-out scan is
+not displayed as clean. The list is capped with a visible omitted count.
+
+Use **Open an offline Kasumi boot report** in the same dialog to load an
+optional report from Kasumi Next's `tools/mount_preview/boot_result.py`. The
+preview filters entries to the current module, bounds display and file size,
+and does not upload, persist, or validate the file against the current device.
+The imported evidence and built-in boot status are independent.

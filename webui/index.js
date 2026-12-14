@@ -13,6 +13,7 @@ import { createFrameNotifier, createStore } from './state.js';
 import { DNS_PROFILES } from './dns.js';
 import { createNavigation, installEdgeStretch } from './navigation.js';
 import { bootReport } from './boot-report.js';
+import { importedModuleResult, MAX_BOOT_REVIEW_BYTES, moduleConflictSummary, mountReviewEvidence, mountReviewLabel } from './mount-review.js';
 import { compareOfflineReports, MAX_REPORT_LENGTH, parseOfflineReport, redactOfflineComparison, redactOfflineReport } from './offline-report.js';
 import { TABS, FIELDS, configReady, configValue, hostsKasumiReady, hostsScheduleHours, renderPage, pageTitle, pageResources, moduleResults, logResults, clearLogSearchIndex } from './pages.js';
 import { e, t, getLanguage, setLanguage, icon, iconButton, button, notice, patchHtml, invalidatePatchedHtml, radioOptions, textField, modeLabel } from './ui.js';
@@ -191,6 +192,7 @@ const navigation = createNavigation({
   onDialogBack() {
     if (dialog.open && (dialogModel?.requiredAck || dialogModel?.busy)) return false;
     if (dialog.open) { noteInteraction('dialog-close', undefined, 'dialog.' + dialogModel?.logClass); dialog.close(); }
+    dialogModel?.mountReviewAbort?.abort();
     dialogModel = null;
     // Navigation publishes the resulting route and renders it once.
   },
@@ -403,15 +405,86 @@ function getModule(id) {
   return module;
 }
 function editModuleMode(id) {
+  if (dialog.open) return;
   const module = getModule(id);
+  const label = (name, values) => mountReviewLabel(t, `mountReview.${name}`, values);
   const optionsFor = current => current.nativeOnly ? modes().filter(option => ['auto', 'none'].includes(option.value)) : modes();
   const note = module.nativeOnly ? 'ui.nativeMountScope' : 'ui.nextBoot';
-  showDialog({ logClass: 'module-mode', title: t('ui.configMode'), body: radioOptions(optionsFor(module), module.mode) + `<p>${e(t(note))}</p>`, submit(form) {
+  showDialog({ logClass: 'module-mode', title: t('ui.configMode'), body: radioOptions(optionsFor(module), module.mode) + `<p>${e(t(note))}</p>` +
+    (module.nativeOnly ? '' : `<div id="mount-review" class="supporting"><strong>${e(label('title'))}</strong>
+      <p id="mount-review-draft" aria-live="polite"></p><p id="mount-review-evidence"></p>
+      <p id="mount-review-result" aria-live="polite"></p>
+      <div id="mount-review-targets"></div>
+      <details><summary>${e(label('import'))}</summary>
+      <input type="file" id="mount-review-file" accept=".json,application/json" aria-label="${e(label('import'))}">
+      <div id="mount-review-imported" aria-live="polite"></div></details></div>`), submit(form) {
     const mode = form.get('value');
     const current = getModule(id);
     if (!optionsFor(current).some(option => option.value === mode)) throw new Error(t('ui.required'));
     return runMutation(`module:${id}:mode`, () => api.setModuleMode(id, mode), { reload: ['modules'], success: current.nativeOnly ? 'ui.nativeModeSaved' : 'ui.nextBoot' });
   } });
+  if (module.nativeOnly) return;
+  const panel = dialog.querySelector('#mount-review');
+  const draft = panel.querySelector('#mount-review-draft');
+  const result = panel.querySelector('#mount-review-result');
+  const targets = panel.querySelector('#mount-review-targets');
+  const evidenceLine = panel.querySelector('#mount-review-evidence');
+  const model = dialogModel;
+  const current = () => dialog.open && model === dialogModel;
+  const updateDraft = () => {
+    const next = dialog.querySelector('input[name="value"]:checked')?.value;
+    if (!next) return;
+    draft.textContent = label('draft', { saved: modeLabel(module.mode), draft: modeLabel(next) });
+  };
+  const signal = (model.mountReviewAbort = new AbortController()).signal;
+  panel.closest('form').addEventListener('change', updateDraft, { signal });
+  const fileInput = panel.querySelector('#mount-review-file');
+  const imported = panel.querySelector('#mount-review-imported');
+  let importRequest = 0;
+  fileInput.addEventListener('change', async () => {
+    const file = fileInput.files?.[0];
+    fileInput.value = '';
+    if (!file) return;
+    const request = ++importRequest;
+    try {
+      if (file.size > MAX_BOOT_REVIEW_BYTES) throw new Error('Report too large');
+      const report = importedModuleResult(await file.text(), id);
+      if (!current() || request !== importRequest) return;
+      imported.innerHTML = report.count ?
+        `<p>${e(label('imported', { id: report.id, ...report.totals }))}</p><ul>${report.rows.map(row =>
+          `<li><code dir="ltr">${e(row.target)}</code> · ${e(row.state)} (${e(row.reason)})</li>`
+        ).join('')}</ul>${report.count > report.rows.length ? e(label('more', { count: report.count - report.rows.length })) : ''}`
+        : e(label('unplanned'));
+    } catch {
+      if (current() && request === importRequest) imported.textContent = label('invalidImport');
+    }
+  }, { signal });
+  updateDraft();
+  const updateEvidence = () => {
+    if (!current()) return;
+    const resources = state.resources;
+    const latest = resources.modules.ready && !resources.modules.error ? resources.modules.data.find(item => item.id === id) : null;
+    const evidence = mountReviewEvidence(latest, resources.system);
+    const status = label(`observed.${evidence.observed}`);
+    const boot = label(`boot.${evidence.boot}`);
+    evidenceLine.textContent = label('evidence', { observed: evidence.backend ? `${status} · ${modeLabel(evidence.backend)}` : status, boot });
+  };
+  updateEvidence();
+  result.textContent = t('ui.loading');
+  // Both reads already have timeouts. The dialog is a consumer, not a mount planner;
+  // it never writes settings or changes the priority of any declared target.
+  void store.refresh(['system'], true).then(updateEvidence, updateEvidence);
+  void api.checkConflicts().then(conflicts => {
+    if (!current()) return;
+    const { rows, count } = moduleConflictSummary(conflicts, id);
+    result.textContent = count ? label('conflicts', { count }) : label('noConflicts');
+    const targetRow = item => `<li><code dir="ltr">${e(item.file)}</code> · ${e(item.modules.join(', '))}</li>`;
+    targets.innerHTML = rows.length ? `<ul>${rows.map(item =>
+      `<li><code dir="ltr">${e(item.file)}</code> · ${e(item.modules.join(', '))}
+        ${item.descendants.length ? `<ul>${item.descendants.map(targetRow).join('')}</ul>` : ''}
+        ${item.omitted ? e(label('more', { count: item.omitted })) : ''}</li>`
+    ).join('')}</ul>${count > rows.length ? e(label('more', { count: count - rows.length })) : ''}` : '';
+  }, () => { if (current()) result.textContent = label('scanUnavailable'); });
 }
 function bypassSupported() {
   const system = state.resources.system;
