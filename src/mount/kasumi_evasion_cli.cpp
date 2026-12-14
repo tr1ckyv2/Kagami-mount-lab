@@ -51,19 +51,32 @@ std::uint32_t u32_member(const JsonValue& object, const char* key, std::uint32_t
 
 }  // namespace
 
+namespace {
+
+// Kept out of apply_evasion_profile so no mutable stream local is needed there.
+bool read_text_file(const std::string& path, std::string& out) {
+    const std::ifstream input(path, std::ios::binary);
+    if (!input) {
+        return false;
+    }
+    std::ostringstream buffer;
+    buffer << input.rdbuf();
+    out = buffer.str();
+    return true;
+}
+
+}  // namespace
+
 bool apply_evasion_profile(const std::string& profile_path) {
-    std::ifstream in(profile_path);
-    if (!in) {
+    std::string text;
+    if (!read_text_file(profile_path, text)) {
         std::cerr << "evasion: cannot open profile: " << profile_path << "\n";
         return false;
     }
 
-    std::ostringstream buffer;
-    buffer << in.rdbuf();
-
     JsonValue root;
     std::string error;
-    if (!parse_json(buffer.str(), root, error)) {
+    if (!parse_json(text, root, error)) {
         std::cerr << "evasion: invalid JSON in profile";
         if (!error.empty()) {
             std::cerr << ": " << error;
