@@ -473,7 +473,7 @@ bool add_leaf(std::map<std::string, std::vector<std::string>>& ops, const std::s
 // Missing optional trees are normal; unreadable or interrupted scans must not
 // produce a partially valid plan which could shadow stock content.
 template <typename Visit>
-bool visit_layer_dirs(const std::string& root, Visit&& visit) {
+bool visit_layer_dirs(const std::string& root, const Visit& visit) {
     const std::unique_ptr<DIR, decltype(&closedir)> dir(opendir(root.c_str()), closedir);
     if (!dir) {
         const int error = errno;
@@ -802,8 +802,9 @@ bool mount_modules(const std::vector<ModuleEntry>& modules, const Config& config
                 cleaned = false;
                 mlog("overlay: rollback failed for " + it->path + ": " + std::strerror(errno),
                      logging::Level::Error);
-            } else if (it->registered && !fsutil::unregister_umount(it->path))
+            } else if (it->registered && !fsutil::unregister_umount(it->path)) {
                 mlog("overlay: unregister failed for " + it->path, logging::Level::Error);
+            }
         }
         (void)module_runtime::record_mounts("overlay", observation.mounts, cleaned);
         mlog("overlay: mount plan failed", logging::Level::Error);
