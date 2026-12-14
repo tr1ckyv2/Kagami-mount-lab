@@ -1,8 +1,8 @@
 #pragma once
 
+#include <sys/types.h>
 #include <cstdint>
 #include <string>
-#include <sys/types.h>
 
 namespace kagami::mount::kasumi {
 
@@ -29,4 +29,4 @@ bool set_statx_policy(bool clear_mount_root, bool clear_mount_point = false);
 // Feature detection
 bool has_evasion_features();
 
-} // namespace kagami::mount::kasumi
+}  // namespace kagami::mount::kasumi

@@ -589,12 +589,12 @@ struct kasumi_transaction_configuration {
 
 /* Feature flags for evasion subsystems */
 #define KSM_FEATURE_PROPERTY_SPOOF (1U << 17)
-#define KSM_FEATURE_UNAME_SPOOF    (1U << 18)
-#define KSM_FEATURE_CMDLINE_SPOOF  (1U << 19)
-#define KSM_FEATURE_PROCESS_CAMO   (1U << 20)
-#define KSM_FEATURE_WHITEOUT       (1U << 21)
+#define KSM_FEATURE_UNAME_SPOOF (1U << 18)
+#define KSM_FEATURE_CMDLINE_SPOOF (1U << 19)
+#define KSM_FEATURE_PROCESS_CAMO (1U << 20)
+#define KSM_FEATURE_WHITEOUT (1U << 21)
 #define KSM_FEATURE_STATX_OVERRIDE (1U << 22)
-#define KSM_FEATURE_DPATH_CLEAN    (1U << 23)
+#define KSM_FEATURE_DPATH_CLEAN (1U << 23)
 
 /* Process camouflage rule */
 #define KSM_CAMO_COMM_MAX 16
@@ -609,7 +609,7 @@ struct kasumi_camo_rule {
 /* Property spoofing rule */
 #define KSM_PROP_NAME_MAX 128
 #define KSM_PROP_VALUE_MAX 92
-#define KSM_PROP_FLAG_EXACT  0x01
+#define KSM_PROP_FLAG_EXACT 0x01
 #define KSM_PROP_FLAG_PREFIX 0x02
 struct kasumi_property_rule {
     __u32 flags;
@@ -620,11 +620,11 @@ struct kasumi_property_rule {
 
 /* uname override */
 #define KSM_UTS_FIELD_MAX 65
-#define KSM_UTS_SYSNAME  (1U << 0)
+#define KSM_UTS_SYSNAME (1U << 0)
 #define KSM_UTS_NODENAME (1U << 1)
-#define KSM_UTS_RELEASE  (1U << 2)
-#define KSM_UTS_VERSION  (1U << 3)
-#define KSM_UTS_MACHINE  (1U << 4)
+#define KSM_UTS_RELEASE (1U << 2)
+#define KSM_UTS_VERSION (1U << 3)
+#define KSM_UTS_MACHINE (1U << 4)
 struct kasumi_uname_override {
     __u32 flags;
     __u32 reserved;
@@ -647,18 +647,18 @@ struct kasumi_cmdline_override {
 #define KSM_RULE_TYPE_WHITEOUT 0x10
 
 /* statx policy flags */
-#define KSM_STATX_CLEAR_MOUNT_ROOT  (1U << 0)
+#define KSM_STATX_CLEAR_MOUNT_ROOT (1U << 0)
 #define KSM_STATX_CLEAR_MOUNT_POINT (1U << 1)
 
 /* Hiding & Evasion IOCTLs */
-#define KSM_IOC_SET_CAMO_RULE     _IOW(KSM_IOC_MAGIC, 60, struct kasumi_camo_rule)
-#define KSM_IOC_DEL_CAMO_RULE     _IOW(KSM_IOC_MAGIC, 61, struct kasumi_camo_rule)
+#define KSM_IOC_SET_CAMO_RULE _IOW(KSM_IOC_MAGIC, 60, struct kasumi_camo_rule)
+#define KSM_IOC_DEL_CAMO_RULE _IOW(KSM_IOC_MAGIC, 61, struct kasumi_camo_rule)
 #define KSM_IOC_SET_PROPERTY_RULE _IOW(KSM_IOC_MAGIC, 63, struct kasumi_property_rule)
 #define KSM_IOC_DEL_PROPERTY_RULE _IOW(KSM_IOC_MAGIC, 64, struct kasumi_property_rule)
-#define KSM_IOC_SET_UNAME         _IOW(KSM_IOC_MAGIC, 65, struct kasumi_uname_override)
-#define KSM_IOC_SET_CMDLINE       _IOW(KSM_IOC_MAGIC, 66, struct kasumi_cmdline_override)
-#define KSM_IOC_ADD_WHITEOUT      _IOW(KSM_IOC_MAGIC, 67, struct kasumi_syscall_arg)
-#define KSM_IOC_DEL_WHITEOUT      _IOW(KSM_IOC_MAGIC, 68, struct kasumi_syscall_arg)
-#define KSM_IOC_SET_STATX_POLICY  _IOW(KSM_IOC_MAGIC, 69, __u32)
+#define KSM_IOC_SET_UNAME _IOW(KSM_IOC_MAGIC, 65, struct kasumi_uname_override)
+#define KSM_IOC_SET_CMDLINE _IOW(KSM_IOC_MAGIC, 66, struct kasumi_cmdline_override)
+#define KSM_IOC_ADD_WHITEOUT _IOW(KSM_IOC_MAGIC, 67, struct kasumi_syscall_arg)
+#define KSM_IOC_DEL_WHITEOUT _IOW(KSM_IOC_MAGIC, 68, struct kasumi_syscall_arg)
+#define KSM_IOC_SET_STATX_POLICY _IOW(KSM_IOC_MAGIC, 69, __u32)
 
 #endif /* _KASUMI_UAPI_H */

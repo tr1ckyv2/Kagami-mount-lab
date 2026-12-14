@@ -11,13 +11,13 @@
 #include "kagami/kasumi_client.hpp"
 #include "kagami/kasumi_uapi.h"
 
+#include <fcntl.h>
+#include <sys/ioctl.h>
+#include <unistd.h>
 #include <algorithm>
 #include <cerrno>
 #include <cstring>
-#include <fcntl.h>
 #include <string>
-#include <sys/ioctl.h>
-#include <unistd.h>
 #include <vector>
 
 namespace kagami::mount::kasumi {
@@ -28,7 +28,7 @@ int get_control_fd() {
     // Use the kasumi_client's internal connection mechanism.
     // This assumes kasumi::is_available() has been called and the
     // control fd is still open. Returns -1 if unavailable.
-    return -1; // Placeholder - actual implementation uses kasumi_client internal state
+    return -1;  // Placeholder - actual implementation uses kasumi_client internal state
 }
 
 bool invoke_ioctl(int request, void* arg = nullptr) {
@@ -45,7 +45,7 @@ void strscpy_safe(char* dest, const std::string& src, size_t max_len) {
     dest[len] = '\0';
 }
 
-} // anonymous namespace
+}  // anonymous namespace
 
 bool set_camo_rule(uid_t uid, const std::string& orig_comm, const std::string& mask_comm) {
     struct kasumi_camo_rule rule = {};
@@ -101,8 +101,8 @@ bool set_uname_override(const std::string& sysname, const std::string& release,
 
 bool set_cmdline_override(const std::string& cmdline) {
     struct kasumi_cmdline_override ovr = {};
-    ovr.length = static_cast<__u32>(
-        std::min(cmdline.size(), static_cast<size_t>(KSM_CMDLINE_MAX - 1)));
+    ovr.length =
+        static_cast<__u32>(std::min(cmdline.size(), static_cast<size_t>(KSM_CMDLINE_MAX - 1)));
     strscpy_safe(ovr.value, cmdline, KSM_CMDLINE_MAX);
     return invoke_ioctl(KSM_IOC_SET_CMDLINE, &ovr);
 }
@@ -134,9 +134,9 @@ bool set_statx_policy(bool clear_mount_root, bool clear_mount_point) {
 bool has_evasion_features() {
     // Check if the kernel supports any of the evasion features
     int features = kagami::kasumi::features();
-    return (features & (KSM_FEATURE_PROCESS_CAMO | KSM_FEATURE_WHITEOUT |
-                        KSM_FEATURE_STATX_OVERRIDE | KSM_FEATURE_DPATH_CLEAN |
-                        KSM_FEATURE_PROPERTY_SPOOF)) != 0;
+    return (features &
+            (KSM_FEATURE_PROCESS_CAMO | KSM_FEATURE_WHITEOUT | KSM_FEATURE_STATX_OVERRIDE |
+             KSM_FEATURE_DPATH_CLEAN | KSM_FEATURE_PROPERTY_SPOOF)) != 0;
 }
 
-} // namespace kagami::mount::kasumi
+}  // namespace kagami::mount::kasumi
