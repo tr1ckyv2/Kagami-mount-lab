@@ -10,6 +10,16 @@ export function bootTiming(resources) {
   return { apks, hosts, mount, ...(valid(scan) && scan <= mount ? { scan } : {}) };
 }
 
+export function cleanupSample(result) {
+  if (result?.state !== 'failed' || result.cleanup_incomplete !== true) return null;
+  const evidence = result.cleanup_preview;
+  const retained = count(evidence?.retained);
+  const unmatched = count(evidence?.unmatched);
+  return evidence?.status === 'journal_sampled' && retained !== null &&
+    unmatched !== null && retained + unmatched > 0 && retained + unmatched <= 512
+    ? { retained, unmatched } : null;
+}
+
 export function bootReport(resources, includePhase = false) {
   const recovery = current(resources.recovery);
   const timing = bootTiming(resources);
@@ -28,12 +38,7 @@ export function bootReport(resources, includePhase = false) {
   for (const backend of ['magic', 'overlay']) {
     const state = backends?.[backend];
     if (state?.state !== 'failed' || state.cleanup_incomplete !== true) continue;
-    const evidence = state.cleanup_preview;
-    const retained = count(evidence?.retained);
-    const unmatched = count(evidence?.unmatched);
-    cleanup[backend] = evidence?.status === 'journal_sampled' && retained !== null &&
-      unmatched !== null && retained + unmatched > 0 && retained + unmatched <= 512
-      ? { retained, unmatched } : null;
+    cleanup[backend] = cleanupSample(state);
   }
   if (resources.recovery?.error || resources.meta?.error) signals.push('snapshot_unavailable');
   const phase = current(resources.meta)?.mount_phase;

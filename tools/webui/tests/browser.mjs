@@ -2031,14 +2031,17 @@ try {
       await page.evaluate(() => Object.defineProperty(navigator, "clipboard", {
         value: { writeText(value) { window.copiedSupportReport = JSON.parse(value); } },
       }));
+      await page.locator('[data-key="boot-error"]').getByText("Journal sample: 2 match, 1 unverified", { exact: true }).waitFor();
       await page.locator(selector("copy-support-report")).click();
       const report = await page.evaluate(() => window.copiedSupportReport);
       assert.equal(report.kind, "kagami-support-summary");
       assert.deepEqual(report.timing_ms, { apks: 10, hosts: 20, mount: 50, scan: 7 });
       assert.equal(report.backends.overlay.reason, "cleanup_incomplete");
+      assert.deepEqual(report.backends.overlay.cleanup, { status: "journal_sampled", retained: 2, unmatched: 1 });
       assert.doesNotMatch(JSON.stringify(report), /PRIVATE|\/data\/adb/);
     }, { fixture: { bootTiming: { apks: 10, hosts: 20, mount: 50, scan: 7 },
-      bootMount: { backends: { overlay: { state: "failed", cleanup_incomplete: true, path: "PRIVATE" } } } } });
+      bootMount: { backends: { overlay: { state: "failed", cleanup_incomplete: true, path: "PRIVATE",
+        cleanup_preview: { status: "journal_sampled", retained: 2, unmatched: 1, path: "PRIVATE" } } } } } });
 
     await runCase(project, "boot-phase-timing", async page => {
       const timing = page.locator('[data-key="boot-timing"]');

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT */
-import { bootTiming } from './boot-report.js';
+import { bootTiming, cleanupSample } from './boot-report.js';
 
 const checked = resource => resource?.ready && !resource.loading && !resource.error ? resource.data : null;
 const count = value => Number.isSafeInteger(value) && value >= 0 && value <= 256 ? value : null;
@@ -43,11 +43,8 @@ export function supportReport(resources, offlineReport) {
   const backend = key => {
     const result = system?.bootMount?.backends?.[key];
     if (!['ok', 'failed', 'skipped'].includes(result?.state)) return null;
-    const preview = result.cleanup_preview;
-    const bounded = value => Number.isSafeInteger(value) && value >= 0 && value <= 100000;
-    const cleanup = result.state === 'failed' && result.cleanup_incomplete === true &&
-      preview?.status === 'journal_sampled' && bounded(preview.retained) && bounded(preview.unmatched)
-      ? { status: 'journal_sampled', retained: preview.retained, unmatched: preview.unmatched } : null;
+    const sample = cleanupSample(result);
+    const cleanup = sample ? { status: 'journal_sampled', ...sample } : null;
     return { state: result.state, ...(cleanup ? { cleanup } : {}), ...(result.state === 'failed' && result.cleanup_incomplete === true
       ? { reason: 'cleanup_incomplete' } : {}) };
   };
