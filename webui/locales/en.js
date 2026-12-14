@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "conflictPreview.fileAncestor": "A file blocks a directory path",
+  "conflictPreview.scope": "Preview of module files only. Live mounts are not checked or changed.",
   "diag.pauseLogs": "Disable diagnostic logging",
   "diag.pauseHint": "debug only do not touch",
   "diag.loggingPaused": "Diagnostic logging is off",

@@ -17,6 +17,7 @@
 #include "kagami/kasumi_client.hpp"
 #include "kagami/kasumi_uapi.h"
 #include "mount/backend.hpp"
+#include "mount/conflict_preview.hpp"
 #include "mount/diagnostics.hpp"
 #include "mount/kasumi.hpp"
 #include "mount/magic_mount.hpp"
@@ -1728,7 +1729,13 @@ int handle_module(output::Context& destination, Arguments args) {
         return 0;
     }
     if (sub == "check-conflicts") {
-        const auto cfg = current_config();
+        PreparedConfig cfg;
+        std::string config_error;
+        if (!read_config_file(config_file().string(), cfg, config_error)) {
+            output::err(destination, "cannot read conflict preview configuration: ", config_error,
+                        '\n');
+            return 1;
+        }
         int enumeration_error = 0;
         const auto modules = mount::enumerate_mountable_modules(cfg, enumeration_error);
         if (enumeration_error) {
@@ -1738,36 +1745,71 @@ int handle_module(output::Context& destination, Arguments args) {
         }
         const Arguments parts =
             cfg.partitions.empty() ? mount::fsutil::managed_partitions() : cfg.partitions;
-        std::map<std::string, std::vector<std::string>> owners;
+        mount::ConflictOwners owners;
         for (const auto& module : modules) {
             for (const auto& part : parts) {
                 const fs::path root = module.path / std::string_view(part);
                 std::error_code ec;
-                auto it = fs::recursive_directory_iterator(root, ec);
-                const auto end = fs::recursive_directory_iterator();
-                for (; it != end && !ec; it.increment(ec)) {
-                    if (it->is_regular_file(ec) || it->is_symlink(ec)) {
-                        owners[(fs::path("/") / std::string_view(part) /
-                                it->path().lexically_relative(root))
-                                   .string()]
-                            .push_back(module.id);
+                const auto root_type = fs::symlink_status(root, ec).type();
+                if (ec == std::errc::no_such_file_or_directory) {
+                    continue;
+                }
+                if (!ec && root_type == fs::file_type::directory) {
+                    auto it = fs::recursive_directory_iterator(root, ec);
+                    const auto end = fs::recursive_directory_iterator();
+                    for (; it != end && !ec; it.increment(ec)) {
+                        const auto type = it->symlink_status(ec).type();
+                        if (ec) {
+                            break;
+                        }
+                        if (type == fs::file_type::regular || type == fs::file_type::symlink) {
+                            owners[(fs::path("/") / std::string_view(part) /
+                                    it->path().lexically_relative(root))
+                                       .string()]
+                                .push_back(module.id);
+                        }
                     }
+                } else if (!ec && root_type != fs::file_type::not_found) {
+                    ec = std::make_error_code(std::errc::not_a_directory);
+                }
+                if (ec) {
+                    output::err(destination, "module conflict scan failed: ", ec.message(), '\n');
+                    return 1;
                 }
             }
         }
+        mount::normalize_conflict_owners(owners);
+        const auto ancestors = mount::file_ancestor_conflicts(owners);
         output::out(destination, "[");
         bool first = true;
-        for (const auto& [path, ids] : owners) {
-            if (ids.size() < 2) {
-                continue;
-            }
+        const auto begin_row = [&](std::string_view path, const std::vector<std::string>& ids) {
             if (!first) {
                 output::out(destination, ",");
             }
             first = false;
             output::out(destination, "{\"file\":", bounded::quoted(path), ",\"modules\":");
             print_string_array(destination, ids);
-            output::out(destination, "}");
+        };
+        for (const auto& [path, ids] : owners) {
+            if (ids.size() > 1) {
+                begin_row(path, ids);
+                output::out(destination, "}");
+            }
+        }
+        for (const auto& [path, children] : ancestors) {
+            begin_row(path, owners.at(path));
+            output::out(destination, ",\"descendants\":[");
+            bool first_child = true;
+            for (const auto& child : children) {
+                if (!first_child) {
+                    output::out(destination, ",");
+                }
+                first_child = false;
+                output::out(destination, "{\"file\":", bounded::quoted(child), ",\"modules\":");
+                print_string_array(destination, owners.at(child));
+                output::out(destination, "}");
+            }
+            output::out(destination, "]}");
         }
         output::out(destination, "]\n");
         return 0;

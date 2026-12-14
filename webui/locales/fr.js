@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "conflictPreview.fileAncestor": "Un fichier occupe un chemin de dossier",
+  "conflictPreview.scope": "Aperçu des fichiers des modules uniquement. Les montages actifs ne sont ni vérifiés ni modifiés.",
   "diag.pauseLogs": "Désactiver les journaux de diagnostic",
   "diag.pauseHint": "Débogage uniquement. Ne pas toucher.",
   "diag.loggingPaused": "Enregistrement des diagnostics désactivé",

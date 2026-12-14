@@ -937,9 +937,14 @@ const realApi = {
   },
 
   async checkConflicts() {
+    const validRow = item => item && typeof item.file === "string" &&
+      Array.isArray(item.modules) && item.modules.length > 0 &&
+      item.modules.every(id => typeof id === "string");
     return arrayResponse(await execJson(`${PATHS.BINARY} module check-conflicts`)).map((item) => {
-      objectResponse(item);
-      if (typeof item.file !== "string" || !Array.isArray(item.modules) || item.modules.some((id) => typeof id !== "string")) {
+      if (!validRow(item) || (item.descendants !== undefined &&
+          (!Array.isArray(item.descendants) || !item.descendants.length ||
+           item.descendants.some(child => !validRow(child) ||
+             !child.file.startsWith(`${item.file}/`))))) {
         throw new Error("Invalid conflict response");
       }
       return item;

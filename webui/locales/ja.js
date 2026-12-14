@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "conflictPreview.fileAncestor": "ファイルがディレクトリのパスを占有しています",
+  "conflictPreview.scope": "モジュール内のファイルのみを確認します。実行中のマウントは確認も変更もしません。",
   "diag.pauseLogs": "診断ログの記録を無効にする",
   "diag.pauseHint": "デバッグ専用。変更しないでください。",
   "diag.loggingPaused": "診断ログの記録はオフです",

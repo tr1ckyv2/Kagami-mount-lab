@@ -170,6 +170,24 @@ test("read failures and malformed data never become default configuration, empty
   await assert.rejects(api.scanModules(), /invalid/i);
 });
 
+test("conflict preview accepts existing rows and rejects malformed descendant groups", async () => {
+  const data = fixture();
+  const { api } = await loadApi(data.run);
+  assert.deepEqual(await api.checkConflicts(), [{ file: "/system/etc/a", modules: ["visible", "disabled"] }]);
+  const row = { file: "/system/etc/a", modules: ["alpha"] };
+  const child = { file: "/system/etc/a/test", modules: ["beta"] };
+  const set = descendants => data.failures.set("module check-conflicts", {
+    stdout: JSON.stringify([{ ...row, descendants }]),
+  });
+  set([child]);
+  assert.deepEqual(await api.checkConflicts(), [{ ...row, descendants: [child] }]);
+  for (const invalid of [null, [], [null], [{ ...child, file: "/system/etc/alias/test" }],
+                         [{ ...child, modules: [4] }]]) {
+    set(invalid);
+    await assert.rejects(api.checkConflicts(), /Invalid conflict response/);
+  }
+});
+
 test("incremental module commands retain invisible modules and preserve quoted path arguments", async () => {
   const data = fixture();
   const { api } = await loadApi(data.run);

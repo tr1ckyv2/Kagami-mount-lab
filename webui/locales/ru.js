@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "conflictPreview.fileAncestor": "Файл занимает путь к каталогу",
+  "conflictPreview.scope": "Предпросмотр только файлов модулей. Активные монтирования не проверяются и не изменяются.",
   "diag.pauseLogs": "Отключить журналы диагностики",
   "diag.pauseHint": "Только для отладки. Не трогать.",
   "diag.loggingPaused": "Запись диагностических журналов отключена",

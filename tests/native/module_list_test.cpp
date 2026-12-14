@@ -295,6 +295,53 @@ void test_partition_scan() {
             "failed partition reads preserve the caller's previous result");
 }
 
+void test_conflict_preview() {
+    Fixture fixture;
+    for (const auto* id : {"alpha", "beta", "gamma"}) {
+        fixture.module(id);
+    }
+    const auto modules = fixture.path / "custom-modules";
+    file(modules / "alpha/system/etc/item", "parent file");
+    file(modules / "beta/system/etc/item/first", "child file");
+    file(modules / "gamma/system/etc/item/second", "child file");
+    file(modules / "alpha/system/etc/shared", "same target");
+    file(modules / "beta/system/etc/shared", "same target");
+    file(modules / "beta/system/etc/item-sibling/other", "not a descendant");
+    fs::create_symlink("missing-target", modules / "alpha/system/etc/link");
+    file(modules / "beta/system/etc/link/child", "symlink directory conflict");
+
+    kagami::JsonValue json;
+    std::string error;
+    require(kagami::parse_json(command({"module", "check-conflicts"}), json, error), error);
+    const auto& entries = json.array_value;
+    require(entries.size() == 3, "one exact conflict and two file ancestor groups");
+    const auto& exact = entries[0].object_value;
+    require(exact.at("file").string_value == "/system/etc/shared" &&
+                exact.at("modules").array_value.size() == 2 && exact.count("descendants") == 0,
+            "preserve legacy exact conflict rows");
+    const auto& item = entries[1].object_value;
+    require(item.at("file").string_value == "/system/etc/item" &&
+                item.at("modules").array_value.at(0).string_value == "alpha",
+            "report parent file with owning module");
+    const auto& children = item.at("descendants").array_value;
+    require(children.size() == 2 &&
+                children[0].object_value.at("file").string_value == "/system/etc/item/first" &&
+                children[1].object_value.at("modules").array_value.at(0).string_value == "gamma",
+            "group children and exclude similarly named siblings");
+    require(entries[2].object_value.at("file").string_value == "/system/etc/link",
+            "dangling symlink is reported as a leaf without following it");
+
+    file(modules / "alpha/vendor", "not a directory");
+    file(fixture.path / "config.json",
+         "{\"moduledir\":\"" + modules.string() + "\",\"partitions\":[\"system\",\"vendor\"]}");
+    const kagami::Argument args[] = {"module", "check-conflicts"};
+    std::vector<char> out(4096), err(4096);
+    kagami::output::Context destination{{out.data(), out.size()}, {err.data(), err.size()}};
+    const auto result = kagami::run_command_capture(args, destination);
+    require(result.exit_code != 0 && result.stdout_text.empty(),
+            "invalid source partition must not publish a partial preview");
+}
+
 void test_invalid_settings() {
     Fixture fixture;
     fixture.module("payload", "system");
@@ -405,6 +452,7 @@ int main() {
         test_invalid_settings();
         test_partition_scan();
         test_partition_command();
+        test_conflict_preview();
         test_module_apply();
         test_bootloop_disabled_strategy();
         std::cout << "module list fixtures passed\n";

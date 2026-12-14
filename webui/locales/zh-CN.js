@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "conflictPreview.fileAncestor": "文件占用了目录路径",
+  "conflictPreview.scope": "仅预览模块文件，不检查或更改当前挂载。",
   "diag.pauseLogs": "停用诊断日志",
   "diag.pauseHint": "仅用于调试，请勿更改。",
   "diag.loggingPaused": "诊断日志已关闭",

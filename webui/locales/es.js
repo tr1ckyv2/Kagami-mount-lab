@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "conflictPreview.fileAncestor": "Un archivo ocupa una ruta de carpeta",
+  "conflictPreview.scope": "Vista previa de los archivos de los módulos. No se comprueban ni modifican los montajes activos.",
   "diag.pauseLogs": "Desactivar los registros de diagnóstico",
   "diag.pauseHint": "Solo para depuración. No tocar.",
   "diag.loggingPaused": "Registro de diagnóstico desactivado",

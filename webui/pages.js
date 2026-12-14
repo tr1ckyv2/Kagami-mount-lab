@@ -495,7 +495,18 @@ function logsPage(s) {
 }
 function conflictsPage(s) {
   const conflicts = data(s, 'conflicts', []);
-  return `${error(s, 'conflicts')}${conflicts.length ? list(conflicts.map(item => row({ title: item.file, subtitle: item.modules.join(' · '), symbol: 'circle-alert', key: item.file })).join('')) : s.resources.conflicts.ready ? empty(t('modules.noConflicts'), 'shield-check') : ''}`;
+  const rows = conflicts.map(item => {
+    if (!item.descendants) {
+      return row({ title: item.file, subtitle: item.modules.join(' · '), symbol: 'circle-alert', key: `exact:${item.file}` });
+    }
+    return section(t('conflictPreview.fileAncestor'), list([
+      row({ title: item.file, subtitle: item.modules.join(' · '), symbol: 'circle-alert', key: `ancestor:${item.file}` }),
+      ...item.descendants.map(child => row({ title: child.file, subtitle: child.modules.join(' · '),
+        symbol: 'file-text', key: `descendant:${child.file}` })),
+    ].join('')), { key: `group:${item.file}` });
+  }).join('');
+  return `${error(s, 'conflicts')}<p class="supporting">${e(t('conflictPreview.scope'))}</p>${conflicts.length ?
+    list(rows) : s.resources.conflicts.ready && !s.resources.conflicts.error ? empty(t('modules.noConflicts'), 'shield-check') : ''}`;
 }
 function aboutPage(s) {
   const meta = data(s, 'meta');

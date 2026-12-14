@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "conflictPreview.fileAncestor": "ملف يشغل مسار مجلد",
+  "conflictPreview.scope": "معاينة ملفات الوحدات فقط. لا يتم فحص نقاط التركيب النشطة أو تغييرها.",
   "diag.pauseLogs": "إيقاف تسجيل سجلات التشخيص",
   "diag.pauseHint": "للتصحيح فقط، لا تلمس",
   "diag.loggingPaused": "تسجيل سجلات التشخيص متوقف",

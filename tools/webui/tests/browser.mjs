@@ -843,6 +843,9 @@ try {
       await openView(page, "conflicts");
       await waitForCommand(page, "module check-conflicts");
       await page.getByText("/system/etc/shared.xml", { exact: true }).waitFor();
+      await page.getByText("/system/etc/qa", { exact: true }).waitFor();
+      await page.getByText("/system/etc/qa/<img data-preview-test>", { exact: true }).waitFor();
+      assert.equal(await page.locator("img[data-preview-test]").count(), 0);
       await back(page);
       for (const tab of ["kasumi", "settings", "status"]) {
         await navigate(page, tab);

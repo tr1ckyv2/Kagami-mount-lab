@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "conflictPreview.fileAncestor": "파일이 디렉터리 경로를 차지함",
+  "conflictPreview.scope": "모듈 파일만 미리 봅니다. 활성 마운트를 검사하거나 변경하지 않습니다.",
   "diag.pauseLogs": "진단 로그 기록 끄기",
   "diag.pauseHint": "디버깅 전용. 변경하지 마세요.",
   "diag.loggingPaused": "진단 로그 기록이 꺼져 있습니다",
