@@ -91,11 +91,13 @@ else:
     actual = append()
     assert actual == "".join("0.0.0.0 " + domain + "\n" for domain in expected), actual
     cache = root / "state" / "hosts-cache"
-    cached = next(path for path in cache.iterdir() if len(path.name) == 64)
-    initial_mtime = cached.stat().st_mtime_ns
+    def cached_feed():
+        generation = cache / (cache / "current").read_text().strip()
+        return next(path for path in generation.iterdir() if len(path.name) == 64)
+    initial_mtime = cached_feed().stat().st_mtime_ns
     refresh("not-modified")
     assert requests.read_text().splitlines()[-1] == 'direct|If-None-Match: W/"demo"'
-    assert cached.stat().st_mtime_ns == initial_mtime and append() == actual
+    assert cached_feed().stat().st_mtime_ns == initial_mtime and append() == actual
 
     refresh("last-modified")
     refresh("not-modified")
