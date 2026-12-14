@@ -320,11 +320,12 @@ void spawn_boot_completed_watcher() {
     for (int i = 0; i < 150; ++i) {  // ~5 min ceiling
         char buf[PROP_VALUE_MAX] = {};
         if (__system_property_get("sys.boot_completed", buf) > 0 && buf[0] == '1') {
-            break;
+            recovery_boot_completed();
+            _exit(0);
         }
         sleep(2);
     }
-    recovery_boot_completed();
+    // A timeout is not boot confirmation. Keep recovery evidence intact.
     _exit(0);
 #endif
 }
