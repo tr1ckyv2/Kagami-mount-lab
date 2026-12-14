@@ -203,20 +203,21 @@ case "${1:-}" in
         mkdir -p "$dir"
         tmp=$(mktemp "$dir/.hosts.XXXXXX")
         trap 'rm -f "$tmp"' EXIT
-        cat "$stock" > "$run/hosts.original"
-        cat "$run/hosts.original" > "$tmp"
+        tee "$run/hosts.original" < "$stock" > "$tmp"
         printf '\n' >> "$tmp"
         mappings=$(entries <&3) || fail "Invalid saved hosts entries."
         rows=$(mktemp "$run/.rows.XXXXXX")
         trap 'rm -f "$tmp" "$rows"' EXIT
-        sh "${0%/*}/hosts-feeds.sh" append > "$rows"
-        printf '%s\n' "$mappings" > "$rows.manual"
+        # POSIX pipelines only return the last command's status. Record
+        # producer success separately before publishing the assembled payload.
         trap 'rm -f "$tmp" "$rows" "$rows.manual" "$rows.count"' EXIT
+        printf '%s\n' "$mappings" > "$rows.manual"
+        (sh "${0%/*}/hosts-feeds.sh" append && printf 'ok\n' > "$rows") |
         awk -v base="$base" -v manual="$rows.manual" -v counter="$rows.count" '
             BEGIN {
                 while ((getline h < (base "/hosts.allow")) > 0) allow[h]=1
                 while ((getline h < (base "/hosts.deny")) > 0) deny[h]=1
-                for (h in deny) if (!(h in allow)) {print "0.0.0.0",h; blocked[h]=1}
+                for (h in deny) if (!(h in allow)) {print "0.0.0.0",h; blocked[h]=1; n++}
             }
             NF==2 {
                 h=$2
@@ -224,10 +225,14 @@ case "${1:-}" in
                 if (FILENAME==manual) custom[h]=1
                 else if (h in custom) next
                 print
-                if ($1=="0.0.0.0" || $1=="127.0.0.1" || $1=="::" || $1=="::1") blocked[h]=1
+                if (($1=="0.0.0.0" || $1=="127.0.0.1" || $1=="::" || $1=="::1") && !(h in blocked)) {
+                    blocked[h]=1
+                    n++
+                }
             }
-            END {n=0; for(h in blocked) n++; print n > counter}
-        ' "$rows.manual" "$rows" >> "$tmp"
+            END {print n+0 > counter}
+        ' "$rows.manual" - >> "$tmp"
+        [ "$(cat "$rows")" = ok ] || fail "Could not read cached blocklists."
         chmod 0644 "$tmp"
         if [ -x /system/bin/chcon ]; then /system/bin/chcon u:object_r:system_file:s0 "$tmp"; fi
         cp "$tmp" "$run/hosts.full"

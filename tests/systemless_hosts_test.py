@@ -1,4 +1,5 @@
 """Exercise the shipped hosts helper with temporary Android paths."""
+import hashlib
 import os
 from pathlib import Path
 import shlex
@@ -146,6 +147,30 @@ class HostsTest(unittest.TestCase):
             self.assertIn("0.0.0.0 tracker.example", generated)
             self.assertIn("192.0.2.1 local.example", generated)
             self.assertEqual(feeds("status").splitlines(), ["1", "12"])
+            cache = state.parent / "hosts-cache"
+            cache.mkdir()
+            urls = ["https://a.example/list", "https://b.example/list"]
+            (root / "hosts-sources.txt").write_text("\n".join(urls) + "\n")
+            for url in urls:
+                (cache / hashlib.sha256(url.encode()).hexdigest()).write_text(
+                    "0.0.0.0 ads.example\n0.0.0.0 tracker.example\n"
+                    "0.0.0.0 local.example\n0.0.0.0 feed.example\n")
+            run("prepare")
+            expected = payload.read_bytes()
+            self.assertEqual(expected.count(b"0.0.0.0 feed.example\n"), 1)
+            self.assertEqual(expected.count(b"0.0.0.0 tracker.example\n"), 1)
+            self.assertNotIn(b"0.0.0.0 local.example\n", expected)
+            self.assertNotIn(b"ads.example", expected)
+            self.assertEqual(feeds("status").splitlines()[:2], ["2", "12"])
+
+            feed_script = root / "hosts-feeds.sh"
+            original_feed = feed_script.read_text()
+            feed_script.write_text("echo '0.0.0.0 partial.example'; exit 4\n")
+            run("prepare", ok=False)
+            self.assertEqual(payload.read_bytes(), expected)
+            self.assertFalse((state / "hosts-ready").exists())
+            self.assertEqual(list(state.glob(".rows.*")), [])
+            feed_script.write_text(original_feed)
             before = run("read")
             run("save", "overlay", "bad;command", ok=False)
             self.assertEqual(before, run("read"))
