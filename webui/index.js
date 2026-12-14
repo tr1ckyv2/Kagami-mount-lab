@@ -12,6 +12,7 @@ import { LANGUAGE_OPTIONS } from './i18n.js';
 import { createFrameNotifier, createStore } from './state.js';
 import { DNS_PROFILES } from './dns.js';
 import { createNavigation, installEdgeStretch } from './navigation.js';
+import { supportReport } from './support-report.js';
 import { bootReport } from './boot-report.js';
 import { kernelDiagnosticSummary, kernelDiagnosticExport } from './kernel-diagnostics.js';
 import { mountHealth } from './mount-health.js';
@@ -920,6 +921,10 @@ async function handleAction(target) {
   }
   if (action === 'copy-kernel-summary') {
     await copyText(JSON.stringify(kernelDiagnosticSummary(state.resources, state.kernelDiagnostics), null, 2));
+    return;
+  }
+  if (action === 'copy-support-report') {
+    await copyText(JSON.stringify(supportReport(state.resources, state.offlineReport), null, 2));
     return;
   }
   if (action === 'copy-boot-report') {

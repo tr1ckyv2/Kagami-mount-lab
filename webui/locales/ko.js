@@ -228,6 +228,7 @@ export default () => ({
   "ui.default": "기본값",
   "ui.none": "없음",
   "ui.searchLogs": "로그 검색",
+  "ui.copySupportReport": "개인정보를 제거한 지원 보고서 복사",
   "ui.copyDiagnostics": "진단 요약 복사",
   "ui.copyFailed": "클립보드에 복사할 수 없습니다",
   "ui.copy": "복사",

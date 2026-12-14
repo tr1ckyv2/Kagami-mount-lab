@@ -196,6 +196,7 @@ export default () => ({
   "ui.default": "默认",
   "ui.none": "无",
   "ui.searchLogs": "搜索日志",
+  "ui.copySupportReport": "复制脱敏支持报告",
   "ui.copyDiagnostics": "复制诊断摘要",
   "ui.copyFailed": "无法复制到剪贴板",
   "ui.copy": "复制",

@@ -1,3 +1,4 @@
+import { supportReport } from '../../../webui/support-report.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createFrameNotifier, createStore } from '../../../webui/state.js';
@@ -955,4 +956,37 @@ test('boot timing only shows bounded current evidence and identifies scan as par
   assert.equal(bootTiming(state.resources), null);
   meta.error = 'stale';
   assert.doesNotMatch(renderPage(state), /Mount startup timings/);
+});
+
+test('support report uses available evidence only and never copies private inputs', () => {
+  const ready = data => ({ ready: true, data });
+  const resources = {
+    system: ready({bootMount: {backends: {
+      overlay: {state: 'failed', cleanup_incomplete: true, path: 'PRIVATE'},
+      magic: {state: 'PRIVATE'}, kasumi: {state: 'ok', hooks: 'PRIVATE'},
+    }}}),
+    meta: ready({boot_timing_ms: {apks: 10, hosts: 20, mount: 50, scan: 7, bootId: 'PRIVATE'}}),
+    hosts: ready({feeds: [{outcome: 'failed', reason: 'timeout', stamp: 42, url: 'PRIVATE'},
+      {outcome: 'failed', reason: 'PRIVATE', stamp: 0}, {outcome: 'updated'}]}),
+  };
+  const offline = {kind: 'kasumi-kmi-package-diff', runtime_load: 'unmeasured', regressed_targets: 1,
+    counts: {unchanged: 0, changed: 0, added: 0, removed: 1, absent_both: 0, unmeasured: 0},
+    targets: [{path:'PRIVATE'}]};
+  const result = supportReport(resources, offline);
+  assert.deepEqual(result.timing_ms, {apks: 10, hosts: 20, mount: 50, scan: 7});
+  assert.deepEqual(result.backends, {magic: null, overlay: {state: 'failed', reason: 'cleanup_incomplete'}});
+  assert.equal(result.hosts.failed_cached, 1);
+  assert.equal(result.hosts.failed_no_cache, 1);
+  assert.equal(result.hosts.failures_by_reason.timeout, 1);
+  assert.equal(result.hosts.failures_by_reason.unknown, 1);
+  assert.equal(result.offline_kmi.regressed_targets, 1);
+  assert.doesNotMatch(JSON.stringify(result), /PRIVATE|kasumi|saved_config/);
+  resources.meta.loading = true;
+  resources.system.error = 'PRIVATE';
+  resources.hosts.ready = false;
+  const unavailable = supportReport(resources, null);
+  assert.equal(unavailable.timing_ms, null);
+  assert.equal(unavailable.backends.overlay, null);
+  assert.equal(unavailable.hosts, null);
+  assert.equal(unavailable.offline_kmi, null);
 });

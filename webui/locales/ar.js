@@ -228,6 +228,7 @@ export default () => ({
   "ui.default": "افتراضي",
   "ui.none": "لا شيء",
   "ui.searchLogs": "البحث في السجلات",
+  "ui.copySupportReport": "نسخ تقرير دعم منقّح",
   "ui.copyDiagnostics": "نسخ ملخص التشخيص",
   "ui.copyFailed": "تعذّر النسخ إلى الحافظة",
   "ui.copy": "نسخ",

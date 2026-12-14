@@ -228,6 +228,7 @@ export default () => ({
   "ui.default": "Predeterminado",
   "ui.none": "Ninguno",
   "ui.searchLogs": "Buscar en los registros",
+  "ui.copySupportReport": "Copiar informe de soporte sin datos privados",
   "ui.copyDiagnostics": "Copiar resumen del diagnóstico",
   "ui.copyFailed": "No se pudo copiar al portapapeles",
   "ui.copy": "Copiar",

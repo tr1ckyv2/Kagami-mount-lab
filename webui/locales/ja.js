@@ -228,6 +228,7 @@ export default () => ({
   "ui.default": "既定",
   "ui.none": "なし",
   "ui.searchLogs": "ログを検索",
+  "ui.copySupportReport": "匿名化したサポートレポートをコピー",
   "ui.copyDiagnostics": "診断概要をコピー",
   "ui.copyFailed": "クリップボードにコピーできませんでした",
   "ui.copy": "コピー",

@@ -228,6 +228,7 @@ export default () => ({
   "ui.default": "По умолчанию",
   "ui.none": "Нет",
   "ui.searchLogs": "Поиск по журналам",
+  "ui.copySupportReport": "Скопировать обезличенный отчёт поддержки",
   "ui.copyDiagnostics": "Копировать сводку диагностики",
   "ui.copyFailed": "Не удалось скопировать в буфер обмена",
   "ui.copy": "Копировать",

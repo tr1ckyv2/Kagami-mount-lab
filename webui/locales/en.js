@@ -196,6 +196,7 @@ export default () => ({
   "ui.default": "Default",
   "ui.none": "None",
   "ui.searchLogs": "Search logs",
+  "ui.copySupportReport": "Copy redacted support report",
   "ui.copyDiagnostics": "Copy diagnostic summary",
   "ui.copyFailed": "Could not copy to clipboard",
   "ui.copy": "Copy",

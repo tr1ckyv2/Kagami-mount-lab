@@ -218,6 +218,7 @@ export default () => ({
   "ui.default": "預設",
   "ui.none": "無",
   "ui.searchLogs": "搜尋記錄",
+  "ui.copySupportReport": "複製去識別化支援報告",
   "ui.copyDiagnostics": "複製診斷摘要",
   "ui.copyFailed": "無法複製到剪貼簿",
   "ui.copy": "複製",

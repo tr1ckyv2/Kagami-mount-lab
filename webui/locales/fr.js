@@ -228,6 +228,7 @@ export default () => ({
   "ui.default": "Par défaut",
   "ui.none": "Aucun",
   "ui.searchLogs": "Rechercher dans les journaux",
+  "ui.copySupportReport": "Copier le rapport d’assistance anonymisé",
   "ui.copyDiagnostics": "Copier le résumé du diagnostic",
   "ui.copyFailed": "Impossible de copier dans le presse-papiers",
   "ui.copy": "Copier",
