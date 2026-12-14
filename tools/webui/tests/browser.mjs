@@ -854,6 +854,24 @@ try {
       await assertNoOverflow(page);
     });
 
+    await runCase(project, "conflict-preview-timeout", async (page) => {
+      await page.evaluate(() => { window.__kagamiFixture.held = ["module check-conflicts"]; });
+      await openView(page, "conflicts");
+      await page.waitForFunction(() => window.__kagamiFixture.pending.length === 1);
+      const retry = page.locator('[data-action="retry-resource"][data-resource="conflicts"]');
+      assert.equal(await page.locator(selector("back")).isEnabled(), true);
+      await page.clock.fastForward(9000);
+      assert.equal(await retry.count(), 0);
+      await page.clock.fastForward(1100);
+      await retry.waitFor();
+      await page.getByText("Conflict scan timed out after 10 seconds", { exact: true }).waitFor();
+      await page.evaluate(() => window.__kagamiFixture.release());
+      assert.equal(await page.getByText("/system/etc/shared.xml", { exact: true }).count(), 0,
+        "A late response must not replace the timed-out attempt");
+      await retry.click();
+      await page.getByText("/system/etc/shared.xml", { exact: true }).waitFor();
+    }, { query: "?tab=modules", clock: true });
+
     await runCase(project, "conflict-preview-retry", async (page) => {
       await openView(page, "conflicts");
       const oldTarget = page.getByText("/system/etc/shared.xml", { exact: true });

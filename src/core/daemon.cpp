@@ -11,6 +11,7 @@
 #include "core/runtime.hpp"
 #include "kagami/config.hpp"
 #include "kagami/kasumi_client.hpp"
+#include "mount/conflict_preview.hpp"
 
 #include <cerrno>
 #include <cstring>
@@ -68,7 +69,7 @@ std::string status_json(bool running) {
 #if defined(__linux__) || defined(__APPLE__)
 namespace {
 
-int open_client_socket(std::string& error) {
+int open_client_socket(std::string& error, bool timed_conflict = false) {
     const auto path = runtime_socket_file().string();
     if (path.size() >= sizeof(sockaddr_un::sun_path)) {
         error = "socket path is too long: " + path;
@@ -81,6 +82,16 @@ int open_client_socket(std::string& error) {
         return -1;
     }
 
+    if (timed_conflict) {
+        timeval limit{};
+        limit.tv_sec = mount::conflict_preview_timeout.count();
+        if (setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &limit, sizeof(limit)) != 0 ||
+            setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &limit, sizeof(limit)) != 0) {
+            error = std::strerror(errno);
+            close(fd);
+            return -1;
+        }
+    }
     sockaddr_un addr = {};
     addr.sun_family = AF_UNIX;
     std::strncpy(addr.sun_path, path.c_str(), sizeof(addr.sun_path) - 1);
@@ -116,7 +127,9 @@ int send_request(Arguments args, std::size_t start, Message& response, std::stri
         error = "cannot prepare response storage";
         return 1;
     }
-    const int fd = open_client_socket(error);
+    const bool timed_conflict =
+        args.size() - start == 2 && args[start] == "module" && args[start + 1] == "check-conflicts";
+    const int fd = open_client_socket(error, timed_conflict);
     if (fd < 0)
         return 1;
     if (!send_arguments(fd, args, start, false)) {
@@ -125,8 +138,14 @@ int send_request(Arguments args, std::size_t start, Message& response, std::stri
         return 1;
     }
     shutdown(fd, SHUT_WR);
-    const bool complete = response.read_from(fd);
+    const bool complete = response.read_from(fd, timed_conflict);
+    const int read_error = errno;
     close(fd);
+    if (!complete && timed_conflict) {
+        error = read_error == EAGAIN || read_error == EWOULDBLOCK || read_error == ETIMEDOUT
+                    ? "Conflict scan timed out after 10 seconds"
+                    : std::strerror(read_error);
+    }
     return complete ? 0 : 1;
 }
 

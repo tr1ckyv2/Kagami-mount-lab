@@ -155,8 +155,8 @@ esac`);
   return nomountSetting;
 }
 
-async function checkedExec(command) {
-  const result = await exec(command);
+async function checkedExec(command, timeoutMs) {
+  const result = await exec(command, {}, timeoutMs);
   if (result.errno !== 0) {
     const error = new Error(apiOutput(result) || `Command failed (${result.errno})`);
     error.errno = result.errno;
@@ -165,8 +165,8 @@ async function checkedExec(command) {
   return result;
 }
 
-async function execJson(command) {
-  const result = await checkedExec(command);
+async function execJson(command, timeoutMs) {
+  const result = await checkedExec(command, timeoutMs);
   try {
     return JSON.parse(result.stdout);
   } catch (_error) {
@@ -940,7 +940,14 @@ const realApi = {
     const validRow = item => item && typeof item.file === "string" &&
       Array.isArray(item.modules) && item.modules.length > 0 &&
       item.modules.every(id => typeof id === "string");
-    return arrayResponse(await execJson(`${PATHS.BINARY} module check-conflicts`)).map((item) => {
+    let response;
+    try {
+      response = await execJson(`${PATHS.BINARY} module check-conflicts`, 10_000);
+    } catch (error) {
+      if (error.code === "BRIDGE_TIMEOUT") throw new Error("Conflict scan timed out after 10 seconds");
+      throw error;
+    }
+    return arrayResponse(response).map((item) => {
       if (!validRow(item) || (item.descendants !== undefined &&
           (!Array.isArray(item.descendants) || !item.descendants.length ||
            item.descendants.some(child => !validRow(child) ||

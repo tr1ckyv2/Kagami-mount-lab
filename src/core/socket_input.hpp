@@ -14,7 +14,8 @@ inline constexpr std::size_t read_chunk = 1024;
 // Storage includes the final entire read. Check size before newline, matching
 // the established framing rule; no allocation or rescanning of previous bytes.
 [[nodiscard]] inline bool read_message_into(int fd, char* bytes, std::size_t capacity,
-                                            std::size_t limit, std::size_t& used) noexcept {
+                                            std::size_t limit, std::size_t& used,
+                                            bool require_complete = false) noexcept {
     used = 0;
     if (limit > capacity || read_chunk > capacity - limit) {
         errno = ENOBUFS;
@@ -24,8 +25,12 @@ inline constexpr std::size_t read_chunk = 1024;
         const auto count = read(fd, bytes + used, read_chunk);
         if (count < 0 && errno == EINTR)
             continue;
-        if (count <= 0)
-            return true;
+        if (count <= 0) {
+            if (require_complete && count == 0) {
+                errno = EPROTO;
+            }
+            return !require_complete;
+        }
         const auto previous = used;
         used += static_cast<std::size_t>(count);
         if (used > limit) {
@@ -56,8 +61,9 @@ public:
         limit_ = limit;
         return storage_.prepare_storage(limit + read_chunk, response_limit + read_chunk);
     }
-    [[nodiscard]] bool read_from(int fd) noexcept {
-        return read_message_into(fd, storage_.data(), storage_.size(), limit_, used_);
+    [[nodiscard]] bool read_from(int fd, bool require_complete = false) noexcept {
+        return read_message_into(fd, storage_.data(), storage_.size(), limit_, used_,
+                                 require_complete);
     }
     std::string_view view() const noexcept { return {storage_.data(), used_}; }
     char* data() noexcept { return storage_.data(); }

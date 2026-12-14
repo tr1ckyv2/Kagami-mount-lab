@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <chrono>
 #include <functional>
 #include <map>
 #include <string>
@@ -8,6 +9,7 @@
 #include <vector>
 
 namespace kagami::mount {
+inline constexpr auto conflict_preview_timeout = std::chrono::seconds{10};
 using ConflictOwners = std::map<std::string, std::vector<std::string>, std::less<>>;
 using ConflictDescendants = std::map<std::string, std::vector<std::string>, std::less<>>;
 

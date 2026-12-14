@@ -1729,6 +1729,11 @@ int handle_module(output::Context& destination, Arguments args) {
         return 0;
     }
     if (sub == "check-conflicts") {
+        const auto deadline = std::chrono::steady_clock::now() + mount::conflict_preview_timeout;
+        const auto timed_out = [&] {
+            output::err(destination, "Conflict scan timed out after 10 seconds\n");
+            return 124;
+        };
         PreparedConfig cfg;
         std::string config_error;
         if (!read_config_file(config_file().string(), cfg, config_error)) {
@@ -1745,7 +1750,10 @@ int handle_module(output::Context& destination, Arguments args) {
             return 1;
         }
         int enumeration_error = 0;
-        const auto modules = mount::enumerate_mountable_modules(cfg, enumeration_error);
+        const auto modules = mount::enumerate_mountable_modules(cfg, enumeration_error, deadline);
+        if (enumeration_error == ETIMEDOUT) {
+            return timed_out();
+        }
         if (enumeration_error) {
             output::err(destination,
                         "module enumeration failed: ", std::strerror(enumeration_error), '\n');
@@ -1756,6 +1764,9 @@ int handle_module(output::Context& destination, Arguments args) {
         mount::ConflictOwners owners;
         for (const auto& module : modules) {
             for (const auto& part : parts) {
+                if (std::chrono::steady_clock::now() >= deadline) {
+                    return timed_out();
+                }
                 const fs::path root = module.path / std::string_view(part);
                 std::error_code ec;
                 const auto root_type = fs::symlink_status(root, ec).type();
@@ -1766,6 +1777,9 @@ int handle_module(output::Context& destination, Arguments args) {
                     auto it = fs::recursive_directory_iterator(root, ec);
                     const auto end = fs::recursive_directory_iterator();
                     for (; it != end && !ec; it.increment(ec)) {
+                        if (std::chrono::steady_clock::now() >= deadline) {
+                            return timed_out();
+                        }
                         const auto type = it->symlink_status(ec).type();
                         if (ec) {
                             break;
@@ -1788,6 +1802,9 @@ int handle_module(output::Context& destination, Arguments args) {
         }
         mount::normalize_conflict_owners(owners);
         const auto ancestors = mount::file_ancestor_conflicts(owners);
+        if (std::chrono::steady_clock::now() >= deadline) {
+            return timed_out();
+        }
         output::out(destination, "[");
         bool first = true;
         const auto begin_row = [&](std::string_view path, const std::vector<std::string>& ids) {

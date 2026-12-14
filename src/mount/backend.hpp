@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <filesystem>
 #include <map>
 #include <optional>
@@ -68,7 +69,9 @@ struct MountReport {
 
 // Enabled, mountable modules under runtime_modules_dir(): skips entries with
 // no module.prop or with a disable/remove/skip_mount marker.
-std::vector<ModuleEntry> enumerate_mountable_modules(const Config& config, int& error);
+std::vector<ModuleEntry> enumerate_mountable_modules(
+    const Config& config, int& error,
+    std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max());
 
 ModuleModes load_module_modes(int& error, const char* file = "module_mode.json");
 ModuleRules load_module_rules(int& error);

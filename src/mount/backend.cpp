@@ -354,8 +354,20 @@ std::vector<BackendStatus> backend_statuses(const ::kagami::kasumi::VersionInfo&
     };
 }
 
-std::vector<ModuleEntry> enumerate_mountable_modules(const Config& config, int& error) {
+std::vector<ModuleEntry> enumerate_mountable_modules(
+    const Config& config, int& error, std::chrono::steady_clock::time_point deadline) {
     error = 0;
+    const bool bounded_time = deadline != std::chrono::steady_clock::time_point::max();
+    const auto expired = [&] {
+        if (!bounded_time || std::chrono::steady_clock::now() < deadline) {
+            return false;
+        }
+        error = ETIMEDOUT;
+        return true;
+    };
+    if (expired()) {
+        return {};
+    }
     std::vector<ModuleEntry> out;
     const fs::path root = config.module_dir.empty() ? runtime_modules_dir()
                                                     : fs::path(std::string_view(config.module_dir));
@@ -370,6 +382,9 @@ std::vector<ModuleEntry> enumerate_mountable_modules(const Config& config, int& 
         return out;
     }
     for (; entry != end; entry.increment(ec)) {
+        if (expired()) {
+            return {};
+        }
         if (ec)
             break;
         const auto& e = *entry;
