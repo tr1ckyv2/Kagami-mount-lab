@@ -1320,6 +1320,7 @@ try {
       await page.locator(selector("dialog-save")).click();
       await page.locator("#editor").waitFor({ state: "hidden" });
       await page.locator('[data-field="module-search"]').fill("");
+      await page.locator(`${selector("module-detail")}[data-id="disabled"]`).waitFor();
       assert.deepEqual((await page.locator(selector("module-detail")).evaluateAll((items) => items.map((item) => item.dataset.id))).sort(), ["beta_audio", "disabled"], "Configured-mode filtering remains independent of running backend");
     }, { query: "?tab=modules", fixture: { modules: runtimeModules, failures: { "api system": true } } });
 
