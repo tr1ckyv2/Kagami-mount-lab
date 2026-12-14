@@ -16,6 +16,7 @@ class FeedFormatsTest(unittest.TestCase):
             (root / "hosts-sources.txt").write_text("https://test.example/list\n")
             curl = root / "curl"
             curl.write_text("""#!/bin/sh
+if [ "${CURL_ERROR:-0}" != 0 ]; then exit "$CURL_ERROR"; fi
 while [ "$#" -gt 0 ]; do
     case "$1" in
         -H) conditional=$2; shift ;;
@@ -65,6 +66,26 @@ printf '200:0'
             self.assertEqual(set(run("append").stdout.splitlines()), expected)
             self.assertEqual(run("status", "health-v1").stdout.splitlines()[-1],
                              f"{stamp} failed {url}")
+            self.assertEqual(run("status", "health-v2").stdout.splitlines()[-1],
+                             f"{stamp} failed invalid {url}")
+            (root / "hosts-sources.txt").write_text(f"{url}\nhttps://other.example/list\n")
+            last = (root / "hosts.attempt").stat().st_mtime_ns
+            for code, reason in [(28, "timeout"), (6, "network"), (22, "http"), (23, "disk"), (63, "invalid")]:
+                env["CURL_ERROR"] = str(code)
+                self.assertNotEqual(run("retry", url, check=False).returncode, 0)
+                self.assertEqual(run("status", "health-v2").stdout.splitlines()[-2:],
+                                 [f"{stamp} failed {reason} {url}",
+                                  "0 unknown unknown https://other.example/list"])
+                self.assertEqual(set(run("append").stdout.splitlines()), expected)
+            env.pop("CURL_ERROR")
+            self.assertEqual((root / "hosts.attempt").stat().st_mtime_ns, last)
+            self.assertEqual(run("retry", "https://not-configured.example/list", check=False).returncode, 2)
+            feed.write_text("retry.example\n")
+            run("retry", url)
+            self.assertEqual(run("retry", url, check=False).returncode, 2)
+            self.assertEqual(run("status", "health-v2").stdout.splitlines()[-1],
+                             "0 unknown unknown https://other.example/list")
+            feed.write_text("news.example##.banner\n")
             (root / "hosts-sources.txt").write_text("https://empty.example/list\n")
             self.assertNotEqual(run("refresh", check=False).returncode, 0)
             self.assertEqual(run("status", "health-v1").stdout.splitlines()[-1],

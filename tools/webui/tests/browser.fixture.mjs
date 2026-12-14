@@ -117,7 +117,7 @@ export function installHostFixture(options = {}) {
       if (args[2] === "status") return ok(options.hostFeedStatus || "0\n0\n");
       if (args[2] === "list") return ok(fixture.sources || "");
       if (args[2] === "save") { fixture.sources = args[3]; return ok(); }
-      if (args[2] === "refresh") return ok();
+      if (args[2] === "refresh" || args[2] === "retry") return ok();
     }
     if (args[0] === "/system/bin/sh" && args[1] === "/data/adb/modules/kagami_mount_lab/hosts.sh") {
       const hosts = fixture.hosts;

@@ -37,7 +37,7 @@ normalize() {
           for(j=1;j<=n;j++) if(length(a[j])>63 || a[j]!~/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/) valid=0
           if(valid) {print "0.0.0.0",h; found=1}
       }
-    } END {if(!found) exit 1}'
+    } END {if(!found) exit 42}'
 }
 # Only store response validators safe to use in a later request header.
 response_validator() {
@@ -75,7 +75,18 @@ fetch() {
         return 1
     fi
 }
+download_failed() {
+    case "$1" in
+        28) reason=timeout ;;
+        22|47) reason=http ;;
+        63) reason=invalid ;;
+        23|26) reason=disk ;;
+        *) reason=network ;;
+    esac
+    return 1
+}
 refresh_source() {
+    reason=disk
     source_url=$1; cached=$2; work=$3
     meta=$cached.validator
     validator=''
@@ -98,7 +109,7 @@ refresh_source() {
     if [ -n "$condition" ]; then
         # Do not forward a validator to any redirect destination. If the
         # source now redirects, retry the download without that header.
-        result=$(ulimit -f 65536; fetch "$source_url" "$work/raw" "$work/headers" -H "$condition") || return 1
+        result=$(ulimit -f 65536; fetch "$source_url" "$work/raw" "$work/headers" -H "$condition") || { download_failed "$?"; return 1; }
         case "$result" in
             304:0)
                 if [ -s "$cached" ] && [ "$(cache_identity "$cached")" = "$identity" ]; then
@@ -111,10 +122,13 @@ refresh_source() {
     fi
     if [ -z "$result" ]; then
         rm -f "$work/raw" "$work/headers" || return 1
-        result=$(ulimit -f 65536; fetch "$source_url" "$work/raw" "$work/headers" -L) || return 1
+        result=$(ulimit -f 65536; fetch "$source_url" "$work/raw" "$work/headers" -L) || { download_failed "$?"; return 1; }
     fi
-    case "$result" in 200:*) ;; *) return 1 ;; esac
-    normalize < "$work/raw" > "$work/rows" || return 1
+    case "$result" in 200:*) ;; *) reason=http; return 1 ;; esac
+    normalize < "$work/raw" > "$work/rows" || {
+        [ "$?" -ne 42 ] || reason=invalid
+        return 1
+    }
     identity=$(cache_identity "$work/rows") || identity=''
     validator=''
     # The payload/validator identity stays paired even if refreshes overlap.
@@ -131,6 +145,16 @@ refresh_source() {
     outcome=updated
     return 0
 }
+read_outcome() {
+    outcome=unknown
+    reason=unknown
+    if [ -f "$1.outcome" ]; then
+        read -r outcome reason < "$1.outcome" || outcome=unknown
+    fi
+    case "$outcome" in updated|unchanged|failed) ;; *) outcome=unknown ;; esac
+    case "$reason" in timeout|network|http|invalid|disk) ;; *) reason=unknown ;; esac
+    [ "$outcome" = failed ] || reason=unknown
+}
 case "${1:-}" in
     status)
         cat "$base/hosts.count" 2>/dev/null || echo unknown
@@ -139,16 +163,15 @@ case "${1:-}" in
             file=$cache/$(key "$url")
             stamp=0
             if [ -s "$file" ]; then stamp=$(stat -c %Y "$file" 2>/dev/null || echo 0); fi
-            if [ "${2:-}" = health-v1 ]; then
-                outcome=''
-                if [ -f "$file.outcome" ]; then
-                    IFS= read -r outcome < "$file.outcome" || outcome=''
-                fi
-                case "$outcome" in updated|unchanged|failed) ;; *) outcome=unknown ;; esac
-                printf '%s %s %s\n' "$stamp" "$outcome" "$url"
-            else
-                printf '%s %s\n' "$stamp" "$url"
-            fi
+            case "${2:-}" in
+                health-v2)
+                    read_outcome "$file"
+                    printf '%s %s %s %s\n' "$stamp" "$outcome" "$reason" "$url" ;;
+                health-v1)
+                    read_outcome "$file"
+                    printf '%s %s %s\n' "$stamp" "$outcome" "$url" ;;
+                *) printf '%s %s\n' "$stamp" "$url" ;;
+            esac
         done ;;
     schedule)
         case "$2" in 0|6|12|24|48|168) ;; *) exit 1 ;; esac
@@ -192,23 +215,32 @@ case "${1:-}" in
         trap 'rm -f "$tmp"' EXIT
         printf '%s\n' "$2" | valid_sources > "$tmp" || { echo "Enter up to 16 HTTPS file URLs, one per line." >&2; exit 1; }
         mv -f "$tmp" "$base/hosts.sources" ;;
-    refresh)
+    refresh|retry)
         mkdir -p "$cache"
         tmp=$(mktemp -d "$cache/.download.XXXXXX")
         trap 'rm -rf "$tmp"' EXIT
-        date +%s > "$tmp/attempt"
-        mv "$tmp/attempt" "$base/hosts.attempt"
         sources > "$tmp/list"
+        if [ "$1" = retry ]; then
+            [ "$#" -eq 2 ] || exit 2
+            grep -Fxq -e "$2" "$tmp/list" || exit 2
+            read_outcome "$cache/$(key "$2")"
+            [ "$outcome" = failed ] || exit 2
+            printf '%s\n' "$2" > "$tmp/list"
+        else
+            date +%s > "$tmp/attempt"
+            mv "$tmp/attempt" "$base/hosts.attempt"
+        fi
         failed=0
         while IFS= read -r url; do
             file=$cache/$(key "$url")
             outcome=unknown
+            reason=unknown
             if ! refresh_source "$url" "$file" "$tmp"; then
                 outcome=failed
-                echo "Could not refresh $url" >&2
+                echo "Could not refresh Hosts source ($reason)" >&2
                 failed=1
             fi
-            if ! (printf '%s\n' "$outcome" > "$tmp/outcome" && mv -f "$tmp/outcome" "$file.outcome"); then
+            if ! (printf '%s %s\n' "$outcome" "$reason" > "$tmp/outcome" && mv -f "$tmp/outcome" "$file.outcome"); then
                 rm -f "$file.outcome" || :
             fi
         done < "$tmp/list"

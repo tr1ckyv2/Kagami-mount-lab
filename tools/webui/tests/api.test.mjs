@@ -577,7 +577,7 @@ test("async Hosts status starts all independent reads and joins their results", 
   const { api } = await loadApi(() => { throw new Error("legacy exec should not run"); });
   const pending = new Map();
   globalThis.ksu = { spawn(command, _args, _options, reference) {
-    const key = command.endsWith("hosts-feeds.sh status health-v1") ? "feeds" :
+    const key = command.endsWith("hosts-feeds.sh status health-v2") ? "feeds" :
       command.endsWith("hosts.sh read") ? "settings" : command.endsWith("hosts.sh status") ? "runtime" : command;
     pending.set(key, (status, lines = []) => {
       const callback = Function(`return ${reference}`)();
@@ -589,12 +589,12 @@ test("async Hosts status starts all independent reads and joins their results", 
   assert.deepEqual([...pending.keys()], ["feeds", "settings", "runtime"]);
   pending.get("runtime")(0, ["loaded kasumi kasumi"]);
   pending.get("feeds")(0, ["305441", "24", "12 https://example.test/hosts",
-    "20 failed https://other.test/hosts", "0 failed https://empty.test/hosts", "4 invalid https://bad.test/hosts"]);
+    "20 failed timeout https://other.test/hosts", "0 failed https://empty.test/hosts", "4 invalid https://bad.test/hosts"]);
   pending.get("settings")(0, ["provider=", "kasumi"]);
   assert.deepEqual(await result, {
     mode: "kasumi", conflict: "", live: "loaded", prepared: "kasumi", mounted: "kasumi",
     count: 305441, hours: 24, feeds: [{stamp: 12, url: "https://example.test/hosts"},
-      {stamp: 20, outcome: "failed", url: "https://other.test/hosts"},
+      {stamp: 20, outcome: "failed", reason: "timeout", url: "https://other.test/hosts"},
       {stamp: 0, outcome: "failed", url: "https://empty.test/hosts"}],
   });
 

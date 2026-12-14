@@ -436,14 +436,16 @@ function hostsPage(s) {
         : automaticFallback && !bootFallback ? 'OverlayFS will be used at boot if Kasumi is unavailable.'
           : t('ui.nextBoot'))}</p>`) +
     section(t('hosts.card.systemless'), list(actions.map(([title, subtitle, action]) => row({ title, subtitle, action, symbol: 'list', disabled: action === 'hosts-hours' && hours == null })).join(''))) +
-    section(t('hosts.lastDownload'), info((status.feeds || []).map(({ url, stamp, outcome }) => {
+    section(t('hosts.lastDownload'), info((status.feeds || []).map(({ url, stamp, outcome, reason }) => {
       const downloaded = stamp ? new Date(stamp * 1000).toLocaleString() : t('hosts.never');
       const resultKey = {
         updated: 'hosts.feedUpdated', unchanged: 'hosts.feedUnchanged',
         failed: stamp ? 'hosts.feedFailedCached' : 'hosts.feedFailedEmpty',
       }[outcome];
-      return [url, resultKey ? `${t(resultKey)} · ${downloaded}` : downloaded];
-    })),
+      return [url, resultKey ? [t(resultKey), reason && t(`hosts.feedReason.${reason}`), downloaded].filter(Boolean).join(" · ") : downloaded];
+    })) + (s.resources.hosts.ready && !s.resources.hosts.error ? (status.feeds || [])
+      .filter(feed => feed.outcome === 'failed' && feed.reason)
+      .map(feed => button('hosts-retry-source', `${t('hosts.retrySource')}: ${feed.url.split('/')[2]}`, {'data-url': feed.url, 'aria-label': `${t('hosts.retrySource')}: ${feed.url}`})).join('') : ''),
       { key: 'hosts-downloads' });
 }
 function diagnosticHistory(record) {

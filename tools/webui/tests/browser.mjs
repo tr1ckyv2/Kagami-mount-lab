@@ -1370,12 +1370,17 @@ try {
       await downloads.getByText(/Already current/).waitFor();
       await downloads.getByText(/Refresh failed; previous cache retained/).waitFor();
       await downloads.getByText(/Refresh failed; no cached list/).waitFor();
+      await downloads.getByText(/Timed out/).waitFor();
+      await downloads.getByText(/HTTP error/).waitFor();
+      await downloads.getByRole("button", {name: "Retry source: https://cache.test/list"}).click();
+      await page.waitForFunction(() => window.__kagamiFixture.commands.some(
+        cmd => cmd.includes("hosts-feeds.sh retry 'https://cache.test/list'")));
       await downloads.getByText("https://legacy.test/list", {exact: true}).waitFor();
       assert.equal(await page.evaluate(() => window.__kagamiFixture.commands
-        .filter(command => command.includes("hosts-feeds.sh status health-v1")).length), 1);
+        .filter(command => command.includes("hosts-feeds.sh status health-v2")).length >= 1), true);
     }, { query: "?tab=hosts", fixture: { hostFeedStatus: [
       "123", "24", "1730000000 unchanged https://ok.test/list",
-      "1730000000 failed https://cache.test/list", "0 failed https://empty.test/list",
+      "1730000000 failed timeout https://cache.test/list", "0 failed http https://empty.test/list",
       "1730000000 https://legacy.test/list",
     ].join("\n") } });
 

@@ -770,6 +770,21 @@ async function handleAction(target) {
       async submit(form) { await api.hostsRules(kind, form.get('domains')); return true; } });
     return;
   }
+  if (action === 'hosts-retry-source') {
+    const resource = state.resources.hosts;
+    const url = target.dataset.url;
+    if (!resource.ready || resource.error || !resource.data.feeds.some(feed =>
+      feed.url === url && feed.outcome === 'failed' && feed.reason)) return;
+    if (target.disabled) return;
+    target.disabled = true;
+    try {
+      await api.retrySource(url);
+    } finally {
+      target.disabled = false;
+      await store.refresh(['hosts']);
+    }
+    return;
+  }
   if (action === 'hosts-sources') {
     const sources = await readForDialog(action, () => api.readSources());
     if (sources === undefined) return;
