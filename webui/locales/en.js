@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "ksReport.diffScope": "Only common summary fields are compared. Equal totals do not prove identical files or device compatibility.",
   "ksReport.support": "Kasumi Next support summary",
   "ksReport.plan": "Kasumi Next mount plan",
   "ksReport.scope": "Imported evidence only. No live mounts were checked and nothing was loaded.",

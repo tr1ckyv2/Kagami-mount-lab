@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "ksReport.diffScope": "只比较共同的摘要字段。总数相同不代表文件相同或设备兼容。",
   "ksReport.support": "Kasumi Next 支持摘要",
   "ksReport.plan": "Kasumi Next 挂载计划",
   "ksReport.scope": "仅显示导入的信息；未检查实时挂载，也未加载任何内容。",

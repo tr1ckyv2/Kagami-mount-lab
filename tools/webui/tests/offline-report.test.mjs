@@ -146,7 +146,7 @@ test("Kasumi support summaries preserve only fixed evidence and are re-importabl
   const shared = redactOfflineReport(parsed);
   assert.doesNotMatch(JSON.stringify(shared), /private-/);
   assert.deepEqual(parse(shared), parsed);
-  assert.equal(compareOfflineReports(parsed, parsed), null);
+  assert.equal(compareOfflineReports(parsed, parsed).checks.qemu.after, "passed");
   for (const bad of [{ ...raw, kasumi_runtime: "passed" }, { ...raw, package: { ...pkg, status: "custom" } },
                      { ...raw, package: { ...pkg, kmi: "/private/" } },
                      { ...raw, stock_arm64_qemu: { ...qemu, checks: { ...qemu.checks, guest_end: "failed" } } }]) {
@@ -166,10 +166,39 @@ test("Kasumi plan reports keep counts but never target paths or module IDs", () 
   assert.equal(parsed.file_ancestor_conflicts, 1);
   assert.equal(parsed.regressions, 1);
   assert.deepEqual(parsed.comparison, { new: 1, resolved: 1, changed: 0, unchanged: 0 });
-  assert.equal(compareOfflineReports(parsed, parsed), null);
+  assert.equal(compareOfflineReports(parsed, parsed).counts.exact_conflicts.delta, 0);
   const shared = redactOfflineReport(parsed);
   assert.doesNotMatch(JSON.stringify(shared), /private/);
   assert.deepEqual(parse(shared), parsed);
   assert.throws(() => parse({ ...raw, status: "no_declared_conflicts" }), /invalid/i);
   assert.throws(() => parse({ ...raw, live_mounts: "verified" }), /invalid/i);
+});
+
+test("Kasumi compares plan counts without asserting identical targets", () => {
+  const plan = (exact, regression) => parse({ schema: 1, status: exact ? "conflicts_found" : "no_declared_conflicts",
+    live_mounts: "not_inspected", operation_count: 4, exact_conflicts: Array(exact).fill({ target: "/private" }),
+    file_ancestor_conflicts: [], ...(regression ? { regressions: [{}] } : {}) });
+  const diff = compareOfflineReports(plan(2, true), plan(1, false));
+  assert.equal(diff.mode, "kasumi-summary");
+  assert.deepEqual(diff.counts.exact_conflicts, { before: 2, after: 1, delta: -1 });
+  assert.equal(diff.changes, null);
+  assert.equal(Object.hasOwn(diff.counts, "regressions"), false);
+  assert.doesNotMatch(JSON.stringify(redactOfflineComparison(diff)), /private/);
+});
+
+test("Kasumi compares only common scopes and includes stock guest state separately", () => {
+  const flags = { package_sha256_check: "unmeasured", vermagic_check: "unmeasured",
+    label_match: "passed", elf_header: "passed", crc_integrity: "unmeasured" };
+  const qemuChecks = { guest_init: "passed", fixture_read: "passed", guest_end: "passed",
+    clean_shutdown: "passed", kernel_fault_scan: "passed" };
+  const support = (kmi, qemu) => parse({ schema: 1, evidence: "supplied_offline_reports",
+    package: { scope: "device_label", status: "candidate_found", kmi, checks: flags },
+    stock_arm64_qemu: qemu ? { status: qemu, checks: qemuChecks } : null,
+    kasumi_runtime: "unmeasured", android_device_compatibility: "unmeasured" });
+  assert.equal(compareOfflineReports(support("android16-6.12"), support("android14-6.1")), null);
+  const mixed = compareOfflineReports(support("android16-6.12", "passed"), support("android14-6.1", "failed"));
+  assert.deepEqual(mixed.checks, { qemu: { before: "passed", after: "failed" } });
+  assert.deepEqual(redactOfflineComparison(mixed).checks, mixed.checks);
+  const kernel = compareOfflineReports(support("android16-6.12"), support("android16-6.12"));
+  assert.equal(kernel.checks.package.before, "candidate_found");
 });

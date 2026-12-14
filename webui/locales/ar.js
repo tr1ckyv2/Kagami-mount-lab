@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "ksReport.diffScope": "تُقارَن حقول الملخص المشتركة فقط. تساوي الأعداد لا يثبت تطابق الملفات أو توافق الجهاز.",
   "ksReport.support": "ملخص دعم Kasumi Next",
   "ksReport.plan": "خطة تركيب Kasumi Next",
   "ksReport.scope": "بيانات مستوردة فقط؛ لم يُفحص أي تركيب نشط ولم يُحمّل شيء.",

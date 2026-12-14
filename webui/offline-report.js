@@ -154,11 +154,45 @@ export function redactOfflineReport(report) {
   return kind === 'kagami-module-inventory' ? { ...summary, complete, details_truncated, conflicts: [] } : summary;
 }
 
+const difference = (before, after) => ({ before, after, delta: after - before });
+
+function compareKasumiSummaries(before, after) {
+  const counts = {}, checks = {};
+  const result = { schema_version: 1, report_kind: before.kind, mode: 'kasumi-summary', counts,
+    checks, changes: null };
+  if (before.kind === KASUMI_PLAN_KIND) {
+    for (const key of ['operation_count', 'exact_conflicts', 'file_ancestor_conflicts', 'regressions']) {
+      if (before[key] !== null && after[key] !== null) counts[key] = difference(before[key], after[key]);
+    }
+    return result;
+  }
+  const a = before.package, b = after.package;
+  const samePackageScope = a && b && a.scope === b.scope &&
+    (a.scope === 'matrix' || (a.kmi !== null && a.kmi === b.kmi));
+  const pair = (before, after) => ({ before, after });
+  if (samePackageScope) {
+    checks.package = pair(a.status, b.status);
+    for (const key of packageChecks) {
+      checks[key] = pair(a.checks[key], b.checks[key]);
+    }
+    if (a.scope === 'matrix') {
+      counts.candidate_found = difference(a.counts.candidate_found, b.counts.candidate_found);
+    }
+  }
+  if (before.stock_arm64_qemu && after.stock_arm64_qemu) {
+    checks.qemu = pair(before.stock_arm64_qemu.status, after.stock_arm64_qemu.status);
+  }
+  return Object.keys(checks).length ? result : null;
+}
+
 // Only parsed reports reach this function. A missing target is evidence of a
 // change only when both scans include the whole comparison scope.
 export function compareOfflineReports(before, after) {
-  if (!before || !after || before.kind !== after.kind ||
-      !['kagami-module-inventory', 'kagami-source-health-summary'].includes(before.kind)) return null;
+  if (!before || !after || before.kind !== after.kind) return null;
+  if (before.kind === KASUMI_SUPPORT_KIND || before.kind === KASUMI_PLAN_KIND) {
+    return compareKasumiSummaries(before, after);
+  }
+  if (!['kagami-module-inventory', 'kagami-source-health-summary'].includes(before.kind)) return null;
   const inventory = before.kind === 'kagami-module-inventory';
   const complete = !inventory || (before.complete && after.complete);
   const counts = Object.fromEntries(Object.keys(before.counts).map(key => [key, {
@@ -188,5 +222,6 @@ export function compareOfflineReports(before, after) {
 export function redactOfflineComparison(comparison) {
   const { schema_version, report_kind, mode, counts, changes } = comparison;
   const target_changes = changes ? Object.fromEntries(Object.entries(changes).map(([kind, rows]) => [kind, rows.length])) : null;
-  return { schema_version, kind: 'kagami-offline-comparison', report_kind, mode, counts, target_changes };
+  return { schema_version, kind: 'kagami-offline-comparison', report_kind, mode, counts, target_changes,
+    ...(mode === 'kasumi-summary' ? { checks: comparison.checks } : {}) };
 }

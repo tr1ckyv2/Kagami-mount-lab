@@ -1483,6 +1483,19 @@ try {
       const clipboard = await page.evaluate(() => window.copiedKasumiReport);
       assert.doesNotMatch(clipboard, /private/);
       assert.equal(JSON.parse(clipboard).regressions, 1);
+
+      await page.locator("#offline-compare-json").fill(JSON.stringify({
+        schema: 1, status: "no_declared_conflicts", live_mounts: "not_inspected", operation_count: 2,
+        exact_conflicts: [], file_ancestor_conflicts: [],
+      }));
+      await page.locator(selector("offline-compare-import")).click();
+      const changes = page.locator('[data-key="offline-comparison-result"]');
+      await changes.getByText("1 → 0 (-1)", { exact: true }).waitFor();
+      await changes.locator(selector("offline-compare-copy")).click();
+      await page.waitForFunction(() => JSON.parse(window.copiedKasumiReport).mode === "kasumi-summary");
+      const copiedDiff = JSON.parse(await page.evaluate(() => window.copiedKasumiReport));
+      assert.equal(copiedDiff.counts.exact_conflicts.delta, -1);
+      assert.equal(copiedDiff.target_changes, null);
       await assertNoOverflow(page);
     });
 

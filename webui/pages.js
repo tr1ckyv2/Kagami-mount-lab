@@ -607,10 +607,23 @@ function offlineComparison(s) {
   const input = section(t('offline.diff.title'), `<p class="supporting">${e(t('offline.diff.description'))}</p>${controls}${errors}`, { key: 'offline-compare' });
   const diff = s.offlineComparison;
   if (!diff) return input;
-  const warning = diff.mode === 'partial' ? notice(t('offline.diff.partial'), '', 'danger') :
-    diff.mode === 'counts' ? notice(t('offline.diff.countsOnly')) : '';
-  const totals = info(Object.entries(diff.counts).map(([key, { before, after, delta }]) => [t(`offline.count.${key}`),
-    `${before} → ${after}${delta === null ? '' : ` (${delta > 0 ? '+' : ''}${delta})`}`]));
+  const kasumi = diff.mode === 'kasumi-summary';
+  const warning = kasumi ? notice(t('ksReport.diffScope'))
+    : diff.mode === 'partial' ? notice(t('offline.diff.partial'), '', 'danger')
+      : diff.mode === 'counts' ? notice(t('offline.diff.countsOnly')) : '';
+  const kasumiCounts = { operation_count: 'ksReport.operations', exact_conflicts: 'offline.count.conflicts',
+    file_ancestor_conflicts: 'ksReport.fileDirectory', regressions: 'ksReport.regressions',
+    candidate_found: 'offline.count.pass' };
+  const statusLabels = { package: t('ksReport.package'), qemu: 'Stock ARM64 QEMU',
+    package_sha256_check: 'ZIP SHA-256', vermagic_check: 'vermagic' };
+  const verdict = value => value === 'passed' ? t('offline.count.pass') : value === 'failed' ? t('offline.count.fail')
+    : value === 'unmeasured' ? t('offline.count.unmeasured') : value;
+  const entries = Object.entries(diff.counts).map(([key, { before, after, delta }]) =>
+    [t(kasumi ? kasumiCounts[key] : `offline.count.${key}`),
+      `${before} → ${after}${delta === null ? '' : ` (${delta > 0 ? '+' : ''}${delta})`}`]);
+  if (kasumi) entries.push(...Object.entries(diff.checks).map(([key, { before, after }]) =>
+    [statusLabels[key], `${verdict(before)} → ${verdict(after)}`]));
+  const totals = info(entries);
   const groups = diff.changes ? Object.entries(diff.changes) : [];
   const summary = groups.length ? info(groups.map(([key, entries]) => [t(`offline.diff.${key}`), entries.length])) : '';
   const hasChanges = groups.some(([, entries]) => entries.length);
@@ -679,7 +692,7 @@ function offlineReport(s) {
   if (!report) return input;
   if (report.kind === 'kagami-rro-preflight') return input + rroReportSummary(report);
   if (report.kind === 'kasumi-next-support-summary' || report.kind === 'kasumi-next-plan-summary') {
-    return input + kasumiOfflineSummary(report);
+    return input + kasumiOfflineSummary(report) + offlineComparison(s);
   }
   const warnings = (report.complete === false ? notice(t('offline.incomplete'), '', 'danger') : '') +
     (report.details_truncated ? notice(t('offline.truncated')) : '');

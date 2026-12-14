@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "ksReport.diffScope": "Сравниваются только общие поля отчётов. Одинаковые суммы не доказывают идентичность файлов или совместимость устройства.",
   "ksReport.support": "Отчёт поддержки Kasumi Next",
   "ksReport.plan": "План монтирования Kasumi Next",
   "ksReport.scope": "Только импортированные данные. Активные монтирования не проверялись, ничего не загружалось.",

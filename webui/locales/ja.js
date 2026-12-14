@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "ksReport.diffScope": "共通する要約項目のみを比較します。合計が同じでも、ファイルの一致や端末の互換性を示すものではありません。",
   "ksReport.support": "Kasumi Next サポート概要",
   "ksReport.plan": "Kasumi Next マウント計画",
   "ksReport.scope": "取り込んだ情報のみです。実行中のマウントは確認せず、何も読み込んでいません。",
