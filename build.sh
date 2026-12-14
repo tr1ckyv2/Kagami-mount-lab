@@ -242,6 +242,13 @@ case $COMMAND in
     webui)
         NO_WEBUI=0; build_webui
         ;;
+    native-check)
+        command -v cmake &> /dev/null || { print_error "cmake is required for native checks"; exit 1; }
+        command -v ctest &> /dev/null || { print_error "ctest is required for native checks"; exit 1; }
+        cmake -S "${PROJECT_ROOT}" -B "${BUILD_DIR}/host-checks" -DKAGAMI_HOST_CHECKS_ONLY=ON
+        cmake --build "${BUILD_DIR}/host-checks" --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-2}"
+        ctest --test-dir "${BUILD_DIR}/host-checks" --output-on-failure
+        ;;
     arm64)
         build_arch "arm64-v8a"
         ;;
@@ -264,7 +271,7 @@ case $COMMAND in
         rm -rf "${BUILD_DIR}"; print_success "Cleaned."
         ;;
     *)
-        echo "Usage: $0 {init|webui|arm64|lkm|version|package|clean} [--no-webui] [--with-lkm --ddk --kasumi-dir DIR --kmi androidNN-x.y] [--verbose]"
+        echo "Usage: $0 {init|webui|native-check|arm64|lkm|version|package|clean} [--no-webui] [--with-lkm --ddk --kasumi-dir DIR --kmi androidNN-x.y] [--verbose]"
         exit 1
         ;;
 esac
