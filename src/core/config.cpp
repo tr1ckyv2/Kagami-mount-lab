@@ -678,10 +678,8 @@ bool checkpoint_exists(const std::string& path, bool& exists, std::string& error
     return true;
 }
 
-bool checkpoint_document(const std::string& path, PreparedInput& raw, PreparedInput& decoded,
-                         json::Document& document, std::string& error) {
-    if (!read_config_json(path, raw, error))
-        return false;
+bool decode_checkpoint(const PreparedInput& raw, PreparedInput& decoded, json::Document& document,
+                       std::string& error) {
     int code = 0;
     if (!decoded.prepare_text(raw.view(), code)) {
         error = std::strerror(code);
@@ -691,6 +689,11 @@ bool checkpoint_document(const std::string& path, PreparedInput& raw, PreparedIn
         return false;
     bounded::Array<kasumi_transaction_kstat_rule> rules;
     return prepare_kstat_config(document.root().find("kasumi_kstat_rules"), rules, error);
+}
+
+bool checkpoint_document(const std::string& path, PreparedInput& raw, PreparedInput& decoded,
+                         json::Document& document, std::string& error) {
+    return read_config_json(path, raw, error) && decode_checkpoint(raw, decoded, document, error);
 }
 
 // A non-security change token: detects stale reviews of either file.
@@ -749,22 +752,29 @@ bool create_config_checkpoint(const std::string& path, std::string& error) {
 bool inspect_config_checkpoint(const std::string& path, ConfigCheckpoint& status,
                                std::string& error) {
     status = {};
-    ConfigFileLock lock;
-    if (!lock.acquire(path, error))
-        return false;
-    const auto backup = path + ".checkpoint";
-    if (!checkpoint_exists(backup, status.available, error))
-        return false;
-    if (!status.available)
-        return true;
     PreparedInput current_raw;
+    PreparedInput backup_raw;
+    {
+        ConfigFileLock lock;
+        if (!lock.acquire(path, error))
+            return false;
+        const auto backup = path + ".checkpoint";
+        if (!checkpoint_exists(backup, status.available, error))
+            return false;
+        if (!status.available)
+            return true;
+        if (!read_config_json(path, current_raw, error) ||
+            !read_config_json(backup, backup_raw, error))
+            return false;
+    }
+    // The two snapshots own their contents. Writers need not wait for comparison;
+    // restore still checks both byte-level revisions under the exclusive lock.
     PreparedInput current_decoded;
     json::Document current;
-    PreparedInput backup_raw;
     PreparedInput backup_decoded;
     json::Document saved;
-    if (!checkpoint_document(path, current_raw, current_decoded, current, error) ||
-        !checkpoint_document(backup, backup_raw, backup_decoded, saved, error))
+    if (!decode_checkpoint(current_raw, current_decoded, current, error) ||
+        !decode_checkpoint(backup_raw, backup_decoded, saved, error))
         return false;
     status.revision = checkpoint_revision(current_raw.view(), backup_raw.view());
     const auto before = saved.root();

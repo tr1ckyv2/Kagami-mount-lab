@@ -288,6 +288,17 @@ void test_checkpoint() {
             "restore reviewed checkpoint");
     require(read_text(path) == original && read_text(backup) == original,
             "restore preserves bytes");
+    require(kagami::inspect_config_checkpoint(path.string(), state, error) &&
+                state.changed_keys.empty(),
+            "review exact checkpoint");
+    const auto reviewed_revision = state.revision;
+    write_text(backup, original + "\n");
+    require(!kagami::restore_config_checkpoint(path.string(), reviewed_revision, error) &&
+                read_text(path) == original,
+            "restore rejects stale review when only backup bytes changed");
+    require(kagami::inspect_config_checkpoint(path.string(), state, error) &&
+                state.changed_keys.empty() && state.revision != reviewed_revision,
+            "whitespace changes revision without adding semantic differences");
     write_text(backup, "{");
     require(!kagami::inspect_config_checkpoint(path.string(), state, error) &&
                 !kagami::restore_config_checkpoint(path.string(), old_revision, error) &&
