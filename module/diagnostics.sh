@@ -5,6 +5,7 @@ umask 077
 ui_events=${1:-}
 ui_frames=${2:-}
 ui_hitches=${3:-}
+ui_kernel=${4:-}
 export PATH=/system/bin:/system/xbin
 dest=/sdcard/Download
 privacy_base=/data/adb/kagami_mount_lab
@@ -111,6 +112,29 @@ esac
 if [ "$(value "$raw" loaded)" = false ] && [ "$(value "$raw" builtin)" != true ] &&
    [ "$(value "$raw" autoload)" = true ] && [ "$(getprop sys.boot_completed)" = 1 ]; then
   note WARN LKM_AUTOLOAD_ON_BUT_NOT_LOADED
+fi
+# This section contains the previous WebUI observation, not a new native read.
+# Do not copy arbitrary caller text into the support file.
+if [ -n "$ui_kernel" ] && [ "${#ui_kernel}" -le 512 ]; then
+  printf '%s\n' "$ui_kernel" | awk -F'|' '
+    function tri(v) { return v ~ /^(true|false|unknown)$/ }
+    function num(v, max) { return v == "unknown" || (v ~ /^[0-9]+$/ && length(v) <= 6 && v + 0 <= max) }
+    function api(v) { return num(v, 65535) && (v == "unknown" || v + 0 > 0) }
+    function stamp(v) {
+      return v == "unknown" || (length(v) == 24 && v ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]\.[0-9][0-9][0-9]Z$/)
+    }
+    NR == 1 && NF == 21 && $1 == "KDIAG1" &&
+    $2 ~ /^(checking|stale|unknown|connected|unreachable|mismatch|inactive|load-failed)$/ &&
+    $3 ~ /^(unknown|builtin|loaded|not-loaded)$/ && $4 ~ /^(compatible|mismatch|unknown)$/ &&
+    $5 ~ /^(current|stale|checking|unknown)$/ && $6 ~ /^(protocol|query|load|none|unknown)$/ &&
+    tri($7) && api($8) && api($9) && tri($10) && tri($11) && tri($12) &&
+    ($13 == "unknown" || ($13 ~ /^android[0-9]+-[0-9]+\.[0-9]+$/ && length($13) <= 18)) &&
+    $14 ~ /^(y|m|n|unknown)$/ && stamp($15) && stamp($16) && num($17, 999999) && num($18, 9999) && num($19, 9999) && num($20, 9999) && num($21, 9999) {
+      output = "\n[Kernel Compatibility: WebUI snapshot]\nConnection=" $2 "\nModule state=" $3 "\nProtocol=" $4 "\nReachable=" $7 "\nController API=" $8 "\nKernel API=" $9 "\nLoaded=" $10 "\nBuilt-in=" $11 "\nAutoload=" $12 "\nDetected KMI=" $13 "\nCONFIG_NOMOUNT=" $14
+      output = output "\n\n[Controller Diagnostics: WebUI session]\nData freshness=" $5 "\nLast error category=" $6 "\nLast check=" $15 "\nLast successful check=" $16 "\nResponse time (ms)=" $17 "\nConsecutive failures=" $18 "\n\n[Diagnostic Summary: WebUI session]\nConnection errors=" $19 "\nProtocol errors=" $20 "\nConfiguration read errors=" $21
+    }
+    END { if (NR == 1 && output != "") print output }
+  '
 fi
 json_fields Storage 'size|used|avail|percent|mode' api storage
 

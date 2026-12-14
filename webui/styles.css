@@ -288,7 +288,7 @@ body { isolation: isolate; background-color: var(--sky); }
 .runtime-overview small { opacity: .92; }
 .runtime-overview h2 { letter-spacing: -.025em; }
 .runtime-overview:not(.danger) > div { text-shadow: 0 1px 3px #051e4180; }
-.metric, .mount-summary, .disclosure, .info-list, .row-list, .setting-list, .search-field {
+.metric, .mount-summary, .disclosure, .info-list, .row-list, .setting-list, .search-field, .kernel-diagnostic-surface {
   background: var(--glass);
   border-radius: 26px;
   box-shadow: var(--glass-shadow), var(--glass-rim);
@@ -336,7 +336,7 @@ body { isolation: isolate; background-color: var(--sky); }
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   /* One filter per group. Keep the grid and its gaps clear. */
   :root[data-blur=on] :where(.metric, .mount-summary, .disclosure, .info-list, .setting-list,
-    .row-list, .toolbar, .page-heading md-icon-button, .actions, .segmented, #editor[open]):not(:where(.disclosure *, .row-list *, .setting-list *, #editor *, #module-results .row-list)) {
+    .row-list, .toolbar, .kernel-diagnostic-surface, .page-heading md-icon-button, .actions, .segmented, #editor[open]):not(:where(.disclosure *, .row-list *, .setting-list *, .kernel-diagnostic-surface *, #editor *, #module-results .row-list)) {
     -webkit-backdrop-filter: blur(var(--card-blur,14px)) saturate(115%);
     backdrop-filter: blur(var(--card-blur,14px)) saturate(115%);
   }
@@ -617,4 +617,27 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 #mount-review input[type="file"] {
   max-inline-size: 100%;
   margin-block: 0.5em;
+}
+
+.kernel-diagnostic-status, .kernel-diagnostic-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.kernel-diagnostic-surface .info-list dd,
+.kernel-diagnostic-surface .info-list code,
+[data-key="kernel-device"] .info-list code {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.kernel-diagnostic-status { padding: 14px 16px 4px; }
+.kernel-diagnostic-surface > :is(.info-list, .row-list) { background: transparent; box-shadow: none; }
+.kernel-diagnostic-status .badge.checking {
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+}
+.kernel-diagnostic-status .badge.unreachable {
+  background: light-dark(#ffdfbf, #5b3412);
+  color: light-dark(#402000, #ffdcba);
 }

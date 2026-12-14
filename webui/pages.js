@@ -5,6 +5,7 @@ import { buildNumber } from './updates.js';
 import { gallery } from './background.js';
 import { LANGUAGE_OPTIONS } from './i18n.js';
 import { bootReport } from './boot-report.js';
+import { kernelDiagnostics, linkKey, moduleKey } from './kernel-diagnostics.js';
 import { e, t, getLanguage, icon, iconButton, button, row, section, info, badge, empty, notice, resourceState, modeLabel, search } from './ui.js';
 
 export const TABS = [
@@ -37,8 +38,8 @@ export const FIELDS = {
   overlayfs_enabled: { title: 'ui.overlayEnabled', type: 'switch', icon: 'layers' },
   magic_mount_enabled: { title: 'ui.magicEnabled', type: 'switch', icon: 'layers' },
 };
-export const VIEW_LABELS = { workspaces: 'QA workspaces', 'offline-report': 'offline.title', module: 'ui.moduleInfo', logs: 'nav.logs', lkm: 'ui.lkmManagement', hide: 'ui.hiddenPaths', rules: 'ui.effectiveRules', diagnostics: 'ui.diagnostics', storage: 'ui.storage', partitions: 'config.partitions', about: 'info.title', conflicts: 'ui.conflicts', 'mount-outcomes': 'mountOutcomes.title' };
-export const VIEW_PARENTS = { workspaces: 'settings', 'offline-report': 'status', module: 'modules', conflicts: 'modules', 'mount-outcomes': 'modules', logs: 'status', lkm: 'kasumi', hide: 'kasumi', rules: 'kasumi', diagnostics: 'kasumi', storage: 'settings', partitions: 'settings', about: 'settings' };
+export const VIEW_LABELS = { 'kernel-diagnostics': 'kernelDiag.details', workspaces: 'QA workspaces', 'offline-report': 'offline.title', module: 'ui.moduleInfo', logs: 'nav.logs', lkm: 'ui.lkmManagement', hide: 'ui.hiddenPaths', rules: 'ui.effectiveRules', diagnostics: 'ui.diagnostics', storage: 'ui.storage', partitions: 'config.partitions', about: 'info.title', conflicts: 'ui.conflicts', 'mount-outcomes': 'mountOutcomes.title' };
+export const VIEW_PARENTS = { 'kernel-diagnostics': 'kasumi', workspaces: 'settings', 'offline-report': 'status', module: 'modules', conflicts: 'modules', 'mount-outcomes': 'modules', logs: 'status', lkm: 'kasumi', hide: 'kasumi', rules: 'kasumi', diagnostics: 'kasumi', storage: 'settings', partitions: 'settings', about: 'settings' };
 const list = content => `<div class="row-list">${content}</div>`;
 const data = (s, name, fallback = {}) => s.resources[name].data ?? fallback;
 const error = (s, name) => resourceState(s.resources[name], name);
@@ -274,21 +275,43 @@ function moduleDetail(s) {
     ${nativeFramework ? '' : section(t('modules.rules'), `${module.rules.length ? `<div class="row-list">${module.rules.map(rule => `<div class="rule-row" data-key="${e(rule.path)}"><button class="rule-content" data-action="rule-edit" data-id="${e(module.id)}" data-path="${e(rule.path)}" ${disabled || module.nativeOnly ? 'disabled' : ''}><code dir="ltr">${e(rule.path)}</code><span>${e(modeLabel(rule.mode))}${module.bypass || rule.bypass ? ` · ${e(t('bypass.title'))}` : ''}</span></button>${iconButton('rule-remove', 'trash-2', t('ui.remove'), { 'data-id': module.id, 'data-path': rule.path, disabled })}</div>`).join('')}</div>` : empty(t('ui.empty'), 'list')}${Object.keys(s.mutations).filter(key => key.startsWith(`module:${module.id}:rule`)).map(key => mutation(s, key)).join('')}`, { key: 'module-rules', action: button('rule-add', t('modules.addRule'), { 'data-id': module.id, disabled: disabled || module.nativeOnly }, 'tonal', 'plus') })}
     ${section(t('ui.moduleInfo'), info([[t('ui.id'), module.id, true], [t('ui.author'), module.author || '—'], ...(moduleRole(module) ? [[t('ui.moduleRole'), t(moduleRole(module))]] : []), [t('modules.path'), module.path, true]]), { key: 'module-info' })}`;
 }
+const diagnosticTime = date => date ? new Date(date).toLocaleTimeString() : null;
+const diagnosticTone = state => ['connected', 'compatible'].includes(state) ? 'success'
+  : ['mismatch', 'load-failed'].includes(state) ? 'danger' : ['stale', 'unknown'].includes(state) ? 'warning' : ['checking', 'unreachable'].includes(state) ? state : 'muted';
+const protocolLabel = value => t(value === 'compatible' ? 'kernelDiag.compatible' : value === 'mismatch' ? 'status.kasumiMismatch' : 'ui.unverified');
+const freshnessLabel = value => t({ current: 'kernelDiag.current', stale: 'kernelDiag.stale', checking: 'ui.loading', unknown: 'ui.unverified' }[value]);
+const diagnosticBool = value => value === true ? t('kernelDiag.yes') : value === false ? t('kernelDiag.no') : null;
+function kernelCompatibility(model) {
+  return section(t('kernelDiag.title'), `<div class="kernel-diagnostic-surface" data-key="kernel-overview" data-connection="${e(model.link)}">
+      <div class="kernel-diagnostic-status" role="status">${icon('activity')}${badge(t(linkKey[model.link]), diagnosticTone(model.link))}</div>
+      ${info([[t('kernelDiag.module'), t(moduleKey[model.availability])], [t('kernelDiag.protocol'), protocolLabel(model.protocol)],
+        [t('engineLink.controllerApi'), model.controllerApi], [t('engineLink.kernelApi'), model.kernelApi],
+        [t('kernelDiag.checked'), diagnosticTime(model.lastCheckedAt)], [t('kernelDiag.duration'), model.responseTimeMs == null ? null : model.responseTimeMs + ' ms']])}
+      ${list(viewRow('kernel-diagnostics', t('kernelDiag.view'), '', 'activity'))}
+    </div>`, { key: 'kernel-compatibility' });
+}
+function kernelDiagnosticPage(s) {
+  const model = kernelDiagnostics(s.resources, s.kernelDiagnostics);
+  const loading = s.resources.system.loading || s.resources.lkm.loading;
+  const errorKey = { query: 'ui.readFailed', protocol: 'status.kasumiMismatch', load: 'kernelDiag.loadFailed', none: 'ui.none', unknown: 'ui.unverified' };
+  const history = (s.kernelDiagnostics?.history ?? []).slice().reverse();
+  return section(t('kernelDiag.device'), info([[t('kernelDiag.android'), model.android], [t('status.kernel'), model.kernel, true], [t('kernelDiag.kmi'), model.kmi, true]]), { key: 'kernel-device' })
+    + section(t('kernelDiag.module'), info([[t('nav.status'), t(moduleKey[model.availability])], [t('kernelDiag.autoload'), diagnosticBool(model.autoload)], ['CONFIG_NOMOUNT', model.nomount]]), { key: 'kernel-module' })
+    + section(t('engineLink.title'), info([[t('nav.status'), t(linkKey[model.link])], [t('kernelDiag.protocol'), protocolLabel(model.protocol)],
+      [t('engineLink.controllerApi'), model.controllerApi], [t('engineLink.kernelApi'), model.kernelApi],
+      [t('kernelDiag.success'), diagnosticTime(model.lastSuccessfulAt)], [t('kernelDiag.checked'), diagnosticTime(model.lastCheckedAt)],
+      [t('kernelDiag.duration'), model.responseTimeMs == null ? null : model.responseTimeMs + ' ms']]), { key: 'kernel-link' })
+    + section(t('ui.diagnostics'), info([[t('ui.lastError'), model.error === 'load' ? model.localLoadError : t(errorKey[model.error])], [t('kernelDiag.freshness'), freshnessLabel(model.freshness)],
+      [t('kernelDiag.failures'), model.consecutiveFailures]]) + (history.length ? `<h3>${e(t('kernelDiag.history'))}</h3>` + info(history.map(item => [diagnosticTime(item.at), t(linkKey[item.link]) + ' · ' + protocolLabel(item.protocol)])) : '')
+      + `<div class="toolbar kernel-diagnostic-actions">${button('refresh', t('ui.refresh'), { disabled: loading })}${button('copy-kernel-summary', t('kernelDiag.copy'))}${button('export-diagnostics', t('kernelDiag.export'), { disabled: s.preview || !s.diagnosticReady || !s.diagnosticOptIn || s.diagnosticBusy || s.diagnosticExport })}</div>`, { key: 'kernel-diagnostic-actions' });
+}
 function kasumi(s) {
-  const system = data(s, 'system'), lkm = data(s, 'lkm');
-  const available = s.resources.system.ready && !s.resources.system.error && system.kasumiAvailable;
+  const lkm = data(s, 'lkm');
+  const model = kernelDiagnostics(s.resources, s.kernelDiagnostics);
   return `${error(s, 'system')}${error(s, 'config')}
-    ${system.kasumiMismatch ? notice(t('status.kasumiMismatch'), system.mismatchMessage, 'danger') : ''}
-    <div class="runtime-overview ${system.kasumiMismatch ? 'danger' : ''}" data-key="kasumi-status"><span class="runtime-symbol">${icon('cpu')}</span><div><h2>Kasumi</h2><p>${e(s.resources.system.error || !s.resources.system.ready ? t('ui.unknown') : available ? t('ui.available') : t('ui.unavailable'))}${lkm.builtin ? ` · ${e(t('ui.builtin'))}` : ''}</p></div></div>
-    ${s.resources.system.ready && !s.resources.system.error && !available && s.resources.lkm.ready && !s.resources.lkm.error
-      ? info([
-        ['Kasumi status detail', lkm.last_error || (system.kasumiMismatch ? system.mismatchMessage
-          : lkm.loaded || lkm.builtin ? 'Kernel interface unavailable'
-          : !lkm.asset ? 'No matching Kasumi module found'
-          : !lkm.autoload ? 'Automatic module loading is off' : 'Load failure cause unknown')],
-        ['CONFIG_NOMOUNT', lkm.nomount === 'y' ? 'Built into kernel (y)' : lkm.nomount === 'm' ? 'Module (m)'
-          : lkm.nomount === 'n' ? 'Disabled or absent' : 'Unverified'],
-      ]) : ''}
+    ${model.protocol === 'mismatch' ? notice(t('status.kasumiMismatch'), '', 'danger') : ''}
+    <div class="runtime-overview ${model.protocol === 'mismatch' ? 'danger' : ''}" data-key="kasumi-status"><span class="runtime-symbol">${icon('cpu')}</span><div><h2>Kasumi</h2><p>${e(t(linkKey[model.link]))}${model.availability === 'builtin' ? ` · ${e(t('ui.builtin'))}` : ''}</p></div></div>
+    ${kernelCompatibility(model)}
     ${section(t('ui.behavior'), settings(s, ['kasumi_enabled', 'enable_stealth']), { key: 'kasumi-behavior' })}
     ${section(t('ui.protection'), settings(s, ['enable_mount_hide', 'enable_overlay_xattr_hide', 'enable_maps_spoof', 'enable_statfs_spoof', 'enable_selinux_fix']), { key: 'kasumi-visibility' })}
     ${section(t('ui.features'), list(viewRow('lkm', '', lkm.builtin ? t('ui.builtin') : t('ui.external'), 'cpu') + viewRow('hide', '', t('hideRules.subtitle'), 'eye-off') + viewRow('rules', '', '', 'list') + viewRow('diagnostics', '', t('kasumi.hooks.title'), 'terminal')), { key: 'kasumi-links' })}`;
@@ -569,29 +592,14 @@ function conflictsPage(s) {
 }
 function mountOutcomesPage(s) {
   const resource = s.resources.modules;
-  const lkm = data(s, 'lkm');
-  const lkmResource = s.resources.lkm;
-  const availability = !lkmResource?.ready || lkmResource.error ? 'unknown' : lkm.builtin ? 'builtin'
-    : lkm.loaded === true ? 'loaded' : lkm.loaded === false ? 'not-loaded' : 'unknown';
-  const lkmLabel = { unknown: 'ui.unverified', builtin: 'ui.builtin',
-    loaded: 'kasumi.lkm.loaded', 'not-loaded': 'kasumi.lkm.notLoaded' }[availability];
-  const system = data(s, 'system');
-  const systemResource = s.resources.system;
-  const link = !systemResource?.ready || systemResource.loading || systemResource.error ? 'unknown'
-    : system.kasumiMismatch ? 'mismatch'
-      : system.kasumiApiReachable === true && system.kasumiAvailable === true ? 'connected'
-        : system.kasumiApiReachable === false && (availability === 'builtin' || availability === 'loaded') ? 'unreachable'
-          : system.kasumiAvailable === false && availability === 'not-loaded' ? 'inactive' : 'unknown';
-  const linkLabel = { unknown: 'ui.unverified', mismatch: 'status.kasumiMismatch',
-    connected: 'engineLink.connected', unreachable: 'engineLink.unreachable',
-    inactive: 'engineLink.inactive' }[link];
+  const model = kernelDiagnostics(s.resources, s.kernelDiagnostics);
+  const { availability } = model;
+  const link = ['checking', 'stale', 'load-failed'].includes(model.link) ? 'unknown' : model.link;
   const fields = [
-    [`Kasumi · ${t('ui.lkmManagement')}`, t(lkmLabel)],
-    [t('engineLink.title'), t(linkLabel)],
-    ...(link === 'unknown' ? [] : [
-      [t('engineLink.controllerApi'), system.kasumiExpectedApi ?? t('ui.unverified')],
-      [t('engineLink.kernelApi'), system.kasumiKernelApi ?? t('ui.unverified')],
-    ]),
+    [`Kasumi · ${t('ui.lkmManagement')}`, t(moduleKey[availability])],
+    [t('engineLink.title'), t(linkKey[model.link])],
+    ...(link === 'unknown' ? [] : [[t('engineLink.controllerApi'), model.controllerApi ?? t('ui.unverified')],
+      [t('engineLink.kernelApi'), model.kernelApi ?? t('ui.unverified')]]),
   ];
   const scope = `<p class="supporting">${e(t('mountOutcomes.scope'))}</p><div class="mount-outcome-kasumi" data-key="mount-outcome-kasumi" data-lkm-status="${availability}" data-engine-link="${link}">${info(fields)}</div>`;
   if (resource.loading || resource.error || !resource.ready) {
@@ -750,7 +758,7 @@ function offlineReport(s) {
 }
 
 export function renderPage(s) {
-  const pages = { workspaces: workspacesPage, 'offline-report': offlineReport, status, modules, kasumi, hosts: hostsPage, settings: settingsPage, module: moduleDetail, lkm: lkmPage, hide: hidePage, rules: rulesPage, diagnostics, storage: storagePage, partitions: partitionsPage, logs: logsPage, conflicts: conflictsPage, 'mount-outcomes': mountOutcomesPage, about: aboutPage };
+  const pages = { 'kernel-diagnostics': kernelDiagnosticPage, workspaces: workspacesPage, 'offline-report': offlineReport, status, modules, kasumi, hosts: hostsPage, settings: settingsPage, module: moduleDetail, lkm: lkmPage, hide: hidePage, rules: rulesPage, diagnostics, storage: storagePage, partitions: partitionsPage, logs: logsPage, conflicts: conflictsPage, 'mount-outcomes': mountOutcomesPage, about: aboutPage };
   return pages[s.route.view || s.route.tab](s);
 }
 export function pageTitle(s) {
@@ -758,6 +766,6 @@ export function pageTitle(s) {
   return t(s.route.view ? VIEW_LABELS[s.route.view] : TABS.find(tab => tab.id === s.route.tab).label);
 }
 export function pageResources(route) {
-  const byView = { workspaces: ['workspaces', 'workspaceFixture'], 'offline-report': [], module: ['modules'], lkm: ['lkm'], hide: ['userRules', 'rules'], rules: ['rules'], diagnostics: ['system'], storage: ['config', 'storage'], partitions: ['config', 'system'], logs: ['logs'], conflicts: ['conflicts'], 'mount-outcomes': ['modules', 'lkm', 'system'], about: ['meta'] };
+  const byView = { 'kernel-diagnostics': ['system', 'lkm'], workspaces: ['workspaces', 'workspaceFixture'], 'offline-report': [], module: ['modules'], lkm: ['lkm'], hide: ['userRules', 'rules'], rules: ['rules'], diagnostics: ['system'], storage: ['config', 'storage'], partitions: ['config', 'system'], logs: ['logs'], conflicts: ['conflicts'], 'mount-outcomes': ['modules', 'lkm', 'system'], about: ['meta'] };
   return byView[route.view] || ({ status: ['meta', 'system', 'modules', 'storage', 'lkm', 'recovery'], modules: ['modules'], hosts: ['hosts', 'dns', 'config', 'system', 'lkm'], kasumi: ['config', 'system', 'lkm'], settings: ['config', 'meta'] })[route.tab];
 }

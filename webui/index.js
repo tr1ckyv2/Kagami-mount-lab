@@ -13,6 +13,7 @@ import { createFrameNotifier, createStore } from './state.js';
 import { DNS_PROFILES } from './dns.js';
 import { createNavigation, installEdgeStretch } from './navigation.js';
 import { bootReport } from './boot-report.js';
+import { kernelDiagnosticSummary, kernelDiagnosticExport } from './kernel-diagnostics.js';
 import { importedModuleResult, MAX_BOOT_REVIEW_BYTES, moduleConflictSummary, mountReviewEvidence, mountReviewLabel } from './mount-review.js';
 import { compareOfflineReports, MAX_REPORT_LENGTH, parseOfflineReport, redactOfflineComparison, redactOfflineReport } from './offline-report.js';
 import { TABS, FIELDS, configReady, configValue, hostsKasumiReady, hostsScheduleHours, renderPage, pageTitle, pageResources, moduleResults, logResults, clearLogSearchIndex } from './pages.js';
@@ -215,8 +216,22 @@ function schedulePoll() {
     if (generation === pollGeneration) schedulePoll();
   }, 15000);
 }
+let pendingKernelRefresh;
+function refreshKernelDiagnostics(passive = false) {
+  if (!passive && pendingKernelRefresh) return pendingKernelRefresh;
+  const generation = routeGeneration;
+  const current = () => generation === routeGeneration && !document.hidden;
+  const result = store.refresh(['system', 'lkm'], passive, current);
+  if (!passive) {
+    pendingKernelRefresh = result;
+    const clear = () => { if (pendingKernelRefresh === result) pendingKernelRefresh = null; };
+    void result.then(clear, clear);
+  }
+  return result;
+}
 async function refreshCurrent(reuse = false, passive = false, allowed = () => true) {
   if (state.route.view === 'offline-report') return;
+  if (state.route.view === 'kernel-diagnostics') return refreshKernelDiagnostics(passive);
   const names = [...new Set([...pageResources(state.route), 'kasumiConflicts'])];
   const generation = routeGeneration;
   const current = () => generation === routeGeneration && !document.hidden;
@@ -857,6 +872,10 @@ async function handleAction(target) {
   if (action === 'offline-compare-copy') { if (state.offlineComparison) await copyText(JSON.stringify(redactOfflineComparison(state.offlineComparison), null, 2)); return; }
   if (action === 'offline-toggle') { state.offlineShowPaths = !state.offlineShowPaths; render(); return; }
   if (action === 'offline-copy') { if (state.offlineReport) await copyText(JSON.stringify(redactOfflineReport(state.offlineReport), null, 2)); return; }
+  if (action === 'copy-kernel-summary') {
+    await copyText(JSON.stringify(kernelDiagnosticSummary(state.resources, state.kernelDiagnostics), null, 2));
+    return;
+  }
   if (action === 'copy-boot-report') {
     const canIncludePhase = state.diagnosticReady && state.diagnosticOptIn && !state.diagnosticBusy && !state.preview;
     await copyText(JSON.stringify(bootReport(state.resources, canIncludePhase), null, 2));
@@ -869,7 +888,7 @@ async function handleAction(target) {
     state.diagnosticExport = true;
     render();
     try {
-      const file = await api.exportDiagnostics();
+      const file = await api.exportDiagnostics(kernelDiagnosticExport(state.resources, state.kernelDiagnostics));
       saveDiagnosticAttempt('saved', file);
       showToast(t('diag.saved', { file }));
     } catch (error) {
