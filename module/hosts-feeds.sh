@@ -27,12 +27,26 @@ feed_flock() {
     done
     return 1
 }
+cache_generation_name() {
+    case "$1" in .gen.*) ;; *) return 1 ;; esac
+    suffix=${1#.gen.}
+    case "$suffix" in *[!a-zA-Z0-9]*) return 1 ;; esac
+    [ "${#suffix}" -eq 6 ]
+}
+remove_unused_generations() {
+    keep=$1
+    for candidate in "$cache_root"/.gen.*; do
+        [ -d "$candidate" ] && [ ! -L "$candidate" ] || continue
+        name=${candidate##*/}
+        cache_generation_name "$name" || continue
+        [ "$name" = "$keep" ] || rm -rf "$candidate"
+    done
+}
 current_generation() {
     cache=$cache_root
     if [ -f "$cache_root/current" ]; then
         IFS= read -r generation < "$cache_root/current" || return 1
-        case "$generation" in .gen.*) ;; *) return 1 ;; esac
-        case "$generation" in *[!a-zA-Z0-9._-]*) return 1 ;; esac
+        cache_generation_name "$generation" || return 1
         cache=$cache_root/$generation
         [ -d "$cache" ] && [ ! -L "$cache" ] || return 1
     fi
@@ -154,14 +168,14 @@ refresh_source() {
         result=$(ulimit -f 65536; fetch "$source_url" "$work/raw" "$work/headers" -L) || { download_failed "$?"; return 1; }
     fi
     case "$result" in 200:*) ;; *) reason=http; return 1 ;; esac
-    normalize < "$work/raw" > "$work/rows" || {
+    (ulimit -f 131072; normalize < "$work/raw" > "$work/rows") || {
         [ "$?" -ne 42 ] || reason=invalid
         return 1
     }
     # New cache generations can be merged directly at boot. Check
     # normalization independently so an upstream parse error is never masked
     # by the success of sort.
-    LC_ALL=C sort -u "$work/rows" > "$work/sorted" || return 1
+    (ulimit -f 131072; LC_ALL=C sort -u "$work/rows" > "$work/sorted") || return 1
     if [ -f "$cached" ] && cmp -s "$work/sorted" "$cached"; then
         outcome=unchanged
         identity=$(cache_identity "$cached") || identity=''
@@ -264,6 +278,14 @@ case "${1:-}" in
         fi
         current_generation || exit 1
         previous=$cache
+        # Bound abandoned generations after process death even if the next
+        # download fails. The writer lock is already held. If a reader is
+        # taking a snapshot, wait until publication to collect the old tree.
+        exec 8>"$cache_root/snapshot.lock"
+        if feed_flock -x -n <&8; then
+            remove_unused_generations "${previous##*/}"
+        fi
+        exec 8>&-
         tmp=$(mktemp -d "$cache_root/.download.XXXXXX")
         next=''
         trap '[ -z "$next" ] || rm -rf "$next"; rm -rf "$tmp"' EXIT
@@ -311,10 +333,7 @@ case "${1:-}" in
         mv -f "$tmp/current" "$cache_root/current"
         # Remove stale generations (including an abandoned, unpublished one).
         IFS= read -r published < "$cache_root/current"
-        for candidate in "$cache_root"/.gen.*; do
-            [ -d "$candidate" ] && [ ! -L "$candidate" ] || continue
-            [ "${candidate##*/}" = "$published" ] || rm -rf "$candidate"
-        done
+        remove_unused_generations "$published"
         exit "$failed" ;;
     append)
         [ -d "$cache_root" ] || exit 0

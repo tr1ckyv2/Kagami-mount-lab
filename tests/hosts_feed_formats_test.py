@@ -139,6 +139,8 @@ printf '200:0'
             old_files = {f.name: f.stat().st_ino for f in (cache / generation).iterdir()
                          if len(f.name) == 64}
             # Same normalized data, reordered and duplicated, must keep inode.
+            (cache / ".gen.Orphan").mkdir()
+            (cache / ".gen.external_data").mkdir()
             (root / "a").write_text("c.example\na.example\na.example\n")
             (root / "etag").write_text("second")
             cmd("refresh")
@@ -147,7 +149,9 @@ printf '200:0'
                          if len(f.name) == 64}
             self.assertEqual(old_files, new_files)
             self.assertEqual(cmd("status", "health-v2").stdout.count("unchanged"), 2)
-            self.assertEqual(list(cache.glob(".gen.*")), [cache / generation])
+            self.assertEqual(set(cache.glob(".gen.*")), {
+                cache / generation, cache / ".gen.external_data",
+            })
 
             old_output = cmd("append").stdout
             (root / "a").write_text("changed-a.example\n")

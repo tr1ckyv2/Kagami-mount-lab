@@ -367,6 +367,9 @@ case "${1:-}" in
         printf '%s %s\n' "$boot" "$mode" > "$run/hosts-ready"
         for candidate in "$run"/.hosts-evidence.*; do
             [ -d "$candidate" ] && [ ! -L "$candidate" ] || continue
+            suffix=${candidate##*.}
+            [ "${#suffix}" -eq 6 ] || continue
+            case "$suffix" in *[!a-zA-Z0-9]*) continue ;; esac
             [ "$candidate" = "$published" ] || rm -rf "$candidate"
         done ;;
     *) exit 2 ;;
