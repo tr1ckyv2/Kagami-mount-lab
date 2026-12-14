@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "mountOutcomes.title": "掛載結果",
+  "mountOutcomes.scope": "設定的掛載策略可能與觀測結果不同。此畫面不會變更任何掛載。",
+  "mountOutcomes.observed": "觀測到的後端",
+  "mountOutcomes.noRecord": "此次開機沒有掛載記錄",
+  "mountOutcomes.notObserved": "未觀測到已記錄的掛載",
+  "mountOutcomes.noPayload": "沒有可掛載的內容",
   "conflictPreview.fileAncestor": "檔案占用了目錄路徑",
   "conflictPreview.scope": "僅預覽模組檔案，不檢查或變更目前的掛載。",
   "diag.pauseLogs": "停用診斷記錄",

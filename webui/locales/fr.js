@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "mountOutcomes.title": "Résultats de montage",
+  "mountOutcomes.scope": "La stratégie configurée et l’état observé peuvent différer. Cet écran ne modifie aucun montage.",
+  "mountOutcomes.observed": "Moteur observé",
+  "mountOutcomes.noRecord": "Aucun montage enregistré pour ce démarrage",
+  "mountOutcomes.notObserved": "Montage enregistré non observé",
+  "mountOutcomes.noPayload": "Aucun contenu à monter",
   "conflictPreview.fileAncestor": "Un fichier occupe un chemin de dossier",
   "conflictPreview.scope": "Aperçu des fichiers des modules uniquement. Les montages actifs ne sont ni vérifiés ni modifiés.",
   "diag.pauseLogs": "Désactiver les journaux de diagnostic",

@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "mountOutcomes.title": "Mount outcomes",
+  "mountOutcomes.scope": "Configured strategy and observed status can differ. This screen does not change any mounts.",
+  "mountOutcomes.observed": "Observed backend",
+  "mountOutcomes.noRecord": "No mount record for this boot",
+  "mountOutcomes.notObserved": "Recorded mount not observed",
+  "mountOutcomes.noPayload": "No mountable content",
   "conflictPreview.fileAncestor": "A file blocks a directory path",
   "conflictPreview.scope": "Preview of module files only. Live mounts are not checked or changed.",
   "diag.pauseLogs": "Disable diagnostic logging",

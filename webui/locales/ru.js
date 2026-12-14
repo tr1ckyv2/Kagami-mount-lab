@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "mountOutcomes.title": "Результаты монтирования",
+  "mountOutcomes.scope": "Заданная стратегия и наблюдаемое состояние могут различаться. Этот экран не меняет монтирования.",
+  "mountOutcomes.observed": "Наблюдаемый механизм",
+  "mountOutcomes.noRecord": "Нет записи о монтировании для этой загрузки",
+  "mountOutcomes.notObserved": "Записанное монтирование не обнаружено",
+  "mountOutcomes.noPayload": "Нет содержимого для монтирования",
   "conflictPreview.fileAncestor": "Файл занимает путь к каталогу",
   "conflictPreview.scope": "Предпросмотр только файлов модулей. Активные монтирования не проверяются и не изменяются.",
   "diag.pauseLogs": "Отключить журналы диагностики",

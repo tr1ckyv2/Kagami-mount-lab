@@ -854,6 +854,49 @@ try {
       await assertNoOverflow(page);
     });
 
+    await runCase(project, "mount-outcomes", async (page) => {
+      await openView(page, "mount-outcomes");
+      await page.locator('[data-lkm-status="not-loaded"]').waitFor();
+      const outcomes = page.locator('.mount-outcome');
+      const fallback = outcomes.filter({ hasText: "Fallback fixture" });
+      assert.match(await fallback.innerText(), /Configured strategy: Kasumi/);
+      assert.match(await fallback.innerText(), /Observed backend: OverlayFS/);
+      const missing = outcomes.filter({ hasText: "Missing fixture" });
+      assert.match(await missing.innerText(), /No mount record for this boot/);
+      assert.match(await missing.innerText(), /Observed backend: Unverified/);
+      const absent = outcomes.filter({ hasText: "Absent fixture" });
+      assert.match(await absent.innerText(), /Not mounted/);
+      assert.match(await absent.innerText(), /Recorded mount not observed/);
+      assert.match(await absent.innerText(), /Observed backend: None/);
+      const unknown = outcomes.filter({ hasText: "Unhandled fixture" });
+      assert.match(await unknown.innerText(), /Observed backend: Unverified/);
+      assert.doesNotMatch(await unknown.innerText(), /constructor/);
+      await fallback.locator(selector("module-detail")).click();
+      await page.waitForFunction(() => new URL(location.href).searchParams.get("id") === "fallback");
+      await page.locator(selector("back")).click();
+      await page.waitForFunction(() => new URL(location.href).searchParams.get("view") === "mount-outcomes");
+      await fallback.waitFor();
+      assert.equal(await page.evaluate(() => window.__kagamiFixture.commands.some(
+        command => /module (set-|apply|hot-|delete|add-rule|remove-rule)/.test(command))), false);
+      await assertNoOverflow(page);
+    }, { query: "?tab=modules", fixture: { noLkm: true, modules: [
+      { id: "fallback", name: "Fallback fixture", mode: "kasumi", strategy: "kasumi",
+        runtime: { state: "mounted", backend: "overlay", reason: null } },
+      { id: "missing", name: "Missing fixture", mode: "kasumi", strategy: "kasumi",
+        runtime: { state: "unknown", backend: "kasumi", reason: "no_record" } },
+      { id: "absent", name: "Absent fixture", mode: "magic", strategy: "magic",
+        runtime: { state: "unmounted", backend: "magic", reason: "not_present" } },
+      { id: "unhandled", name: "Unhandled fixture", mode: "auto",
+        runtime: { state: "unknown", backend: null, reason: "constructor" } },
+    ] } });
+
+    await runCase(project, "mount-outcomes-lkm-unverified", async (page) => {
+      await openView(page, "mount-outcomes");
+      await page.locator('[data-lkm-status="unknown"]').getByText("Unverified", { exact: true }).waitFor();
+      assert.equal(await page.locator('[data-lkm-status="not-loaded"]').count(), 0);
+      await page.locator('.mount-outcome[data-module="alpha_fonts"]').waitFor();
+    }, { query: "?tab=modules", fixture: { failures: { "api lkm": true } } });
+
     await runCase(project, "conflict-preview-module-links", async (page) => {
       await page.evaluate(() => {
         window.__kagamiFixture.moduleConflicts = [

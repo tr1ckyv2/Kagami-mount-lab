@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "mountOutcomes.title": "Resultados de montaje",
+  "mountOutcomes.scope": "La estrategia configurada y el estado observado pueden diferir. Esta pantalla no cambia los montajes.",
+  "mountOutcomes.observed": "Motor observado",
+  "mountOutcomes.noRecord": "No hay registro de montaje en este arranque",
+  "mountOutcomes.notObserved": "No se observó el montaje registrado",
+  "mountOutcomes.noPayload": "No hay contenido que montar",
   "conflictPreview.fileAncestor": "Un archivo ocupa una ruta de carpeta",
   "conflictPreview.scope": "Vista previa de los archivos de los módulos. No se comprueban ni modifican los montajes activos.",
   "diag.pauseLogs": "Desactivar los registros de diagnóstico",

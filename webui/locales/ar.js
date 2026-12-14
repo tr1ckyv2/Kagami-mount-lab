@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "mountOutcomes.title": "نتائج التركيب",
+  "mountOutcomes.scope": "قد تختلف استراتيجية التركيب المحددة عن الحالة المرصودة. لا تغيّر هذه الشاشة أي عملية تركيب.",
+  "mountOutcomes.observed": "نظام التركيب المرصود",
+  "mountOutcomes.noRecord": "لا يوجد سجل تركيب لهذا الإقلاع",
+  "mountOutcomes.notObserved": "لم يُرصد التركيب المسجّل",
+  "mountOutcomes.noPayload": "لا يوجد محتوى قابل للتركيب",
   "conflictPreview.fileAncestor": "ملف يشغل مسار مجلد",
   "conflictPreview.scope": "معاينة ملفات الوحدات فقط. لا يتم فحص نقاط التركيب النشطة أو تغييرها.",
   "diag.pauseLogs": "إيقاف تسجيل سجلات التشخيص",

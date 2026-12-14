@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "mountOutcomes.title": "マウント結果",
+  "mountOutcomes.scope": "設定した方式と観測された状態が異なる場合があります。この画面はマウントを変更しません。",
+  "mountOutcomes.observed": "確認できた方式",
+  "mountOutcomes.noRecord": "今回の起動でのマウント記録なし",
+  "mountOutcomes.notObserved": "記録されたマウントを確認できません",
+  "mountOutcomes.noPayload": "マウント可能な内容がありません",
   "conflictPreview.fileAncestor": "ファイルがディレクトリのパスを占有しています",
   "conflictPreview.scope": "モジュール内のファイルのみを確認します。実行中のマウントは確認も変更もしません。",
   "diag.pauseLogs": "診断ログの記録を無効にする",

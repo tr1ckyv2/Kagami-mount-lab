@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "mountOutcomes.title": "挂载结果",
+  "mountOutcomes.scope": "配置的挂载策略可能与观测结果不同。此页面不会更改任何挂载。",
+  "mountOutcomes.observed": "观测到的后端",
+  "mountOutcomes.noRecord": "本次启动没有挂载记录",
+  "mountOutcomes.notObserved": "未观测到已记录的挂载",
+  "mountOutcomes.noPayload": "没有可挂载的内容",
   "conflictPreview.fileAncestor": "文件占用了目录路径",
   "conflictPreview.scope": "仅预览模块文件，不检查或更改当前挂载。",
   "diag.pauseLogs": "停用诊断日志",

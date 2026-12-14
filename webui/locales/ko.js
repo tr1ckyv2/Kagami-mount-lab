@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "mountOutcomes.title": "마운트 결과",
+  "mountOutcomes.scope": "설정한 방식과 관찰된 상태는 다를 수 있습니다. 이 화면은 마운트를 변경하지 않습니다.",
+  "mountOutcomes.observed": "관찰된 백엔드",
+  "mountOutcomes.noRecord": "이번 부팅의 마운트 기록 없음",
+  "mountOutcomes.notObserved": "기록된 마운트를 관찰하지 못함",
+  "mountOutcomes.noPayload": "마운트할 콘텐츠 없음",
   "conflictPreview.fileAncestor": "파일이 디렉터리 경로를 차지함",
   "conflictPreview.scope": "모듈 파일만 미리 봅니다. 활성 마운트를 검사하거나 변경하지 않습니다.",
   "diag.pauseLogs": "진단 로그 기록 끄기",

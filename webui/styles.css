@@ -136,7 +136,12 @@ progress::-webkit-progress-value { background: var(--md-sys-color-primary); bord
 .search-field input { width: 100%; min-width: 0; height: 48px; background: transparent; border: 0; outline: none; }
 .search-field:focus-within { outline: 2px solid var(--md-sys-color-primary); outline-offset: 2px; }
 .search-field input:focus-visible { outline: none; }
-.list-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; margin-bottom: 10px; padding-inline: 8px; color: var(--md-sys-color-on-surface-variant); font-size: 13px; }
+.list-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; margin-bottom: 10px; padding-inline: 8px; color: var(--md-sys-color-on-surface-variant); font-size: 13px; }
+.module-list-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
+.mount-outcome-kasumi { margin-block: 0 12px; }
+.mount-outcome { min-width: 0; border-radius: 7px; background: var(--md-sys-color-surface-container); }
+.mount-outcome .list-row { border-radius: inherit; }
+.mount-outcome-status { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; padding: 0 16px 14px; color: var(--md-sys-color-on-surface-variant); overflow-wrap: anywhere; }
 .module-intro { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 16px 16px 24px; text-align: center; }
 .module-intro .brand-mark { width: 72px; height: 72px; }
 .module-intro h2 { font-size: 24px; font-weight: 500; overflow-wrap: anywhere; }

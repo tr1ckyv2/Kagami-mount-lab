@@ -37,8 +37,8 @@ export const FIELDS = {
   overlayfs_enabled: { title: 'ui.overlayEnabled', type: 'switch', icon: 'layers' },
   magic_mount_enabled: { title: 'ui.magicEnabled', type: 'switch', icon: 'layers' },
 };
-export const VIEW_LABELS = { workspaces: 'QA workspaces', 'offline-report': 'offline.title', module: 'ui.moduleInfo', logs: 'nav.logs', lkm: 'ui.lkmManagement', hide: 'ui.hiddenPaths', rules: 'ui.effectiveRules', diagnostics: 'ui.diagnostics', storage: 'ui.storage', partitions: 'config.partitions', about: 'info.title', conflicts: 'ui.conflicts' };
-export const VIEW_PARENTS = { workspaces: 'settings', 'offline-report': 'status', module: 'modules', conflicts: 'modules', logs: 'status', lkm: 'kasumi', hide: 'kasumi', rules: 'kasumi', diagnostics: 'kasumi', storage: 'settings', partitions: 'settings', about: 'settings' };
+export const VIEW_LABELS = { workspaces: 'QA workspaces', 'offline-report': 'offline.title', module: 'ui.moduleInfo', logs: 'nav.logs', lkm: 'ui.lkmManagement', hide: 'ui.hiddenPaths', rules: 'ui.effectiveRules', diagnostics: 'ui.diagnostics', storage: 'ui.storage', partitions: 'config.partitions', about: 'info.title', conflicts: 'ui.conflicts', 'mount-outcomes': 'mountOutcomes.title' };
+export const VIEW_PARENTS = { workspaces: 'settings', 'offline-report': 'status', module: 'modules', conflicts: 'modules', 'mount-outcomes': 'modules', logs: 'status', lkm: 'kasumi', hide: 'kasumi', rules: 'kasumi', diagnostics: 'kasumi', storage: 'settings', partitions: 'settings', about: 'settings' };
 const list = content => `<div class="row-list">${content}</div>`;
 const data = (s, name, fallback = {}) => s.resources[name].data ?? fallback;
 const error = (s, name) => resourceState(s.resources[name], name);
@@ -230,7 +230,7 @@ function modules(s) {
       row({ title: 'Mount as system app', subtitle: 'Choose an APK from Downloads', symbol: 'download', action: 'apk-stage', key: 'apk-stage' }) +
       row({ title: 'Remove mounted APK', subtitle: 'Applies after reboot', symbol: 'trash-2', action: 'apk-remove', key: 'apk-remove' })
     ), { key: 'apk-management' })}
-    <div class="list-heading" data-key="module-heading"><span>${e(moduleFilterLabel(s.moduleFilter))}</span>${button('open-view', t('modules.checkConflicts'), { 'data-view': 'conflicts' }, 'text')}</div>
+    <div class="list-heading" data-key="module-heading"><span>${e(moduleFilterLabel(s.moduleFilter))}</span><span class="module-list-actions">${button('open-view', t('mountOutcomes.title'), { 'data-view': 'mount-outcomes' }, 'text')}${button('open-view', t('modules.checkConflicts'), { 'data-view': 'conflicts' }, 'text')}</span></div>
     ${error(s, 'modules')}<div id="module-results" data-key="module-results">${moduleResults(s)}</div>`;
 }
 function bypassSwitch(s, checked, field, attributes, disabled, compact = false) {
@@ -524,6 +524,42 @@ function conflictsPage(s) {
   }).join('');
   return scope + (conflicts.length ? list(rows) : empty(t('modules.noConflicts'), 'shield-check'));
 }
+function mountOutcomesPage(s) {
+  const resource = s.resources.modules;
+  const lkm = data(s, 'lkm');
+  const lkmResource = s.resources.lkm;
+  const availability = !lkmResource?.ready || lkmResource.error ? 'unknown' : lkm.builtin ? 'builtin'
+    : lkm.loaded === true ? 'loaded' : lkm.loaded === false ? 'not-loaded' : 'unknown';
+  const lkmLabel = { unknown: 'ui.unverified', builtin: 'ui.builtin',
+    loaded: 'kasumi.lkm.loaded', 'not-loaded': 'kasumi.lkm.notLoaded' }[availability];
+  const scope = `<p class="supporting">${e(t('mountOutcomes.scope'))}</p><div class="mount-outcome-kasumi" data-key="mount-outcome-kasumi" data-lkm-status="${availability}">${info([[`Kasumi · ${t('ui.lkmManagement')}`, t(lkmLabel)]])}</div>`;
+  if (resource.loading || resource.error || !resource.ready) {
+    return scope + resourceState({ ...resource, ready: false }, 'modules');
+  }
+  const reasons = {
+    no_record: 'mountOutcomes.noRecord',
+    not_present: 'mountOutcomes.notObserved',
+    no_effective_payload: 'mountOutcomes.noPayload',
+    incomplete: 'ui.partialMount',
+  };
+  const modules = data(s, 'modules', []);
+  const rows = modules.map(module => {
+    const runtime = module.runtime;
+    const state = runtime?.error ? 'unknown' : runtime?.state || 'unknown';
+    const observed = ['mounted', 'partial'].includes(state) ? modeLabel(runtime.backend)
+      : state === 'unmounted' ? t('ui.none') : t('ui.unverified');
+    const stateReason = runtime?.reason;
+    const reason = module.skipMount ? 'ui.skipMount' : module.pending && state === 'unknown' ? 'ui.pendingActivation'
+      : Object.hasOwn(reasons, stateReason) ? reasons[stateReason] : '';
+    const summary = `${t('ui.configMode')}: ${modeLabel(module.mode)} · ${t('mountOutcomes.observed')}: ${observed}`;
+    return `<article class="mount-outcome" data-key="${e(module.id)}" data-module="${e(module.id)}">${row({
+      title: module.name, subtitle: summary, symbol: 'layers', action: 'module-detail',
+      data: { 'data-id': module.id }, key: 'detail',
+    })}<div class="mount-outcome-status" data-key="outcome-status">${moduleBadges(module)}${reason
+      ? `<small>${e(t(reason))}</small>` : ''}</div></article>`;
+  }).join('');
+  return scope + (rows ? list(rows) : empty(t('ui.empty'), 'layers'));
+}
 function aboutPage(s) {
   const meta = data(s, 'meta');
 
@@ -601,7 +637,7 @@ function offlineReport(s) {
 }
 
 export function renderPage(s) {
-  const pages = { workspaces: workspacesPage, 'offline-report': offlineReport, status, modules, kasumi, hosts: hostsPage, settings: settingsPage, module: moduleDetail, lkm: lkmPage, hide: hidePage, rules: rulesPage, diagnostics, storage: storagePage, partitions: partitionsPage, logs: logsPage, conflicts: conflictsPage, about: aboutPage };
+  const pages = { workspaces: workspacesPage, 'offline-report': offlineReport, status, modules, kasumi, hosts: hostsPage, settings: settingsPage, module: moduleDetail, lkm: lkmPage, hide: hidePage, rules: rulesPage, diagnostics, storage: storagePage, partitions: partitionsPage, logs: logsPage, conflicts: conflictsPage, 'mount-outcomes': mountOutcomesPage, about: aboutPage };
   return pages[s.route.view || s.route.tab](s);
 }
 export function pageTitle(s) {
@@ -609,6 +645,6 @@ export function pageTitle(s) {
   return t(s.route.view ? VIEW_LABELS[s.route.view] : TABS.find(tab => tab.id === s.route.tab).label);
 }
 export function pageResources(route) {
-  const byView = { workspaces: ['workspaces', 'workspaceFixture'], 'offline-report': [], module: ['modules'], lkm: ['lkm'], hide: ['userRules', 'rules'], rules: ['rules'], diagnostics: ['system'], storage: ['config', 'storage'], partitions: ['config', 'system'], logs: ['logs'], conflicts: ['conflicts'], about: ['meta'] };
+  const byView = { workspaces: ['workspaces', 'workspaceFixture'], 'offline-report': [], module: ['modules'], lkm: ['lkm'], hide: ['userRules', 'rules'], rules: ['rules'], diagnostics: ['system'], storage: ['config', 'storage'], partitions: ['config', 'system'], logs: ['logs'], conflicts: ['conflicts'], 'mount-outcomes': ['modules', 'lkm'], about: ['meta'] };
   return byView[route.view] || ({ status: ['meta', 'system', 'modules', 'storage', 'lkm', 'recovery'], modules: ['modules'], hosts: ['hosts', 'dns', 'config', 'system', 'lkm'], kasumi: ['config', 'system', 'lkm'], settings: ['config', 'meta'] })[route.tab];
 }
