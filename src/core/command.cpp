@@ -1778,9 +1778,17 @@ int handle_module(output::Context& destination, Arguments args) {
             return 1;
         return 0;
     }
-    if (sub == "set-mode") {
+    if (sub == "set-mode" || sub == "set-mode-if") {
+        const bool conditional = sub == "set-mode-if";
         const std::string id = arg_or_default(args, 2, "");
         const std::string mode = arg_or_default(args, 3, "");
+        const std::string expected = conditional ? arg_or_default(args, 4, "") : "";
+        if (conditional && (args.size() != 5 || !mount::supported_preview_mode(mode) ||
+                            (!mount::supported_preview_mode(expected) && expected != "kasumi"))) {
+            output::err(destination,
+                        "usage: kagamid module set-mode-if <id> <mode> <previous-mode>\n");
+            return 1;
+        }
         if (!valid_module_id(id) || (mode != "auto" && mode != "kasumi" && mode != "overlay" &&
                                      mode != "magic" && mode != "none")) {
             output::err(destination,
@@ -1788,9 +1796,13 @@ int handle_module(output::Context& destination, Arguments args) {
             return 1;
         }
         int settings_error = 0;
-        if (!mount::update_module_mode(id, mode, settings_error)) {
+        if (!mount::update_module_mode(id, mode, settings_error, "module_mode.json", expected)) {
             errno = settings_error;
-            output::err(destination, "failed to save module modes\n");
+            output::err(
+                destination,
+                settings_error == EAGAIN && conditional
+                    ? "Module mode changed or is being edited. Refresh and review before saving.\n"
+                    : "failed to save module modes\n");
             return 1;
         }
         return 0;
@@ -2578,7 +2590,8 @@ int run_command(output::Context& destination, Arguments args) {
     const auto policy_action = arg_or_default(args, 2, "show");
     const bool module_mutation = group == "module" && sub != "list" && sub != "check-conflicts" &&
                                  sub != "preview-backends" && sub != "set-mode" &&
-                                 sub != "set-bypass" && sub != "add-rule" && sub != "remove-rule";
+                                 sub != "set-mode-if" && sub != "set-bypass" && sub != "add-rule" &&
+                                 sub != "remove-rule";
     const bool kasumi_mutation =
         group == "kasumi" && sub != "version" && sub != "list" && sub != "features" &&
         sub != "hooks" && sub != "conflicts" && sub != "ack-conflicts" &&

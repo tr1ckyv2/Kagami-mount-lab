@@ -446,7 +446,7 @@ function editModuleMode(id) {
     const mode = form.get('value');
     const current = getModule(id);
     if (!optionsFor(current).some(option => option.value === mode)) throw new Error(t('ui.required'));
-    return runMutation(`module:${id}:mode`, () => api.setModuleMode(id, mode), { reload: ['modules'], success: current.nativeOnly ? 'ui.nativeModeSaved' : 'ui.nextBoot' });
+    return runMutation(`module:${id}:mode`, () => api.setModuleMode(id, mode, backendPreviewModes.includes(mode) ? module.mode : undefined), { reload: ['modules'], success: current.nativeOnly ? 'ui.nativeModeSaved' : 'ui.nextBoot' });
   } });
   if (module.nativeOnly) return;
   const panel = dialog.querySelector('#mount-review');

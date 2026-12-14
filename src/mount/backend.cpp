@@ -30,6 +30,7 @@
 #if defined(__ANDROID__)
 #include <sys/system_properties.h>
 #endif
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -453,8 +454,22 @@ bool save_settings(const char* name, const Serialize& serialize, int& error) {
     return true;
 }
 }  // namespace
-bool update_module_mode(std::string_view id, std::string_view mode, int& error, const char* file) {
+bool update_module_mode(std::string_view id, std::string_view mode, int& error, const char* file,
+                        std::string_view expected) {
+    posix::Fd lock;
+    if (std::string_view(file) == "module_mode.json") {
+        const auto lock_path = runtime_data_dir() / "module_mode.lock";
+        lock = posix::Fd(open(lock_path.c_str(), O_CREAT | O_CLOEXEC | O_RDWR | O_NOFOLLOW, 0600));
+        if (lock.get() < 0 || flock(lock.get(), LOCK_EX | LOCK_NB) != 0) {
+            error = errno;
+            return false;
+        }
+    }
     const auto modes = load_module_modes(error, file);
+    if (!error && !expected.empty() && modes.find(id) != expected) {
+        error = EAGAIN;
+        return false;
+    }
     return !error && save_settings(
                          file,
                          [&](bounded::Writer& output) noexcept {

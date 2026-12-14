@@ -76,7 +76,7 @@ std::vector<ModuleEntry> enumerate_mountable_modules(
 ModuleModes load_module_modes(int& error, const char* file = "module_mode.json");
 ModuleRules load_module_rules(int& error);
 bool update_module_mode(std::string_view id, std::string_view mode, int& error,
-                        const char* file = "module_mode.json");
+                        const char* file = "module_mode.json", std::string_view expected = {});
 bool update_module_rule(std::string_view id, std::string_view path, std::string_view mode,
                         bool remove, int& error, bool bypass = false);
 

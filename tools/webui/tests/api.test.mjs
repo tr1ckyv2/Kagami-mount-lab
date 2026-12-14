@@ -83,6 +83,10 @@ function fixture() {
       case "module set-bypass": data.bypasses[args[3]] = args[4] === "on"; return { stdout: "" };
       case "module apply": value = { applied: data.applied }; break;
       case "module set-mode": data.modes[args[3]] = args[4]; return { stdout: "" };
+      case "module set-mode-if":
+        if (data.modes[args[3]] !== args[5]) return { errno: 1, stderr: "Module mode changed" };
+        data.modes[args[3]] = args[4];
+        return { stdout: "" };
       case "module add-rule": {
         const rules = data.rules[args[3]] ||= [];
         const existing = rules.find((rule) => rule.path === args[4]);
@@ -608,4 +612,14 @@ test("async Hosts status starts all independent reads and joins their results", 
   pending.get("runtime")(0, ["not_prepared - -"]);
   await report;
   assert.equal(failed, true);
+});
+
+test("ordinary backend saves reject a stale expected mode", async () => {
+  const data = fixture();
+  data.modes.visible = "overlay";
+  const { api } = await loadApi(data.run);
+  await assert.rejects(api.setModuleMode("visible", "none", "auto"), /module mode changed/i);
+  assert.equal(data.modes.visible, "overlay");
+  await api.setModuleMode("visible", "none", "overlay");
+  assert.equal(data.modes.visible, "none");
 });

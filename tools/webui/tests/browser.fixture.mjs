@@ -186,6 +186,11 @@ export function installHostFixture(options = {}) {
     ]);
     if (verb === "module set-bypass") { modules.find(item => item.id === args[2]).bypass = args[3] === "on"; return ok(); }
     if (verb === "module set-mode") { modules.find((item) => item.id === args[2]).mode = args[3]; return ok(); }
+    if (verb === "module set-mode-if") {
+      const module = modules.find(item => item.id === args[2]);
+      if (!module || module.mode !== args[4]) return { errno: 1, stdout: "", stderr: "Module mode changed" };
+      module.mode = args[3]; return ok();
+    }
     if (verb === "module add-rule") {
       const module = modules.find((item) => item.id === args[2]);
       const old = module.rules.find((rule) => rule.path === args[3]);

@@ -476,11 +476,13 @@ const mockApi = {
     ]));
   },
 
-  async setModuleMode(id, mode) {
+  async setModuleMode(id, mode, expected) {
     validModuleId(id);
     validMode(mode);
     const module = mockState.modules.find((item) => item.id === id);
     if (!module) throw new Error("Module not found");
+    if (expected !== undefined && module.mode !== expected)
+      throw new Error("Module mode changed. Refresh before saving.");
     module.mode = mode;
   },
 
@@ -911,11 +913,14 @@ const realApi = {
       `${PATHS.BINARY} module preview-backends '${shellEscape(id)}'`));
   },
 
-  async setModuleMode(id, mode) {
+  async setModuleMode(id, mode, expected) {
     validModuleId(id);
     validMode(mode);
+    if (expected !== undefined) validMode(expected);
     await queueModuleWrite(async () => {
-      await checkedExec(`${PATHS.BINARY} module set-mode '${shellEscape(id)}' '${shellEscape(mode)}'`);
+      const tail = expected === undefined ? "" : ` '${shellEscape(expected)}'`;
+      const command = expected === undefined ? "set-mode" : "set-mode-if";
+      await checkedExec(`${PATHS.BINARY} module ${command} '${shellEscape(id)}' '${shellEscape(mode)}'${tail}`);
       await this.verifyModule(id, module => module.mode === mode);
     });
   },
