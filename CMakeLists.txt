@@ -39,6 +39,8 @@ set(KAGAMI_SOURCES
     src/mount/mount_fs.cpp
     src/mount/module_runtime.cpp
     src/mount/kasumi.cpp
+    kasumi_evasion.cpp
+    kasumi_evasion_cli.cpp
     src/mount/kasumi_client.cpp
     src/mount/magic_mount.cpp
     src/mount/overlayfs.cpp

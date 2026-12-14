@@ -1,0 +1,47 @@
+{
+    "_comment": "Kasumi Next 77d92f8 Stealth Profile for Kagami Mount Lab",
+    "_usage": "Place this at /data/adb/kagami_mount_lab/stealth.profile",
+
+    "camo_rules": [
+        {
+            "uid": 0,
+            "orig_comm": "kagamid",
+            "masked_comm": "kworker/0:1"
+        },
+        {
+            "uid": 0,
+            "orig_comm": "kasumi_lkm",
+            "masked_comm": "kworker/u8:2"
+        }
+    ],
+
+    "property_rules": [
+        {
+            "name": "ro.debuggable",
+            "value": "0",
+            "flags": 1
+        },
+        {
+            "name": "ro.secure",
+            "value": "1",
+            "flags": 1
+        }
+    ],
+
+    "whiteouts": [
+        "/data/adb/modules/kagami_mount_lab/module.prop",
+        "/data/adb/modules/kagami_mount_lab/kagamid"
+    ],
+
+    "statx_policy": {
+        "clear_mount_root": true,
+        "clear_mount_point": false
+    },
+
+    "uname_override": {
+        "sysname": "Linux",
+        "release": "",
+        "version": "",
+        "machine": ""
+    }
+}
