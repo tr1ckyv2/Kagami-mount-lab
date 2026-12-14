@@ -99,7 +99,7 @@ export function installHostFixture(options = {}) {
         localStorage.setItem(marker, args[3]);
         return ok(state());
       }
-      if (args.length === 5 && state() === "enabled")
+      if ([5, 6].includes(args.length) && state() === "enabled")
         return ok("/sdcard/Download/kagami-diagnostics-20261213-120000-ABC123.txt");
       return { errno: 1, stdout: "", stderr: "Diagnostic logging is disabled." };
     }

@@ -1005,6 +1005,51 @@ try {
         runtime: { state: "unknown", backend: null, reason: "constructor" } },
     ] } });
 
+    await runCase(project, "kernel-diagnostics-read-only", async (page) => {
+      await page.setViewportSize({ width: 320, height: 740 });
+      await page.locator('[data-connection="connected"]').getByText("Compatible", { exact: true }).waitFor();
+      const count = () => page.evaluate(() => window.__kagamiFixture.commands.filter(cmd => cmd.endsWith("api system")).length);
+      const before = await count();
+      await openView(page, "kernel-diagnostics");
+      await page.locator('[data-key="kernel-link"]').getByText("Connected", { exact: true }).waitFor();
+      assert.equal(await count(), before, "reuses fresh system observations when details open");
+      await page.evaluate(() => { window.__kagamiFixture.failures["api system"] = 1; });
+      await page.locator('[data-key="kernel-diagnostic-actions"] [data-action="refresh"]').click();
+      await page.locator('[data-key="kernel-link"]').getByText("Stale", { exact: true }).waitFor();
+      assert.equal(await page.locator('[data-key="kernel-link"] [data-key="Kernel API"] dd').innerText(), "—");
+      assert.equal(await page.locator('[data-key="Consecutive failures"] dd').innerText(), "1");
+      assert.equal(await count(), before + 1);
+      await page.evaluate(() => {
+        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+          writeText: async value => { window.__kernelCopied = value; },
+        } });
+      });
+      await page.locator(selector('copy-kernel-summary')).click();
+      const copied = JSON.parse(await page.evaluate(() => window.__kernelCopied));
+      assert.equal(copied.link, 'stale');
+      assert.ok(copied.lastSuccessfulAt);
+      assert.equal(copied.connectionErrors, 1);
+      await page.evaluate(() => { window.__kagamiFixture.held = ["api system"]; });
+      const headerRefresh = page.locator('#page-heading ' + selector('refresh'));
+      await headerRefresh.evaluate(el => { el.click(); el.click(); });
+      await page.waitForFunction(() => window.__kagamiFixture.pending.length === 1);
+      await back(page);
+      await page.evaluate(() => window.__kagamiFixture.release());
+      await page.locator('[data-connection="connected"]').waitFor();
+      assert.equal(await count(), before + 3, "one deduplicated detail read and one parent-route read");
+      assert.equal(await page.evaluate(() => window.__kagamiFixture.commands.some(cmd => /lkm (load|unload)|config merge|kasumi (enable|disable)/.test(cmd))), false);
+      for (const colorScheme of ['dark', 'light']) {
+        await page.emulateMedia({ colorScheme });
+        await assertNoOverflow(page);
+      }
+      await navigate(page, 'settings');
+      await page.locator('#blur-label').click();
+      await navigate(page, 'kasumi');
+      await page.locator('[data-connection="connected"]').waitFor();
+      assert.equal(await page.locator('[data-key="kernel-overview"]').evaluate(el => getComputedStyle(el).backdropFilter), 'none');
+      await assertNoOverflow(page);
+    }, { query: "?tab=kasumi" });
+
     await runCase(project, "mount-outcomes-lkm-unverified", async (page) => {
       await openView(page, "mount-outcomes");
       const statusCard = page.locator('[data-lkm-status="unknown"][data-engine-link="unknown"]');
@@ -1828,7 +1873,7 @@ try {
       assert.match(command, /settings open -/);
       assert.match(command, /render ok [0-9]+/);
       assert.match(command, /script error -/);
-      const frameFields = command.match(/'([1-9]\d*(?: \d+){5})' '[^']*'$/);
+      const frameFields = command.match(/'([1-9]\d*(?: \d+){5})' '[^']*' 'KDIAG1\|[^']*'$/);
       assert.ok(frameFields, "diagnostic export includes all six frame fields");
       const [samples, , atLeast50, atLeast100, , atLeast20] = frameFields[1].split(" ").map(Number);
       assert.ok(samples >= atLeast20 && atLeast20 >= atLeast50 && atLeast50 >= atLeast100,

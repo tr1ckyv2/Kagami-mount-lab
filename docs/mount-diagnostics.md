@@ -58,3 +58,25 @@ optional report from Kasumi Next's `tools/mount_preview/boot_result.py`. The
 preview filters entries to the current module, bounds display and file size,
 and does not upload, persist, or validate the file against the current device.
 The imported evidence and built-in boot status are independent.
+
+## Kernel compatibility in the WebUI
+
+Open **Kasumi → Kernel Compatibility → View details**. The same rules classify
+controller status in **Mount Outcomes**. An installed module is not proof that
+the controller can reach its API. Two verified matching API versions indicate
+protocol compatibility; this does not guarantee that every feature will work.
+If the native response omits the Android release, the field stays unknown.
+The device section of the existing full report still records the Android release.
+
+The view uses existing system/module observations and reuses recent results
+on entry. An explicit refresh requests a new observation. A failed read
+marks retained evidence stale; the last successful time remains historical.
+The reported response time measures WebUI reads, including bridge overhead,
+not kernel execution alone. Up to eight status transitions stay in memory
+until the WebUI closes; the view starts no new background polling.
+
+**Copy summary** copies an allowlisted snapshot. **Export diagnostics** uses
+the existing opt-in Downloads flow. The added report section excludes raw
+messages, package names, file paths and configuration values. A missing or
+invalid WebUI snapshot is omitted, not presented as proof of a working link.
+Viewing or refreshing does not write settings or change any mount behavior.

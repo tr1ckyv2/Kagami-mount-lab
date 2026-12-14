@@ -126,6 +126,12 @@ def check_diagnostic_opt_in(source, root):
     script = script.replace('dest=/sdcard/Download', "dest=" + shlex.quote(str(out)))
     script = script.replace('export PATH=/system/bin:/system/xbin', '')
     script = script.replace('$(id -u)', '0')
+    module = root / "module"
+    module.mkdir()
+    controller = module / "kagamid"
+    controller.write_text("#!/bin/sh\nprintf '{}\\n'\n", encoding="utf-8")
+    controller.chmod(0o755)
+    script = script.replace("m=/data/adb/modules/kagami_mount_lab", "m=" + shlex.quote(str(module)))
     fixture = root / "diagnostics.sh"
     fixture.write_text(script, encoding="utf-8")
 
@@ -138,6 +144,17 @@ def check_diagnostic_opt_in(source, root):
     assert run("--set-logging", "enabled").stdout.strip() == "enabled"
     assert marker.is_file()
     assert run("--logging-state").stdout.strip() == "enabled"
+    safe = "KDIAG1|connected|loaded|compatible|current|none|true|19|19|true|false|true|android16-6.12|unknown|2026-12-14T18:42:08.000Z|2026-12-14T18:42:08.000Z|38|0|0|0|0"
+    report = run("", "", "", safe)
+    assert report.returncode == 0, report.stderr
+    content = Path(report.stdout.strip()).read_text()
+    assert "Kernel Compatibility: WebUI snapshot" in content
+    assert "Response time (ms)=38" in content and "Protocol errors=0" in content
+    for forbidden in (safe.replace("android16-6.12", "/private/token"), safe + "\ncom.private.app"):
+        report = run("", "", "", forbidden)
+        assert report.returncode == 0, report.stderr
+        content = Path(report.stdout.strip()).read_text()
+        assert "Kernel Compatibility: WebUI snapshot" not in content and "/private/token" not in content and "com.private.app" not in content
     assert run("--set-logging", "disabled").stdout.strip() == "disabled"
     assert not marker.exists()
     target = root / "do-not-change"
