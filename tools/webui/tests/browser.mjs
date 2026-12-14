@@ -1758,6 +1758,28 @@ try {
       await page.getByText('This report contains counts only', { exact: false }).waitFor();
     });
 
+    await runCase(project, "offline-kasumi-kmi-package-diff", async page => {
+      await navigate(page, "status");
+      await openView(page, "offline-report");
+      await page.locator("#offline-json").fill(JSON.stringify({
+        schema: 1, kind: "kasumi-kmi-package-diff", runtime_load: "unmeasured", regressed_targets: 1,
+        counts: { unchanged: 0, changed: 0, added: 0, removed: 1, absent_both: 0, unmeasured: 0 },
+        targets: [{ kernel_kmi: "android16-6.12", difference: "removed", regressed: true,
+          before: {status: "verified_bytes", sha256: "PRIVATE"}, after: {status: "missing"} }],
+      }));
+      await page.locator(selector("offline-import")).click();
+      const report = page.locator('[data-key="kasumi-kmi-package-diff"]');
+      await report.getByText("android16-6.12", { exact: true }).waitFor();
+      await report.getByText("removed · regressed: verified_bytes → missing", { exact: true }).waitFor();
+      await page.evaluate(() => Object.defineProperty(navigator, "clipboard", {
+        value: { writeText(value) { window.safePackageDiff = value; } },
+      }));
+      await report.locator(selector("offline-copy")).click();
+      const exported = await page.evaluate(() => window.safePackageDiff);
+      assert.doesNotMatch(exported, /PRIVATE|sha256/);
+      assert.equal(JSON.parse(exported).runtime_load, "unmeasured");
+    });
+
     await runCase(project, "offline-kasumi-next-import", async page => {
       await navigate(page, "status");
       await openView(page, "offline-report");
@@ -2004,6 +2026,20 @@ try {
         assert.equal(await panel.locator(selector("recovery-reset")).count(), Number(label === "paused"));
       }, { fixture });
     }
+
+    await runCase(project, "boot-phase-timing", async page => {
+      const timing = page.locator('[data-key="boot-timing"]');
+      await timing.getByText("Module discovery (within mount pipeline)", { exact: true }).waitFor();
+      for (const ms of [10, 20, 50, 7]) {
+        await timing.getByText(ms + " ms", { exact: true }).waitFor();
+      }
+      await page.evaluate(() => Object.defineProperty(navigator, "clipboard", {
+        value: { writeText(value) { window.safeBootReport = JSON.parse(value); } },
+      }));
+      await page.locator('[data-key="boot-error"]').locator(selector("copy-boot-report")).click();
+      assert.deepEqual(await page.evaluate(() => window.safeBootReport.timing_ms),
+        { apks: 10, hosts: 20, mount: 50, scan: 7 });
+    }, { fixture: { stageResult: "7", bootTiming: { apks: 10, hosts: 20, mount: 50, scan: 7 } } });
 
     await runCase(project, "boot-report-redacted", async page => {
       const card = page.locator('[data-key="boot-error"]');
