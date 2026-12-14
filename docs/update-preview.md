@@ -23,3 +23,23 @@ From Termux, with Downloads already accessible:
 su -c '/data/adb/modules/kagami_mount_lab/kagamid api update-preview' \
   > /sdcard/Download/kagami-update-preview.json
 ```
+
+## Inspect a candidate ZIP before opening a Manager
+
+On a computer with Python 3.9 or newer, run:
+
+```sh
+python3 scripts/install-preview.py ./candidate.zip
+```
+
+The JSON report lists the declared ID and version, scripts present (not executed),
+and payload partitions. This is not an installation receipt, signature check,
+full-archive CRC check, or compatibility verdict. The command never extracts
+files, contacts a Manager, loads kernel modules or reads live mount state.
+
+You can also point `--state-root` at a **trusted offline copy** of Manager state
+containing `modules/` and/or `modules_update/`. The preview distinguishes
+installed and staged copies and notes a saved disable marker without predicting
+whether the chosen installer will preserve it. `--current-provider ID` adds an
+explicitly caller-supplied provider for comparison with a candidate metamodule.
+Neither option detects current device behavior or removes another provider.
