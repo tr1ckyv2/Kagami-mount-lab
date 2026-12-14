@@ -52,6 +52,16 @@ const RTL_LANGUAGES = new Set(["ar"]);
 // Dictionary factories do not allocate data until called by the selected locale.
 const factories = {
   "en": () => ({
+    "hostsOrigin": {
+      "title": "Show prepared rule origin",
+      "allow": "Allowed by local list",
+      "deny": "Blocked by local list",
+      "manual": "Manual entry",
+      "feed": "Feed entry",
+      "none": "No Kagami rule",
+      "stock": "Stock Hosts match",
+      "busy": "Hosts operation busy"
+    },
     "bootInventory": {
       "title": "Changes since a successful boot",
       "summary": "Added: {added} · Changed: {changed} · Removed: {removed}",
@@ -395,6 +405,16 @@ const factories = {
     }
   }),
   "zh-CN": () => ({
+    "hostsOrigin": {
+      "title": "查看规则来源",
+      "allow": "本地列表允许",
+      "deny": "本地列表阻止",
+      "manual": "手动条目",
+      "feed": "来源条目",
+      "none": "无 Kagami 规则",
+      "stock": "匹配原始 Hosts",
+      "busy": "Hosts 操作繁忙"
+    },
     "bootInventory": {
       "title": "与成功启动比较",
       "summary": "新增：{added} · 变更：{changed} · 移除：{removed}",
@@ -738,6 +758,16 @@ const factories = {
     }
   }),
   "zh-TW": () => ({
+    "hostsOrigin": {
+      "title": "查看規則來源",
+      "allow": "本機清單允許",
+      "deny": "本機清單封鎖",
+      "manual": "手動項目",
+      "feed": "來源項目",
+      "none": "無 Kagami 規則",
+      "stock": "符合原始 Hosts",
+      "busy": "Hosts 操作忙碌"
+    },
     "bootInventory": {
       "title": "與成功開機比較",
       "summary": "新增：{added} · 變更：{changed} · 移除：{removed}",
@@ -1081,6 +1111,16 @@ const factories = {
     }
   }),
   "fr": () => ({
+    "hostsOrigin": {
+      "title": "Afficher la source de la règle",
+      "allow": "Autorisation locale",
+      "deny": "Blocage local",
+      "manual": "Entrée manuelle",
+      "feed": "Entrée de flux",
+      "none": "Aucune règle Kagami",
+      "stock": "Entrée Hosts d’origine",
+      "busy": "Opération Hosts en cours"
+    },
     "bootInventory": {
       "title": "Changements depuis un démarrage réussi",
       "summary": "Ajouts : {added} · Modifications : {changed} · Suppressions : {removed}",
@@ -1419,6 +1459,16 @@ const factories = {
     }
   }),
   "es": () => ({
+    "hostsOrigin": {
+      "title": "Mostrar origen de la regla",
+      "allow": "Permiso local",
+      "deny": "Bloqueo local",
+      "manual": "Entrada manual",
+      "feed": "Entrada de fuente",
+      "none": "Sin regla de Kagami",
+      "stock": "Coincide con Hosts original",
+      "busy": "Hosts ocupado"
+    },
     "bootInventory": {
       "title": "Cambios desde un arranque correcto",
       "summary": "Añadidos: {added} · Cambiados: {changed} · Eliminados: {removed}",
@@ -1752,6 +1802,16 @@ const factories = {
     }
   }),
   "ru": () => ({
+    "hostsOrigin": {
+      "title": "Показать источник правила",
+      "allow": "Разрешено локально",
+      "deny": "Заблокировано локально",
+      "manual": "Ручная запись",
+      "feed": "Запись из списка",
+      "none": "Нет правила Kagami",
+      "stock": "Совпадение в системном Hosts",
+      "busy": "Hosts занят"
+    },
     "bootInventory": {
       "title": "Изменения после успешной загрузки",
       "summary": "Добавлено: {added} · Изменено: {changed} · Удалено: {removed}",
@@ -2085,6 +2145,16 @@ const factories = {
     }
   }),
   "ja": () => ({
+    "hostsOrigin": {
+      "title": "ルールの出所を表示",
+      "allow": "ローカル許可",
+      "deny": "ローカルブロック",
+      "manual": "手動エントリ",
+      "feed": "フィードのエントリ",
+      "none": "Kagami ルールなし",
+      "stock": "標準 Hosts に一致",
+      "busy": "Hosts の処理中"
+    },
     "bootInventory": {
       "title": "正常起動後の変更",
       "summary": "追加: {added} · 変更: {changed} · 削除: {removed}",
@@ -2418,6 +2488,16 @@ const factories = {
     }
   }),
   "ko": () => ({
+    "hostsOrigin": {
+      "title": "규칙 출처 표시",
+      "allow": "로컬 허용",
+      "deny": "로컬 차단",
+      "manual": "수동 항목",
+      "feed": "피드 항목",
+      "none": "Kagami 규칙 없음",
+      "stock": "기본 Hosts에 있음",
+      "busy": "Hosts 작업 중"
+    },
     "bootInventory": {
       "title": "성공한 부팅 이후 변경 사항",
       "summary": "추가: {added} · 변경: {changed} · 삭제: {removed}",
@@ -2751,6 +2831,16 @@ const factories = {
     }
   }),
   "ar": () => ({
+    "hostsOrigin": {
+      "title": "عرض مصدر القاعدة",
+      "allow": "مسموح محليًا",
+      "deny": "محظور محليًا",
+      "manual": "إدخال يدوي",
+      "feed": "إدخال من مصدر",
+      "none": "لا توجد قاعدة Kagami",
+      "stock": "مطابقة Hosts الأصلي",
+      "busy": "عملية Hosts قيد التنفيذ"
+    },
     "bootInventory": {
       "title": "التغييرات منذ إقلاع ناجح",
       "summary": "المضافة: {added} · المتغيرة: {changed} · المحذوفة: {removed}",

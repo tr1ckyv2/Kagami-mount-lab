@@ -772,12 +772,18 @@ async function handleAction(target) {
   if (action === 'hosts-inspect-domain') {
     showDialog({
       logClass: 'hosts-inspect', title: t('hosts.inspect.title'), confirm: t('hosts.inspect.check'), keepOpen: true,
-      body: `<label class="text-field"><span>${e(t('hosts.inspect.domain'))}</span><input name="domain" maxlength="254" placeholder="example.com" autocomplete="off" autocapitalize="off" spellcheck="false" dir="ltr" required></label><p>${e(t('hosts.inspect.scope'))}</p><output id="hosts-domain-result" role="status"></output>`,
+      body: `<label class="text-field"><span>${e(t('hosts.inspect.domain'))}</span><input name="domain" maxlength="254" placeholder="example.com" autocomplete="off" autocapitalize="off" spellcheck="false" dir="ltr" required></label><p>${e(t('hosts.inspect.scope'))}</p><label><input type="checkbox" name="origin"> ${e(t('hostsOrigin.title'))}</label><output id="hosts-domain-result" role="status"></output>`,
       async submit(form) {
         const result = document.getElementById('hosts-domain-result');
         result.textContent = '';
         const { status, addresses } = await api.inspectHostsDomain(form.get('domain'));
         result.textContent = t('hosts.inspect.' + status) + (addresses.length ? ' · ' + addresses.join(', ') : '');
+        if (form.has('origin')) {
+          const evidence = await api.explainHostsDomain(form.get('domain')).catch(() => null);
+          result.textContent += ' · ' + (evidence ? t('hostsOrigin.' + evidence.reason) : t('ui.unverified'));
+          if (evidence?.stock) result.textContent += ' · ' + t('hostsOrigin.stock');
+          if (evidence?.sources.length) result.textContent += ' · ' + evidence.sources.map(source => source.host).join(', ');
+        }
         return true;
       },
     });

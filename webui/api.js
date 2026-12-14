@@ -414,6 +414,7 @@ function hostsLookupDomain(input) {
 const mockApi = {
   async diagnosticLogging() { return false; },
   async inspectHostsDomain(input) { hostsLookupDomain(input); return { status: "not_ready", addresses: [] }; },
+  async explainHostsDomain(input) { hostsLookupDomain(input); return null; },
   async openObscuraSettings() { throw new Error("Obscura settings require a supported Android ROM."); },
   async apkFiles() { return []; },
 
@@ -668,6 +669,23 @@ const realApi = {
     }
     return { status, addresses };
   },
+  async explainHostsDomain(input) {
+    const domain = hostsLookupDomain(input);
+    const { stdout } = await checkedExec(`${hostsCommand} inspect-domain-why '${domain}'`, 10000);
+    const [first, ...rows] = stdout.trim().split(/\r?\n/);
+    if (["not_ready", "unverified"].includes(first) && !rows.length) return null;
+    const reason = /^reason (allow|deny|manual|feed|none)$/.exec(first)?.[1];
+    if (!reason || rows.length > 17) throw new Error("Invalid Hosts rule evidence");
+    const sources = [];
+    let stock = false;
+    for (const row of rows) {
+      if (row === "stock" && !stock) { stock = true; continue; }
+      const match = /^feed (1[0-6]|[1-9]) ([A-Za-z0-9.-]{1,253})$/.exec(row);
+      if (!match || sources.some(source => source.index === Number(match[1]))) throw new Error("Invalid Hosts feed evidence");
+      sources.push({ index: Number(match[1]), host: match[2] });
+    }
+    return { reason, stock, sources };
+  },
   async diagnosticLogging(enabled) {
     const command = "/system/bin/sh /data/adb/modules/kagami_mount_lab/diagnostics.sh";
     if (enabled !== undefined && typeof enabled !== "boolean") throw new Error("Invalid diagnostic logging setting.");
@@ -774,7 +792,7 @@ const realApi = {
       : [await feeds(), await settings(), await active()];
     const [count, hours, ...rows] = feedInfo.stdout.trim().split("\n");
     const [reported, prepared, mounted] = (runtime.stdout || "").trim().split(/\s+/);
-    const states = ["loaded", "unloaded", "interrupted", "not_prepared", "not_mounted", "unverified", "conflict"];
+    const states = ["loaded", "unloaded", "interrupted", "not_prepared", "not_mounted", "unverified", "conflict", "busy"];
     const backend = value => ["overlay", "magic", "kasumi"].includes(value) ? value : null;
     const activeState = ["loaded", "unloaded", "interrupted"].includes(reported);
     const hasMount = backend(prepared) && backend(mounted);

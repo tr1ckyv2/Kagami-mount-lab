@@ -401,7 +401,7 @@ function hostsPage(s) {
   const mountNames = { kasumi: 'Kasumi', overlay: 'OverlayFS', magic: 'Magic Mount' };
   const runtimeLabel = {
     loaded: 'loaded', unloaded: 'notLoaded', interrupted: 'interrupted',
-    not_mounted: 'notMounted', not_prepared: 'notPrepared',
+    not_mounted: 'notMounted', not_prepared: 'notPrepared', busy: 'busy',
     unverified: 'unverified', conflict: 'conflict',
   }[status.live] ?? 'unknown';
   const liveOperation = status.live === 'loaded' ? 'unload' : 'load';
@@ -424,7 +424,7 @@ function hostsPage(s) {
     magic: 'Magic Mount uses a bind mount to present your hosts file at the system path.',
   }[status.mode];
   return (note ? `<p class="hosts-note">${e(note)}</p>` : '') + dnsRouting(s) + error(s, 'hosts') +
-    section(t('hosts.card.live'), `<div class="runtime-overview" data-key="hosts-live-status"><span class="runtime-symbol">${icon('activity')}</span><div><h2>${e(t('hosts.card.' + runtimeLabel))}</h2><p>${e(mountNames[status.mounted] ?? t('hosts.card.unverifiedMount'))}</p></div></div>` +
+    section(t('hosts.card.live'), `<div class="runtime-overview" data-key="hosts-live-status"><span class="runtime-symbol">${icon('activity')}</span><div><h2>${e(runtimeLabel === 'busy' ? t('hostsOrigin.busy') : t('hosts.card.' + runtimeLabel))}</h2><p>${e(mountNames[status.mounted] ?? t('hosts.card.unverifiedMount'))}</p></div></div>` +
       info([[t('hosts.card.savedBackend'), mountNames[status.mode] ?? t('hosts.scheduleOff')], [t('hosts.card.preparedAtBoot'), mountNames[status.prepared]],
         [t('hosts.card.mountTarget'), status.mounted ? '/system/etc/hosts' : null, true]]) +
       (bootFallback ? '<p class="supporting">Using OverlayFS fallback this boot.</p>' : '') +
