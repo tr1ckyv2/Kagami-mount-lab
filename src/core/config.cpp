@@ -310,13 +310,11 @@ void apply_config_document(json::Value root, Config& config) {
         config.enable_selinux_fix = legacy || json_bool_or(root, "enable_selinux_fix", false);
         config.enable_stealth = config.enable_stealth || legacy;
     }
-    config.enable_kstat_spoof =
-        json_bool_or(root, "enable_kstat_spoof", config.enable_kstat_spoof);
+    config.enable_kstat_spoof = json_bool_or(root, "enable_kstat_spoof", config.enable_kstat_spoof);
     config.enable_merge_dir = json_bool_or(root, "enable_merge_dir", config.enable_merge_dir);
     config.enable_managed_hide =
         json_bool_or(root, "enable_managed_hide", config.enable_managed_hide);
-    config.enable_rule_bypass =
-        json_bool_or(root, "enable_rule_bypass", config.enable_rule_bypass);
+    config.enable_rule_bypass = json_bool_or(root, "enable_rule_bypass", config.enable_rule_bypass);
     config.enable_safe_rule_retire =
         json_bool_or(root, "enable_safe_rule_retire", config.enable_safe_rule_retire);
     config.enable_quiesce = json_bool_or(root, "enable_quiesce", config.enable_quiesce);
@@ -324,8 +322,7 @@ void apply_config_document(json::Value root, Config& config) {
         json_bool_or(root, "enable_process_camo", config.enable_process_camo);
     config.enable_property_spoof =
         json_bool_or(root, "enable_property_spoof", config.enable_property_spoof);
-    config.enable_uname_spoof =
-        json_bool_or(root, "enable_uname_spoof", config.enable_uname_spoof);
+    config.enable_uname_spoof = json_bool_or(root, "enable_uname_spoof", config.enable_uname_spoof);
     config.enable_cmdline_spoof =
         json_bool_or(root, "enable_cmdline_spoof", config.enable_cmdline_spoof);
     config.enable_whiteout = json_bool_or(root, "enable_whiteout", config.enable_whiteout);

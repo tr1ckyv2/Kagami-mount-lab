@@ -649,8 +649,8 @@ bool unload_impl(bool require_ownership) {
     const bool retry_ready_delete =
         !previous_ready_instance.empty() && previous_ready_instance == current_instance &&
         previous_unload.attempted && previous_unload.quiesce_supported &&
-        previous_unload.quiesce.ok && previous_unload.quiesce.state == kasumi::QuiesceState::Ready &&
-        quiesce_enabled();
+        previous_unload.quiesce.ok &&
+        previous_unload.quiesce.state == kasumi::QuiesceState::Ready && quiesce_enabled();
     if (!retry_ready_delete) {
         g_ready_unload_instance.clear();
     }

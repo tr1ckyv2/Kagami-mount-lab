@@ -122,7 +122,8 @@ void print_usage(output::Context& destination) {
         "  kagamid config policy set <owner> <allow-csv|-> <deny-csv|-> <isolated:on|off>\n",
         "  kagamid daemon status|serve|call|ping|stop\n",
         "  kagamid api "
-        "system|storage|lkm|kasumi|features|feature-diagnostics|hooks|policy|backends|meta|workspace-fixture\n",
+        "system|storage|lkm|kasumi|features|feature-diagnostics|hooks|policy|backends|meta|"
+        "workspace-fixture\n",
         "  kagamid module "
         "list|add|delete|set-mode|set-bypass|add-rule|remove-rule|apply|hot-mount|hot-unmount|"
         "check-conflicts|"
@@ -417,14 +418,14 @@ int print_feature_diagnostics_json(output::Context& destination) {
     const auto version = kasumi::version_info();
     const bool available = version.status == kasumi::Status::Available;
     const int installed = available ? kasumi::features() : 0;
-    const auto rules = available ? kasumi::read_active_rules()
-                                 : kasumi::ActiveRulesSnapshot{};
+    const auto rules = available ? kasumi::read_active_rules() : kasumi::ActiveRulesSnapshot{};
     const std::string hooks = available ? kasumi::hooks() : std::string{};
     const auto config = current_config();
 
     const auto trailing_flags = [](std::string_view line) {
         const auto pos = line.find_last_of(' ');
-        if (pos == std::string_view::npos) return 0UL;
+        if (pos == std::string_view::npos)
+            return 0UL;
         const auto text = line.substr(pos + 1);
         unsigned long value = 0;
         const auto parsed = std::from_chars(text.data(), text.data() + text.size(), value);
@@ -445,13 +446,16 @@ int print_feature_diagnostics_json(output::Context& destination) {
                 if (end != line.c_str() + 13)
                     enabled_mask = static_cast<unsigned int>(value);
             } else if (line.rfind("add ", 0) == 0) {
-                if (trailing_flags(line) & KSM_RULE_BYPASS_POLICY) ++bypass_count;
+                if (trailing_flags(line) & KSM_RULE_BYPASS_POLICY)
+                    ++bypass_count;
             } else if (line.rfind("hide ", 0) == 0) {
                 ++hide_count;
-                if (trailing_flags(line) & KSM_RULE_BYPASS_POLICY) ++bypass_count;
+                if (trailing_flags(line) & KSM_RULE_BYPASS_POLICY)
+                    ++bypass_count;
             } else if (line.rfind("merge ", 0) == 0) {
                 ++merge_count;
-                if (trailing_flags(line) & KSM_RULE_BYPASS_POLICY) ++bypass_count;
+                if (trailing_flags(line) & KSM_RULE_BYPASS_POLICY)
+                    ++bypass_count;
             } else if (line.rfind("hide_xattr_sb ", 0) == 0) {
                 ++xattr_count;
             }
@@ -459,11 +463,13 @@ int print_feature_diagnostics_json(output::Context& destination) {
     }
     const auto hook_line = [&](std::string_view needle) {
         const auto pos = hooks.find(needle);
-        if (pos == std::string::npos) return std::string{};
+        if (pos == std::string::npos)
+            return std::string{};
         auto start = hooks.rfind('\n', pos);
         start = start == std::string::npos ? 0 : start + 1;
         auto end = hooks.find('\n', pos);
-        if (end == std::string::npos) end = hooks.size();
+        if (end == std::string::npos)
+            end = hooks.size();
         return hooks.substr(start, end - start);
     };
     struct Row {
@@ -476,7 +482,8 @@ int print_feature_diagnostics_json(output::Context& destination) {
     };
     std::vector<Row> rows;
     const auto details = [](const char* state, const std::string& detail) {
-        if (detail.empty()) return std::string(state);
+        if (detail.empty())
+            return std::string(state);
         return std::string(state) + "; " + detail;
     };
     const auto kernel_row = [&](const char* id, int bit, bool configured,
@@ -484,18 +491,24 @@ int print_feature_diagnostics_json(output::Context& destination) {
         const bool supported = available && (installed & bit) != 0;
         const bool enabled = supported && (enabled_mask & bit) != 0;
         std::string state;
-        if (!available) state = "Kasumi unavailable";
-        else if (!supported) state = "not advertised by kernel";
-        else if (!rules.ok) state = "runtime rule state unavailable";
-        else if (!configured) state = "switched off in config";
-        else if (!enabled) state = "kernel feature bit is off";
-        else state = "active";
+        if (!available)
+            state = "Kasumi unavailable";
+        else if (!supported)
+            state = "not advertised by kernel";
+        else if (!rules.ok)
+            state = "runtime rule state unavailable";
+        else if (!configured)
+            state = "switched off in config";
+        else if (!enabled)
+            state = "kernel feature bit is off";
+        else
+            state = "active";
         rows.push_back({id, supported, configured, enabled, available && rules.ok,
                         details(state.c_str(), detail)});
     };
 
-    kernel_row("safe_rule_retire", KSM_FEATURE_SAFE_RULE_RETIRE,
-               config.enable_safe_rule_retire, {});
+    kernel_row("safe_rule_retire", KSM_FEATURE_SAFE_RULE_RETIRE, config.enable_safe_rule_retire,
+               {});
     kernel_row("rule_bypass", KSM_FEATURE_RULE_BYPASS, config.enable_rule_bypass,
                "bypass_rules=" + std::to_string(bypass_count));
     kernel_row("managed_hide", KSM_FEATURE_MANAGED_HIDE, config.enable_managed_hide,
@@ -523,8 +536,7 @@ int print_feature_diagnostics_json(output::Context& destination) {
                hook_line("uname"));
     kernel_row("cmdline_spoof", KSM_FEATURE_CMDLINE_SPOOF, config.enable_cmdline_spoof,
                hook_line("cmdline"));
-    kernel_row("whiteout", KSM_FEATURE_WHITEOUT, config.enable_whiteout,
-               hook_line("whiteout"));
+    kernel_row("whiteout", KSM_FEATURE_WHITEOUT, config.enable_whiteout, hook_line("whiteout"));
     kernel_row("statx_override", KSM_FEATURE_STATX_OVERRIDE, config.enable_statx_override,
                hook_line("statx"));
     kernel_row("dpath_clean", KSM_FEATURE_DPATH_CLEAN, config.enable_dpath_clean,
@@ -533,16 +545,13 @@ int print_feature_diagnostics_json(output::Context& destination) {
     const bool quiesce_supported = available && (installed & KSM_FEATURE_QUIESCE) != 0;
     rows.push_back({"quiesce", quiesce_supported, config.enable_quiesce,
                     quiesce_supported && config.enable_quiesce, true,
-                    std::string("capability=") +
-                        (quiesce_supported ? "supported" : "missing") +
-                        "; unload_handshake=" +
-                        (config.enable_quiesce ? "on" : "off")});
-    const bool stealth_enabled = available && rules.ok &&
-                                 rules.text.find("stealth enabled") != std::string::npos;
+                    std::string("capability=") + (quiesce_supported ? "supported" : "missing") +
+                        "; unload_handshake=" + (config.enable_quiesce ? "on" : "off")});
+    const bool stealth_enabled =
+        available && rules.ok && rules.text.find("stealth enabled") != std::string::npos;
     rows.push_back({"stealth", available, config.enable_stealth, stealth_enabled,
                     available && rules.ok,
-                    stealth_enabled ? "stealth enabled in kernel"
-                                    : "stealth line not reported"});
+                    stealth_enabled ? "stealth enabled in kernel" : "stealth line not reported"});
 
     output::out(destination, "{\"available\":", (available ? "true" : "false"),
                 ",\"installed_mask\":", installed, ",\"enabled_mask\":", enabled_mask,

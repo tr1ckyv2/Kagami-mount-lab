@@ -134,10 +134,9 @@ bool set_statx_policy(bool clear_mount_root, bool clear_mount_point) {
 bool has_evasion_features() {
     // Check if the kernel supports any of the evasion features
     const int features = kagami::kasumi::features();
-    return (features &
-            (KSM_FEATURE_PROCESS_CAMO | KSM_FEATURE_PROPERTY_SPOOF |
-             KSM_FEATURE_UNAME_SPOOF | KSM_FEATURE_CMDLINE_SPOOF | KSM_FEATURE_WHITEOUT |
-             KSM_FEATURE_STATX_OVERRIDE | KSM_FEATURE_DPATH_CLEAN)) != 0;
+    return (features & (KSM_FEATURE_PROCESS_CAMO | KSM_FEATURE_PROPERTY_SPOOF |
+                        KSM_FEATURE_UNAME_SPOOF | KSM_FEATURE_CMDLINE_SPOOF | KSM_FEATURE_WHITEOUT |
+                        KSM_FEATURE_STATX_OVERRIDE | KSM_FEATURE_DPATH_CLEAN)) != 0;
 }
 
 }  // namespace kagami::mount::kasumi
