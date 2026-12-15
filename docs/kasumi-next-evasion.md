@@ -31,15 +31,15 @@ KSM_FEATURE_DPATH_CLEAN    (1U << 23)
 
 | IOCTL | Nr | Description |
 |-------|----|-------------|
-| `KSM_IOC_SET_CAMO_RULE` | 0x26 | Add process camouflage rule |
-| `KSM_IOC_DEL_CAMO_RULE` | 0x27 | Delete process camouflage rule |
-| `KSM_IOC_SET_PROPERTY_RULE` | 0x39 | Add property spoof rule |
-| `KSM_IOC_DEL_PROPERTY_RULE` | 0x3a | Delete property spoof rule |
-| `KSM_IOC_SET_UNAME` | 0x37 | Set uname override |
-| `KSM_IOC_SET_CMDLINE` | 0x38 | Set /proc/cmdline override |
-| `KSM_IOC_ADD_WHITEOUT` | 0x3b | Add whiteout path |
-| `KSM_IOC_DEL_WHITEOUT` | 0x3c | Delete whiteout path |
-| `KSM_IOC_SET_STATX_POLICY` | 0x3d | statx bit clear mask |
+| `KSM_IOC_SET_CAMO_RULE` | 38 | Add process camouflage rule |
+| `KSM_IOC_DEL_CAMO_RULE` | 39 | Delete process camouflage rule |
+| `KSM_IOC_SET_UNAME` | 55 | Set uname override |
+| `KSM_IOC_SET_CMDLINE` | 56 | Set /proc/cmdline override |
+| `KSM_IOC_SET_PROPERTY_RULE` | 57 | Add property spoof rule |
+| `KSM_IOC_DEL_PROPERTY_RULE` | 58 | Delete property spoof rule |
+| `KSM_IOC_ADD_WHITEOUT` | 59 | Add whiteout path |
+| `KSM_IOC_DEL_WHITEOUT` | 60 | Delete whiteout path |
+| `KSM_IOC_SET_STATX_POLICY` | 61 | statx bit clear mask |
 
 ## Sample Stealth Profile
 
