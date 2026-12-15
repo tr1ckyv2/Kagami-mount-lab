@@ -388,50 +388,26 @@ bool evasion_apply_property_preset(std::string& error) {
     JsonValue root;
     if (!load_profile(root, true, error))
         return false;
-    struct Applied {
-        EvasionPropertyRule rule;
-        EvasionPropertyRule previous;
-        bool replaced = false;
+
+    EvasionPropertyApplyOps ops;
+    ops.control_plane_ready = [](std::string& err, void*) {
+        return control_plane_ready(err);
     };
-    std::vector<Applied> applied;
-    const auto rollback = [&]() {
-        for (auto it = applied.rbegin(); it != applied.rend(); ++it) {
-            if (it->replaced)
-                (void)set_property_rule(it->previous.name, it->previous.value,
-                                        it->previous.flags);
-            else
-                (void)del_property_rule(it->rule.name);
-        }
-    };
-    for (const auto& rule : evasion_general_property_preset()) {
-        Applied change;
-        change.rule = rule;
-        if (!evasion_profile_put_property(root, rule, change.previous, change.replaced,
-                                          error)) {
-            rollback();
-            return false;
-        }
-        applied.push_back(std::move(change));
-    }
-    if (!control_plane_ready(error)) {
-        rollback();
-        return false;
-    }
-    for (const auto& change : applied) {
+    ops.set_property = [](const EvasionPropertyRule& rule, std::string& err, void*) {
         errno = 0;
-        if (!set_property_rule(change.rule.name, change.rule.value, change.rule.flags)) {
-            const int saved = errno != 0 ? errno : EIO;
-            rollback();
-            error = ioctl_failure_text("set_property_rule", change.rule.name, saved);
-            return false;
-        }
-    }
-    if (!save_profile(root, error)) {
-        rollback();
+        if (set_property_rule(rule.name, rule.value, rule.flags))
+            return true;
+        const int saved = errno != 0 ? errno : EIO;
+        err = ioctl_failure_text("set_property_rule", rule.name, saved);
         return false;
-    }
-    error.clear();
-    return true;
+    };
+    ops.delete_property = [](const EvasionPropertyRule& rule, void*) {
+        (void)del_property_rule(rule.name);
+    };
+    ops.save_profile = [](const JsonValue& profile, std::string& err, void*) {
+        return save_profile(profile, err);
+    };
+    return evasion_profile_apply_property_preset(root, ops, error);
 }
 
 bool evasion_add_whiteout_rule(const std::string& path, std::string& error) {

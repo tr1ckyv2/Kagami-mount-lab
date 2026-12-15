@@ -53,6 +53,19 @@ bool evasion_profile_valid_whiteout_path(const std::string& value, std::string& 
 // Default property spoof values from ZeroMount src/prop/table.rs (GENERAL).
 std::vector<EvasionPropertyRule> evasion_general_property_preset();
 
+// Kernel and persistence hooks for applying the property preset. Rollback
+// only touches rules whose set_property call succeeded.
+struct EvasionPropertyApplyOps {
+    bool (*control_plane_ready)(std::string& error, void* context) = nullptr;
+    bool (*set_property)(const EvasionPropertyRule& rule, std::string& error, void* context) = nullptr;
+    void (*delete_property)(const EvasionPropertyRule& rule, void* context) = nullptr;
+    bool (*save_profile)(const JsonValue& root, std::string& error, void* context) = nullptr;
+    void* context = nullptr;
+};
+
+bool evasion_profile_apply_property_preset(JsonValue& root, const EvasionPropertyApplyOps& ops,
+                                           std::string& error);
+
 // Adds or replaces one rule. previous is filled when an existing entry with
 // the same kernel key was replaced.
 bool evasion_profile_put_camo(JsonValue& root, const EvasionCamoRule& rule,

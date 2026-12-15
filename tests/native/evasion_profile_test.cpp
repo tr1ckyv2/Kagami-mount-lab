@@ -1,10 +1,55 @@
 #include "mount/kasumi_evasion_profile.hpp"
 
+#include <algorithm>
 #include <cassert>
 #include <string>
+#include <vector>
 
 using namespace kagami;
 using namespace kagami::mount::kasumi;
+
+struct PresetHarness {
+    bool ready = true;
+    bool save_ok = true;
+    std::size_t fail_set_at = static_cast<std::size_t>(-1);
+    std::size_t set_attempts = 0;
+    std::vector<std::string> sets;
+    std::vector<std::string> deletes;
+    bool save_called = false;
+};
+
+bool harness_ready(std::string& error, void* context) {
+    auto* harness = static_cast<PresetHarness*>(context);
+    if (harness->ready)
+        return true;
+    error = "control plane unavailable";
+    return false;
+}
+
+bool harness_set(const EvasionPropertyRule& rule, std::string& error, void* context) {
+    auto* harness = static_cast<PresetHarness*>(context);
+    const std::size_t attempt = harness->set_attempts++;
+    if (attempt == harness->fail_set_at) {
+        error = "injected set failure";
+        return false;
+    }
+    harness->sets.push_back(rule.name + "=" + rule.value);
+    return true;
+}
+
+void harness_delete(const EvasionPropertyRule& rule, void* context) {
+    auto* harness = static_cast<PresetHarness*>(context);
+    harness->deletes.push_back(rule.name);
+}
+
+bool harness_save(const JsonValue&, std::string& error, void* context) {
+    auto* harness = static_cast<PresetHarness*>(context);
+    harness->save_called = true;
+    if (harness->save_ok)
+        return true;
+    error = "injected save failure";
+    return false;
+}
 
 int main() {
     JsonValue profile;
@@ -107,4 +152,71 @@ int main() {
     assert(!evasion_profile_validate(bad, error));
     assert(parse_json(R"({"camo_rules":[{"uid":-1,"orig_comm":"x"}],"extra":true})", bad, error));
     assert(evasion_profile_validate(bad, error));
+
+    // Property preset rollback only touches rules actually applied.
+    const auto preset = evasion_general_property_preset();
+    const auto profile_with_existing = [&]() {
+        JsonValue preset_profile;
+        evasion_profile_default(preset_profile);
+        EvasionPropertyRule old_rule{"ro.debuggable", "1", 0};
+        EvasionPropertyRule old_previous;
+        bool old_replaced = false;
+        assert(evasion_profile_put_property(preset_profile, old_rule, old_previous,
+                                            old_replaced, error));
+        return preset_profile;
+    };
+
+    // Control plane failure: no ioctl or delete is sent for unapplied rules.
+    PresetHarness not_ready;
+    not_ready.ready = false;
+    EvasionPropertyApplyOps not_ready_ops{harness_ready, harness_set, harness_delete,
+                                          harness_save, &not_ready};
+    JsonValue not_ready_profile = profile_with_existing();
+    assert(!evasion_profile_apply_property_preset(not_ready_profile, not_ready_ops, error));
+    assert(error == "control plane unavailable");
+    assert(not_ready.sets.empty() && not_ready.deletes.empty() && !not_ready.save_called);
+
+    // Set failure on the third rule: delete only the second rule, restore the
+    // first rule, and leave all later preset rules untouched.
+    PresetHarness set_failure;
+    set_failure.fail_set_at = 2;
+    EvasionPropertyApplyOps set_ops{harness_ready, harness_set, harness_delete,
+                                    harness_save, &set_failure};
+    JsonValue set_profile = profile_with_existing();
+    assert(!evasion_profile_apply_property_preset(set_profile, set_ops, error));
+    assert(error == "injected set failure");
+    assert(!set_failure.save_called);
+    assert(set_failure.deletes == std::vector<std::string>{"ro.secure"});
+    assert(set_failure.sets.size() == 3);
+    assert(set_failure.sets[0] == "ro.debuggable=0");
+    assert(set_failure.sets[1] == "ro.secure=1");
+    assert(set_failure.sets[2] == "ro.debuggable=1");
+
+    // Save failure: roll back every applied rule once.
+    PresetHarness save_failure;
+    save_failure.save_ok = false;
+    EvasionPropertyApplyOps save_ops{harness_ready, harness_set, harness_delete,
+                                     harness_save, &save_failure};
+    JsonValue save_profile = profile_with_existing();
+    assert(!evasion_profile_apply_property_preset(save_profile, save_ops, error));
+    assert(error == "injected save failure");
+    assert(save_failure.save_called);
+    assert(save_failure.sets.size() == preset.size() + 1);
+    assert(save_failure.sets.back() == "ro.debuggable=1");
+    assert(save_failure.deletes.size() == preset.size() - 1);
+    assert(save_failure.deletes.front() != "ro.debuggable");
+    assert(find(save_failure.deletes.begin(), save_failure.deletes.end(), "ro.debuggable") ==
+           save_failure.deletes.end());
+    assert(find(save_failure.deletes.begin(), save_failure.deletes.end(), "ro.secure") !=
+           save_failure.deletes.end());
+
+    // Success applies all preset rules and saves once.
+    PresetHarness success;
+    EvasionPropertyApplyOps success_ops{harness_ready, harness_set, harness_delete,
+                                        harness_save, &success};
+    JsonValue success_profile = profile_with_existing();
+    assert(evasion_profile_apply_property_preset(success_profile, success_ops, error));
+    assert(error.empty());
+    assert(success.save_called && success.sets.size() == preset.size());
+    assert(success.deletes.empty());
 }

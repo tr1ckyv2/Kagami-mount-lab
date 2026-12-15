@@ -579,6 +579,62 @@ bool evasion_profile_take_whiteout(JsonValue& root, const std::string& path, boo
     return true;
 }
 
+bool evasion_profile_apply_property_preset(JsonValue& root, const EvasionPropertyApplyOps& ops,
+                                           std::string& error) {
+    if (ops.control_plane_ready == nullptr || ops.set_property == nullptr ||
+        ops.delete_property == nullptr || ops.save_profile == nullptr) {
+        error = "property preset callbacks are incomplete";
+        return false;
+    }
+    if (!ops.control_plane_ready(error, ops.context))
+        return false;
+
+    struct Change {
+        EvasionPropertyRule rule;
+        EvasionPropertyRule previous;
+        bool replaced = false;
+    };
+    std::vector<Change> pending;
+    for (const auto& rule : evasion_general_property_preset()) {
+        Change change;
+        change.rule = rule;
+        if (!evasion_profile_put_property(root, rule, change.previous, change.replaced,
+                                          error))
+            return false;
+        pending.push_back(std::move(change));
+    }
+
+    std::vector<Change> applied;
+    applied.reserve(pending.size());
+    const auto rollback = [&]() {
+        for (auto it = applied.rbegin(); it != applied.rend(); ++it) {
+            if (it->replaced) {
+                std::string ignored;
+                (void)ops.set_property(it->previous, ignored, ops.context);
+            } else {
+                ops.delete_property(it->rule, ops.context);
+            }
+        }
+    };
+    for (const auto& change : pending) {
+        std::string set_error;
+        if (!ops.set_property(change.rule, set_error, ops.context)) {
+            error = set_error.empty() ? "set_property_rule failed" : set_error;
+            rollback();
+            return false;
+        }
+        applied.push_back(change);
+    }
+    if (!ops.save_profile(root, error, ops.context)) {
+        if (error.empty())
+            error = "cannot save profile";
+        rollback();
+        return false;
+    }
+    error.clear();
+    return true;
+}
+
 std::string evasion_profile_serialize(const JsonValue& root) {
     return stringify_json(root, 2) + "\n";
 }
