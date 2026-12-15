@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Kagami · Salt okunur tanılama</title>
+<style>
+*{box-sizing:border-box}body{font:1rem/1.6 system-ui,sans-serif;color:#e9eaff;background:#141629;margin:0}
+main{max-width:44rem;margin:auto;padding:2rem 1.2rem}h1{line-height:1.2}label,textarea{display:block;width:100%}
+textarea,pre{background:#222641;color:#f6f6ff;border:1px solid #7379a1;border-radius:.7rem;padding:.8rem}
+textarea{min-height:10rem;margin:.4rem 0 1rem}button{background:#c8ceff;color:#17203f;padding:.55rem 1rem;border:0;border-radius:.6rem;font:inherit}
+pre{white-space:pre-wrap;overflow-wrap:anywhere}button:focus-visible,textarea:focus-visible{outline:2px solid #d1d7ff;outline-offset:3px}
+</style>
+</head>
+<body><main>
+<p>KAGAMI MOUNT LAB / ÇEVRİMDIŞI</p>
+<h1>Salt okunur tanılama</h1>
+<p>Mevcut Kagami sistem durumu JSON’unu yapıştır. Bu araç yalnızca seçili durum alanlarını gösterir; cihazına veya ağa bağlanmaz.</p>
+<label for="source">Sistem durumu JSON’u</label>
+<textarea id="source" maxlength="65536" spellcheck="false"></textarea>
+<button id="read" type="button">Özeti göster</button>
+<pre id="out" role="status" aria-live="polite">Henüz veri okunmadı.</pre>
+<script>
+"use strict";
+const source = document.querySelector("#source");
+const out = document.querySelector("#out");
+const shortText = value => typeof value === "string" && value ? value.slice(0, 120) : "Bilinmiyor";
+const count = value => Number.isSafeInteger(value) && value >= 0 ? value : "Bilinmiyor";
+document.querySelector("#read").addEventListener("click", () => {
+  try {
+    const d = JSON.parse(source.value);
+    if (!d || typeof d !== "object" || Array.isArray(d)) throw new Error();
+    const available = d.kasumi_available ?? d.kasumiAvailable;
+    out.textContent = [
+      "Kernel: " + shortText(d.kernel),
+      "Kasumi bağlantısı: " + (available === true ? "Erişilebilir" : available === false ? "Erişilemiyor" : "Bilinmiyor"),
+      "Kasumi eşlenen yollar: " + count(d.mountStats?.kasumi_mapped_paths),
+      "OverlayFS mount: " + count(d.mountStats?.overlayfs_mounts)
+    ].join("\n");
+  } catch {
+    out.textContent = "Geçerli bir JSON nesnesi yapıştır.";
+  }
+});
+</script>
+</main></body></html>
