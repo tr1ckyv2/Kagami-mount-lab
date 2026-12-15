@@ -674,6 +674,11 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
   background: var(--md-sys-color-surface);
   text-shadow: none;
 }
+:root[data-contrast=high] .section { border-radius: 26px; }
+:root[data-contrast=high] .section :is(.section-heading h2,.supporting,.list-heading) {
+  background: transparent;
+  box-shadow: none;
+}
 :root[data-contrast=high] :focus-visible { outline: 2px solid var(--md-sys-color-on-surface); outline-offset: 2px; }
 .appearance-contrast-sample[data-sample-high=on] { border-color: currentColor; }
 .offline-help-text { white-space: pre-wrap; overflow-wrap: anywhere; max-block-size: min(52vh, 36rem); overflow: auto; font-family: inherit; }

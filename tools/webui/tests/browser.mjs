@@ -1674,6 +1674,22 @@ try {
       assert.equal(await page.locator('html').getAttribute("data-contrast"), "high");
       assert.equal(await page.locator('html').getAttribute("data-motion"), "reduced");
       assert.equal(await page.locator('html').getAttribute("data-blur"), before);
+      const preferences = page.locator('[data-key="preferences"]');
+      const surface = await preferences.evaluate(element => {
+        const card = getComputedStyle(element);
+        const heading = getComputedStyle(element.querySelector("h2"));
+        return {
+          corners: [card.borderTopLeftRadius, card.borderTopRightRadius, card.borderBottomLeftRadius, card.borderBottomRightRadius],
+          background: card.backgroundColor,
+          headingBackground: heading.backgroundColor,
+          backdrop: card.backdropFilter,
+        };
+      });
+      assert.ok(surface.corners.every(radius => Number.parseFloat(radius) >= 20),
+        "High contrast should keep the Preferences card rounded");
+      assert.ok(surface.background.startsWith("rgb("), "High contrast should still have an opaque surface");
+      assert.equal(surface.headingBackground, "rgba(0, 0, 0, 0)");
+      assert.equal(surface.backdrop, "none");
       await page.reload();
       await page.locator(selector("accessibility-appearance")).waitFor();
       assert.equal(await page.locator('html').getAttribute("data-contrast"), "high");
