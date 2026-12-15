@@ -131,7 +131,8 @@ progress::-webkit-progress-value { background: var(--md-sys-color-primary); bord
 .empty-state { flex-direction: column; gap: 16px; min-height: 180px; padding: 28px 20px; text-align: center; border-radius: 28px; background: var(--md-sys-color-surface-container); }
 .empty-state .icon { width: 36px; height: 36px; color: var(--md-sys-color-outline); }
 .loading-state { gap: 12px; min-height: 76px; }
-.toolbar { display: flex; align-items: center; gap: 4px; margin-block: 16px; min-width: 0; }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-block: 16px; min-width: 0; }
+.toolbar > * { min-width: 0; max-width: 100%; }
 .toolbar:first-child { margin-top: 0; }
 .search-field { display: flex; flex: 1; align-items: center; gap: 12px; padding: 0 16px; min-width: 0; min-height: 56px; border-radius: 28px; background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface-variant); }
 .search-field input { width: 100%; min-width: 0; height: 48px; background: transparent; border: 0; outline: none; }
@@ -293,7 +294,7 @@ body { isolation: isolate; background-color: var(--sky); }
 .runtime-overview h2 { letter-spacing: -.025em; }
 .runtime-overview:not(.danger) > div { text-shadow: 0 1px 3px #051e4180; }
 .metric, .mount-summary, .disclosure, .info-list, .row-list, .setting-list,
-.section > .setting-row, .empty-state, .storage-panel, .search-field, .kernel-diagnostic-surface {
+.section > .setting-row, .section > .list-row, .empty-state, .storage-panel, .search-field, .kernel-diagnostic-surface {
   background: var(--glass);
   border-radius: 26px;
   box-shadow: var(--glass-shadow), var(--glass-rim);
@@ -342,7 +343,7 @@ body { isolation: isolate; background-color: var(--sky); }
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   /* One filter per group. Keep the grid and its gaps clear. */
   :root[data-blur=on] :where(.metric, .mount-summary, .disclosure, .info-list, .setting-list,
-    .row-list, .section > .setting-row, .empty-state, .storage-panel, .toolbar, .kernel-diagnostic-surface,
+    .row-list, .section > .setting-row, .section > .list-row, .empty-state, .storage-panel, .toolbar, .kernel-diagnostic-surface,
     .page-heading md-icon-button, .actions, .segmented, #editor[open]):not(:where(.disclosure *, .row-list *, .setting-list *, .kernel-diagnostic-surface *, #editor *, #module-results .row-list)) {
     -webkit-backdrop-filter: blur(var(--card-blur,14px)) saturate(115%);
     backdrop-filter: blur(var(--card-blur,14px)) saturate(115%);
@@ -685,7 +686,7 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 :root[data-contrast=high] :focus-visible { outline: 2px solid var(--md-sys-color-on-surface); outline-offset: 2px; }
 .appearance-contrast-sample[data-sample-high=on] { border-color: currentColor; }
 .offline-help-text { white-space: pre-wrap; overflow-wrap: anywhere; max-block-size: min(52vh, 36rem); overflow: auto; font-family: inherit; }
-:root[data-contrast=high] :is(#editor,.module-row,.info-list,.setting-list,.row-list,.section > .setting-row,.empty-state,.storage-panel) {
+:root[data-contrast=high] :is(#editor,.module-row,.info-list,.setting-list,.row-list,.section > .setting-row,.section > .list-row,.empty-state,.storage-panel) {
   background: var(--md-sys-color-surface) !important;
   color: var(--md-sys-color-on-surface) !important;
   backdrop-filter: none !important;

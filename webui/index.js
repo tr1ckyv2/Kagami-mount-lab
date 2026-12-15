@@ -745,17 +745,12 @@ async function ensureEvasionFeature(key) {
   await api.saveConfig({ [key]: true });
 }
 
-async function addEvasionCamoRule() {
+function addEvasionCamoRule() {
   if (!configReady(state)) throw new Error(t('ui.saveBlocked'));
-  const generation = routeGeneration;
-  const [processResult, packageResult] = await Promise.allSettled([api.listRunningProcesses(), api.listInstalledPackages()]);
-  if (generation !== routeGeneration) return;
-  const processes = processResult.status === 'fulfilled' ? processResult.value : [];
-  const packages = packageResult.status === 'fulfilled' ? packageResult.value : [];
-  const processOptions = processes.map((item, index) => `<option value="${index}">${e(`${item.comm} · PID ${item.pid} · UID ${item.uid}`)}</option>`).join('');
-  const packageOptions = packages.map((item, index) => `<option value="${index}">${e(`${item.package} · UID ${item.uid}`)}</option>`).join('');
-  const body = `<label class="text-field"><span>Running process</span><select name="process"><option value="">${processes.length ? 'Select a process…' : 'No running processes listed'}</option>${processOptions}</select><small>Selecting a process fills UID and original comm.</small></label>
-    <label class="text-field"><span>Installed package</span><select name="package"><option value="">${packages.length ? 'Select a package…' : 'No installed packages listed'}</option>${packageOptions}</select><small>Selecting a package fills UID and the best available comm.</small></label>
+  let processes = [];
+  let packages = [];
+  const body = `<label class="text-field"><span>Running process</span><select name="process" disabled><option value="">Loading processes…</option></select><small>Selecting a process fills UID and original comm.</small></label>
+    <label class="text-field"><span>Installed package</span><select name="package" disabled><option value="">Loading packages…</option></select><small>Selecting a package fills UID and the best available comm.</small></label>
     ${textField('UID', '', { name: 'uid', type: 'number', placeholder: '10123' })}
     ${textField('Original comm', '', { name: 'orig_comm', placeholder: 'com.example.bro', hint: 'Matched exactly against /proc/<pid>/comm; at most 15 bytes.' })}
     ${textField('Masked comm', 'kworker/0:2', { name: 'masked_comm', placeholder: 'kworker/0:2', hint: 'Text shown instead of the original comm; at most 15 bytes.' })}
@@ -793,6 +788,21 @@ async function addEvasionCamoRule() {
     uidInput.value = String(item.uid);
     origInput.value = defaultOriginalComm(processes, item.uid, item.package);
     if (processSelect) processSelect.value = '';
+  });
+  void Promise.allSettled([api.listRunningProcesses(), api.listInstalledPackages()]).then(([processResult, packageResult]) => {
+    if (!current()) return;
+    processes = processResult.status === 'fulfilled' ? processResult.value : [];
+    packages = packageResult.status === 'fulfilled' ? packageResult.value : [];
+    if (processSelect) {
+      const processOptions = processes.map((item, index) => `<option value="${index}">${e(`${item.comm} · PID ${item.pid} · UID ${item.uid}`)}</option>`).join('');
+      processSelect.innerHTML = `<option value="">${processes.length ? 'Select a process…' : 'No running processes listed'}</option>${processOptions}`;
+      processSelect.disabled = false;
+    }
+    if (packageSelect) {
+      const packageOptions = packages.map((item, index) => `<option value="${index}">${e(`${item.package} · UID ${item.uid}`)}</option>`).join('');
+      packageSelect.innerHTML = `<option value="">${packages.length ? 'Select a package…' : 'No installed packages listed'}</option>${packageOptions}`;
+      packageSelect.disabled = false;
+    }
   });
 }
 
@@ -1314,7 +1324,7 @@ async function handleAction(target) {
   if (action === 'evasion-property-preset') {
     if (!configReady(state)) throw new Error(t('ui.saveBlocked'));
     confirmAction('evasion-property-preset', 'Add standard build properties',
-      'Adds the ZeroMount general build property preset (ro.debuggable, ro.secure, build tags, verified boot state and related properties) to stealth.profile. Existing rules with the same name are replaced.',
+      'Adds the Kagami Mount Lab general build property preset (ro.debuggable, ro.secure, build tags, verified boot state and related properties) to stealth.profile. Existing rules with the same name are replaced.',
       'evasion:property-preset', async () => {
         await ensureEvasionFeature('enable_property_spoof');
         await api.applyPropertyPreset();

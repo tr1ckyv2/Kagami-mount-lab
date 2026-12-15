@@ -2897,8 +2897,8 @@ int run_command_impl(output::Context& destination, Arguments args) {
                 return 0;
             }
         }
-        if (action == "property" && args.size() >= 4 && std::string_view(args[2]) == "preset") {
-            if (args.size() != 5 || std::string_view(args[3]) != "general") {
+        if (action == "property" && args.size() >= 3 && std::string_view(args[2]) == "preset") {
+            if (args.size() != 4 || std::string_view(args[3]) != "general") {
                 return fail("usage: kagamid evasion property preset general");
             }
             std::string error;
