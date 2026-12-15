@@ -1128,7 +1128,7 @@ void detail::finish_snapshot(SnapshotContext& context, const KasumiObservation& 
         decoded.enabled = observation.enabled;
         if (!decoded.ok) {
             decoded.error_code = "ambiguous_rule_encoding";
-            decoded.error = "cannot parse complete Kasumi rule snapshot";
+            decoded.error = "cannot parse complete Kasumi Next rule snapshot";
         }
         observed = &decoded;
     }

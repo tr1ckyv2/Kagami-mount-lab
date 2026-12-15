@@ -4,5 +4,5 @@ name=Kagami Mount Lab
 version=v0.1.9
 versionCode=10230
 author=Anatdx & tr1ckyv2
-description=Systemless hosts and module mounting with Kasumi, OverlayFS and Magic Mount.
+description=Systemless hosts and module mounting with Kasumi Next, OverlayFS and Magic Mount.
 updateJson=https://raw.githubusercontent.com/tr1ckyv2/Kagami-mount-lab/main/update.json

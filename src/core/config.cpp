@@ -666,7 +666,7 @@ bool merge_config_json(const std::string& path, const std::string& updates, std:
         return false;
     const auto patch = patch_document.root();
     if (patch.find("mount_hide_mode")) {
-        error = "mount_hide_mode was removed in Kasumi API 18";
+        error = "mount_hide_mode was removed in Kasumi Next API 18";
         return false;
     }
     if (patch.find("lkm_autoload")) {

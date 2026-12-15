@@ -492,7 +492,7 @@ int print_feature_diagnostics_json(output::Context& destination) {
         const bool enabled = supported && (enabled_mask & bit) != 0;
         std::string state;
         if (!available)
-            state = "Kasumi unavailable";
+            state = "Kasumi Next unavailable";
         else if (!supported)
             state = "not advertised by kernel";
         else if (!rules.ok)
@@ -674,7 +674,7 @@ bool mutate_policy_preserving_enabled(output::Context& destination,
     const auto capabilities = kasumi::control_capabilities();
     if (!capabilities.ok) {
         errno = capabilities.last_errno;
-        output::err(destination, "failed to query Kasumi policy capabilities\n");
+        output::err(destination, "failed to query Kasumi Next policy capabilities\n");
         return false;
     }
     (void)state;
@@ -876,7 +876,7 @@ int apply_config_file(output::Context& destination, const fs::path& path,
         return 0;
     }
     if (!kasumi::is_available()) {
-        output::err(destination, "Kasumi is unavailable\n");
+        output::err(destination, "Kasumi Next is unavailable\n");
         return 1;
     }
 
@@ -886,7 +886,7 @@ int apply_config_file(output::Context& destination, const fs::path& path,
     if (mount::kasumi::has_replayable_mappings() &&
         (kernel_state_lost || !mount::kasumi::is_active())) {
         if (!mount::refresh_kasumi_modules(config)) {
-            output::err(destination, "failed to replay persisted Kasumi configuration\n");
+            output::err(destination, "failed to replay persisted Kasumi Next configuration\n");
             return 1;
         }
         return print_policy_json(destination);
@@ -929,7 +929,7 @@ int apply_config_file(output::Context& destination, const fs::path& path,
     if (!kasumi::set_enabled(true)) {
         std::string cleanup_error;
         (void)mount::kasumi::disable_control_state(cleanup_error);
-        output::err(destination, "failed to enable Kasumi after config apply\n");
+        output::err(destination, "failed to enable Kasumi Next after config apply\n");
         return 1;
     }
     return print_policy_json(destination);
@@ -1176,8 +1176,8 @@ int print_kasumi_version_json(output::Context& destination) {
         "\"kernel_version\":", version.kernel_protocol, ",",
         "\"kasumi_available\":", (version.status == kasumi::Status::Available ? "true" : "false"),
         ",", "\"protocol_mismatch\":", (mismatch ? "true" : "false"), ",",
-        "\"mismatch_message\":", bounded::quoted(mismatch ? "Kasumi protocol mismatch" : ""), ",",
-        "\"active_modules\":");
+        "\"mismatch_message\":", bounded::quoted(mismatch ? "Kasumi Next protocol mismatch" : ""),
+        ",", "\"active_modules\":");
     print_string_array(destination, modules);
     output::out(destination,
                 ",\"mount_base\":", bounded::quoted(mount::storage::current_mirror_dir(config)),
@@ -1189,8 +1189,8 @@ int print_kasumi_rules_json(output::Context& destination) {
     const auto rules = kasumi::read_active_rules();
     if (!rules.ok) {
         errno = rules.last_errno != 0 ? rules.last_errno : EIO;
-        output::err(destination, "failed to read complete Kasumi rules: ", std::strerror(errno),
-                    '\n');
+        output::err(destination,
+                    "failed to read complete Kasumi Next rules: ", std::strerror(errno), '\n');
         return 1;
     }
     std::istringstream lines(rules.text);
@@ -1547,7 +1547,7 @@ int handle_api(output::Context& destination, Arguments args) {
     }
     if (sub == "hooks") {
         if (!kasumi::is_available()) {
-            output::err(destination, "Kasumi not available.\n");
+            output::err(destination, "Kasumi Next not available.\n");
             return 1;
         }
         output::out(destination, kasumi::hooks(), "\n");
@@ -1932,7 +1932,8 @@ int handle_module(output::Context& destination, Arguments args) {
             std::any_of(modules.begin(), modules.end(),
                         [&](const auto& module) { return module.id == id; });
         if (applicable && !mount::refresh_kasumi_modules(cfg)) {
-            output::err(destination, "settings saved, but failed to refresh Kasumi mappings\n");
+            output::err(destination,
+                        "settings saved, but failed to refresh Kasumi Next mappings\n");
             return 1;
         }
         output::out(destination, "{\"applied\":", applicable ? "true" : "false", "}\n");
@@ -2039,7 +2040,7 @@ int handle_module(output::Context& destination, Arguments args) {
         if (std::find(replayable.begin(), replayable.end(), id) == replayable.end()) {
             output::err(
                 destination,
-                "module was not assigned to Kasumi this boot; reboot to change its backend\n");
+                "module was not assigned to Kasumi Next this boot; reboot to change its backend\n");
             return 1;
         }
         const fs::path marker = data_dir() / "run" / "hot_unmounted" / id;
@@ -2062,7 +2063,7 @@ int handle_module(output::Context& destination, Arguments args) {
             } else if (!unmounting && existed) {
                 std::ofstream(marker, std::ios::trunc).put('\n');
             }
-            output::err(destination, "failed to refresh Kasumi mappings\n");
+            output::err(destination, "failed to refresh Kasumi Next mappings\n");
             return 1;
         }
         output::out(destination, "{\"ok\":true,\"module\":", bounded::quoted(id),
@@ -2227,7 +2228,8 @@ int handle_kasumi(output::Context& destination, Arguments args) {
     if (sub == "conflicts") {
         kasumi_conflicts_arg snapshot{};
         if (!kasumi::get_conflicts(snapshot)) {
-            output::err(destination, "cannot read Kasumi conflicts: ", std::strerror(errno), '\n');
+            output::err(destination, "cannot read Kasumi Next conflicts: ", std::strerror(errno),
+                        '\n');
             return 1;
         }
         output::out(destination, "{\"events\":[");
@@ -2251,8 +2253,8 @@ int handle_kasumi(output::Context& destination, Arguments args) {
             return 1;
         }
         if (!kasumi::acknowledge_conflicts(sequence)) {
-            output::err(destination, "cannot acknowledge Kasumi conflicts: ", std::strerror(errno),
-                        '\n');
+            output::err(destination,
+                        "cannot acknowledge Kasumi Next conflicts: ", std::strerror(errno), '\n');
             return 1;
         }
         return 0;
@@ -2272,7 +2274,7 @@ int handle_kasumi(output::Context& destination, Arguments args) {
         const std::string op = arg_or_default(args, 2, "");
         if (op == "clear") {
             if (!kasumi::clear_maps_rules()) {
-                output::err(destination, "failed to clear Kasumi maps rules\n");
+                output::err(destination, "failed to clear Kasumi Next maps rules\n");
                 return 1;
             }
             return 0;
@@ -2292,12 +2294,12 @@ int handle_kasumi(output::Context& destination, Arguments args) {
                 !parse_unsigned_long(std::string(std::string_view(args[4])), target_dev) ||
                 !parse_unsigned_long(std::string(std::string_view(args[5])), spoof_ino) ||
                 !parse_unsigned_long(std::string(std::string_view(args[6])), spoof_dev)) {
-                output::err(destination, "Kasumi maps values must be unsigned integers\n");
+                output::err(destination, "Kasumi Next maps values must be unsigned integers\n");
                 return 1;
             }
             if (!kasumi::add_maps_rule(target_ino, target_dev, spoof_ino, spoof_dev,
                                        std::string(std::string_view(args[7])))) {
-                output::err(destination, "failed to add Kasumi maps rule\n");
+                output::err(destination, "failed to add Kasumi Next maps rule\n");
                 return 1;
             }
             return 0;
@@ -2319,7 +2321,7 @@ int handle_kasumi(output::Context& destination, Arguments args) {
             }
             const auto current = kasumi::policy_snapshot();
             if (!current.state.ok) {
-                output::err(destination, "failed to read current Kasumi policy\n");
+                output::err(destination, "failed to read current Kasumi Next policy\n");
                 return 1;
             }
             const std::uint32_t flags = parse_policy_flags(args, 4, current.state.flags);
@@ -2330,7 +2332,7 @@ int handle_kasumi(output::Context& destination, Arguments args) {
                                        ? current.deny_uids
                                        : std::vector<std::uint32_t>{};
             return mutate_policy_preserving_enabled(
-                       destination, current.state, "set Kasumi policy owner",
+                       destination, current.state, "set Kasumi Next policy owner",
                        [&]() {
                            return kasumi::replace_policy(owner, flags,
                                                          {allow_uids.data(), allow_uids.size()},
@@ -2347,7 +2349,7 @@ int handle_kasumi(output::Context& destination, Arguments args) {
             }
             auto current = kasumi::policy_snapshot();
             if (!current.state.ok) {
-                output::err(destination, "failed to read current Kasumi policy\n");
+                output::err(destination, "failed to read current Kasumi Next policy\n");
                 return 1;
             }
             if (op == "allow") {
@@ -2358,7 +2360,7 @@ int handle_kasumi(output::Context& destination, Arguments args) {
                 current.deny_uids = std::move(uids);
             }
             return mutate_policy_preserving_enabled(
-                       destination, current.state, "set Kasumi policy " + op + " uid list",
+                       destination, current.state, "set Kasumi Next policy " + op + " uid list",
                        [&]() {
                            return kasumi::replace_policy(
                                current.state.owner, current.state.flags,
@@ -2376,7 +2378,7 @@ int handle_kasumi(output::Context& destination, Arguments args) {
             }
             auto current = kasumi::policy_snapshot();
             if (!current.state.ok) {
-                output::err(destination, "failed to read current Kasumi policy\n");
+                output::err(destination, "failed to read current Kasumi Next policy\n");
                 return 1;
             }
             if (list == kasumi::PolicyUidList::Allow || list == kasumi::PolicyUidList::All) {
@@ -2392,7 +2394,7 @@ int handle_kasumi(output::Context& destination, Arguments args) {
             }
             return mutate_policy_preserving_enabled(
                        destination, current.state,
-                       "clear Kasumi policy " + policy_uid_list_name(list) + " uid list",
+                       "clear Kasumi Next policy " + policy_uid_list_name(list) + " uid list",
                        [&]() {
                            return kasumi::replace_policy(
                                current.state.owner, current.state.flags,
@@ -2408,11 +2410,11 @@ int handle_kasumi(output::Context& destination, Arguments args) {
         if (op == "reset") {
             const auto current = kasumi::policy_snapshot();
             if (!current.state.ok) {
-                output::err(destination, "failed to read current Kasumi policy\n");
+                output::err(destination, "failed to read current Kasumi Next policy\n");
                 return 1;
             }
             return mutate_policy_preserving_enabled(destination, current.state,
-                                                    "reset Kasumi policy",
+                                                    "reset Kasumi Next policy",
                                                     []() { return kasumi::reset_policy(); })
                        ? 0
                        : 1;
@@ -2428,14 +2430,14 @@ int handle_kasumi(output::Context& destination, Arguments args) {
     }
     if (sub == "disable") {
         if (!kasumi::set_enabled(false)) {
-            output::err(destination, "failed to set Kasumi enabled state\n");
+            output::err(destination, "failed to set Kasumi Next enabled state\n");
             return 1;
         }
         return 0;
     }
     if (sub == "clear") {
         if (!kasumi::clear_rules()) {
-            output::err(destination, "failed to clear Kasumi rules\n");
+            output::err(destination, "failed to clear Kasumi Next rules\n");
             return 1;
         }
         mount::kasumi::invalidate_active_state();
@@ -2444,19 +2446,19 @@ int handle_kasumi(output::Context& destination, Arguments args) {
     if (sub == "hide-path" || sub == "delete-rule") {
         const std::string path = arg_or_default(args, 2, "");
         if (path.empty() || path.front() != '/') {
-            output::err(destination, "Kasumi path must be absolute\n");
+            output::err(destination, "Kasumi Next path must be absolute\n");
             return 1;
         }
         const bool ok = sub == "hide-path" ? kasumi::hide_path(path) : kasumi::delete_rule(path);
         if (!ok) {
-            output::err(destination, "failed to update Kasumi path rule\n");
+            output::err(destination, "failed to update Kasumi Next path rule\n");
             return 1;
         }
         return 0;
     }
     if (sub == "fix-mounts") {
         if (!kasumi::fix_mounts()) {
-            output::err(destination, "failed to reorder Kasumi mount ids\n");
+            output::err(destination, "failed to reorder Kasumi Next mount ids\n");
             return 1;
         }
         return 0;
@@ -2496,7 +2498,7 @@ int handle_kasumi(output::Context& destination, Arguments args) {
             ok = kasumi::set_selinux_guard(on);
         }
         if (!ok) {
-            output::err(destination, "failed to set Kasumi ", sub, "\n");
+            output::err(destination, "failed to set Kasumi Next ", sub, "\n");
             return 1;
         }
         return 0;
@@ -2510,8 +2512,9 @@ int handle_kasumi(output::Context& destination, Arguments args) {
 namespace {
 int handle_lkm(output::Context& destination, Arguments) {
     errno = EOPNOTSUPP;
-    output::err(destination,
-                "Embedded Kasumi is owned by YukiSU; external LKM management is unavailable\n");
+    output::err(
+        destination,
+        "Embedded Kasumi Next is owned by YukiSU; external LKM management is unavailable\n");
     return 1;
 }
 }  // namespace
@@ -2552,7 +2555,7 @@ int handle_lkm(output::Context& destination, Arguments args) {
     if (sub == "load") {
         const bool already_available = kasumi::is_available();
         if (!lkm::load()) {
-            output::err(destination, "failed to load Kasumi LKM: ", lkm::last_error(), "\n");
+            output::err(destination, "failed to load Kasumi Next LKM: ", lkm::last_error(), "\n");
             return 1;
         }
         return already_available ? 0 : apply_config_file(destination, config_file(), true);
@@ -2561,14 +2564,14 @@ int handle_lkm(output::Context& destination, Arguments args) {
         if (lkm::unload(sub != "force-unload")) {
             return 0;
         }
-        output::err(destination, "failed to unload Kasumi LKM: ", lkm::last_error(), "\n");
+        output::err(destination, "failed to unload Kasumi Next LKM: ", lkm::last_error(), "\n");
         return 1;
     }
     if (sub == "autoload") {
         const bool enabled = lkm::get_autoload();
         const bool already_available = kasumi::is_available();
         if (!lkm::autoload()) {
-            output::err(destination, "Kasumi LKM autoload failed: ", lkm::last_error(), "\n");
+            output::err(destination, "Kasumi Next LKM autoload failed: ", lkm::last_error(), "\n");
             return 1;
         }
         if (!enabled) {

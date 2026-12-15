@@ -351,7 +351,7 @@ std::vector<BackendStatus> backend_statuses(const ::kagami::kasumi::VersionInfo&
     magic_detail << "Magisk-style systemless mount; live mounts=" << magic_mounts;
 
     return {
-        {BackendKind::Kasumi, "Kasumi", kasumi_available, true, kasumi_detail.str()},
+        {BackendKind::Kasumi, "Kasumi Next", kasumi_available, true, kasumi_detail.str()},
         {BackendKind::Overlayfs, "OverlayFS", overlayfs_available, false,
          overlayfs_available ? "overlay filesystem registered"
                              : "overlay filesystem is not registered"},
@@ -573,7 +573,8 @@ MountReport mount_all_enabled_impl(const Config& config) {
     // setting (including the legacy-file migration) and is a no-op when disabled.
 #if !defined(KAGAMI_EMBEDDED)
     if (!lkm::autoload()) {
-        fsutil::mlog("Kasumi LKM autoload failed: " + lkm::last_error(), logging::Level::Warning);
+        fsutil::mlog("Kasumi Next LKM autoload failed: " + lkm::last_error(),
+                     logging::Level::Warning);
     }
 #endif
 
@@ -639,8 +640,9 @@ MountReport mount_all_enabled_impl(const Config& config) {
                           : "✅ Bootloop protection tripped · ⚠️ Cleanup failed · ❌ Hosts skipped");
         report.ok = deactivate_ok;
         report.detail =
-            deactivate_ok ? "mounting disabled by bootloop protection; run 'kagamid recovery reset'"
-                          : "mounting disabled, but Kasumi cleanup failed (see controller log)";
+            deactivate_ok
+                ? "mounting disabled by bootloop protection; run 'kagamid recovery reset'"
+                : "mounting disabled, but Kasumi Next cleanup failed (see controller log)";
         fsutil::mlog(report.detail,
                      deactivate_ok ? logging::Level::Warning : logging::Level::Error);
         return report;
@@ -664,7 +666,8 @@ MountReport mount_all_enabled_impl(const Config& config) {
             deactivate_ok
                 ? "bootloop protection tripped after " + std::to_string(attempts) +
                       " unconfirmed boots; mounting disabled (run 'kagamid recovery reset')"
-                : "bootloop protection tripped, but Kasumi cleanup failed (see controller log)";
+                : "bootloop protection tripped, but Kasumi Next cleanup failed (see controller "
+                  "log)";
         fsutil::mlog(report.detail,
                      deactivate_ok ? logging::Level::Warning : logging::Level::Error);
         return report;
@@ -910,7 +913,7 @@ MountReport mount_all_enabled_impl(const Config& config) {
         }
         card << " · " << indicator << ' ' << name << " ×" << count;
     };
-    append_backend("Kasumi", kasumi_set.size(), manage_kasumi, kasumi_ok);
+    append_backend("Kasumi Next", kasumi_set.size(), manage_kasumi, kasumi_ok);
     append_backend("OverlayFS", overlay_set.size(), !overlay_set.empty(), non_kasumi_mounts_ok);
     append_backend("Magic Mount", magic_set.size(), !magic_set.empty(), non_kasumi_mounts_ok);
 
@@ -969,7 +972,7 @@ bool refresh_kasumi_modules_impl(const Config& config) {
     const auto replayable = kasumi::replayable_module_ids();
     if (replayable.empty()) {
         fsutil::mlog("kasumi: refusing post-boot mapping replay without a "
-                     "Kasumi-owned boot plan",
+                     "Kasumi Next-owned boot plan",
                      logging::Level::Error);
         return false;
     }

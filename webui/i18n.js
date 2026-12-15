@@ -86,16 +86,16 @@ const factories = {
       "status": "Status",
       "config": "Config",
       "modules": "Modules",
-      "kasumi": "Kasumi",
+      "kasumi": "Kasumi Next",
       "logs": "Logs",
       "info": "Info"
     },
     "kasumi": {
-      "title": "Kasumi Management",
+      "title": "Kasumi Next Management",
       "subtitle": "Manage Kernel Spoofing and Hide Rules",
       "lkm": {
-        "title": "Kasumi Kernel Module (LKM)",
-        "desc": "Load/unload the Kasumi kernel module. Autoload controls boot-time loading.",
+        "title": "Kasumi Next Kernel Module (LKM)",
+        "desc": "Load/unload the Kasumi Next kernel module. Autoload controls boot-time loading.",
         "loaded": "Loaded",
         "notLoaded": "Not Loaded",
         "autoload": "Autoload at boot",
@@ -117,7 +117,7 @@ const factories = {
       },
       "hooks": {
         "title": "Kernel Hooks",
-        "desc": "Kasumi LKM hook status (tracepoint, ftrace, kretprobe)"
+        "desc": "Kasumi Next LKM hook status (tracepoint, ftrace, kretprobe)"
       }
     },
     "status": {
@@ -128,7 +128,7 @@ const factories = {
       "systemInfo": "System Information",
       "kernel": "Kernel",
       "selinux": "SELinux",
-      "kasumiMismatch": "Kasumi Protocol Mismatch",
+      "kasumiMismatch": "Kasumi Next Protocol Mismatch",
       "mountBase": "Mount Base",
       "mountBaseNone": "None",
       "notSupported": "Not Supported",
@@ -153,7 +153,7 @@ const factories = {
       "tempDir": "Temporary Directory",
       "tempDirDefault": "Default directory, may have module restrictions",
       "tempDirDebug": "Temporary directory used by Magisk",
-      "tempDirDevice": "⚠️ fewest restrictions, Do NOT use without Kasumi enabled!",
+      "tempDirDevice": "⚠️ fewest restrictions, Do NOT use without Kasumi Next enabled!",
       "tempDirCustom": "Custom Path",
       "tempDirCustomDesc": "Enter custom directory path",
       "mountSource": "Mount Source",
@@ -181,7 +181,7 @@ const factories = {
       "enableStatfsSpoofDesc": "Spoof statfs f_type for hidden overlay mounts",
       "enableSelinuxFix": "SELinux Guard",
       "enableSelinuxFixDesc": "Experimental bounded timing compensation for SELinux context writes",
-      "enableKasumi": "Enable Kasumi",
+      "enableKasumi": "Enable Kasumi Next",
       "enableKernelDebug": "Show Kernel Debug Logs",
       "partitions": "Custom Partitions",
       "scanPartitions": "Auto Scan",
@@ -200,7 +200,7 @@ const factories = {
       "search": "Search modules...",
       "filterAll": "All",
       "filterAuto": "Auto",
-      "filterKagamifs": "Kasumi",
+      "filterKagamifs": "Kasumi Next",
       "filterOverlay": "Overlay",
       "filterMagic": "Magic",
       "noModules": "No modules found",
@@ -210,7 +210,7 @@ const factories = {
       "mountSuccess": "Mounted",
       "mode": "Mode",
       "modeAuto": "Auto",
-      "modeKagamifs": "Kasumi",
+      "modeKagamifs": "Kasumi Next",
       "modeOverlay": "OverlayFS",
       "modeMagic": "Magic Mount",
       "modeNone": "Not Mounted",
@@ -281,7 +281,7 @@ const factories = {
       "quickAdd": "Quick Add Common Paths:",
       "yourRules": "Your Hide Rules",
       "allRules": "All Active Rules",
-      "allRulesHint": "Shows the path, merge, and spoof rules currently reported by Kasumi.",
+      "allRulesHint": "Shows the path, merge, and spoof rules currently reported by Kasumi Next.",
       "loading": "Loading...",
       "noUserRules": "No user-defined hide rules yet",
       "noUserRulesHint": "Add paths above to hide them from all processes",
@@ -326,7 +326,7 @@ const factories = {
         "info": "Info"
       },
       "overview": {
-        "kasumiActive": "Kasumi Active",
+        "kasumiActive": "Kasumi Next Active",
         "totalModules": "Scanned modules",
         "userRulesFoot": "User rules {count}",
         "runtimeStatus": "Runtime Status",
@@ -344,7 +344,7 @@ const factories = {
       },
       "modules": {
         "orchestration": "Module Orchestration",
-        "kasumiActive": "Kasumi Active",
+        "kasumiActive": "Kasumi Next Active",
         "conflictsDetected": "{count} conflicts detected",
         "noDescription": "No description",
         "unknownVersion": "unknown version",
@@ -381,7 +381,7 @@ const factories = {
       },
       "warning": {
         "title": "Experimental Notice",
-        "headline": "Kasumi is still experimental",
+        "headline": "Kasumi Next is still experimental",
         "body": "Incorrect kernel implementations, config drift, or incomplete hooks can still hurt performance and stability.",
         "wait": "Wait {seconds}s",
         "ack": "I understand"
@@ -441,16 +441,16 @@ const factories = {
       "status": "状态",
       "config": "配置",
       "modules": "模块",
-      "kasumi": "Kasumi",
+      "kasumi": "Kasumi Next",
       "logs": "日志",
       "info": "关于"
     },
     "kasumi": {
-      "title": "Kasumi 管理",
+      "title": "Kasumi Next 管理",
       "subtitle": "管理内核伪装与隐藏规则",
       "lkm": {
-        "title": "Kasumi 内核模块 (LKM)",
-        "desc": "加载/卸载 Kasumi 内核模块。开机自启控制启动时是否自动加载。",
+        "title": "Kasumi Next 内核模块 (LKM)",
+        "desc": "加载/卸载 Kasumi Next 内核模块。开机自启控制启动时是否自动加载。",
         "loaded": "已加载",
         "notLoaded": "未加载",
         "autoload": "开机自动加载",
@@ -472,7 +472,7 @@ const factories = {
       },
       "hooks": {
         "title": "内核 Hooks",
-        "desc": "Kasumi LKM 内核钩子状态（tracepoint、ftrace、kretprobe）"
+        "desc": "Kasumi Next LKM 内核钩子状态（tracepoint、ftrace、kretprobe）"
       }
     },
     "status": {
@@ -482,7 +482,7 @@ const factories = {
       "partitions": "活跃分区",
       "systemInfo": "系统信息",
       "kernel": "内核",
-      "kasumiMismatch": "Kasumi 协议不匹配",
+      "kasumiMismatch": "Kasumi Next 协议不匹配",
       "selinux": "SELinux",
       "mountBase": "挂载源",
       "mountBaseNone": "无",
@@ -508,7 +508,7 @@ const factories = {
       "tempDir": "临时目录",
       "tempDirDefault": "默认目录，可能会有模块受限",
       "tempDirDebug": "Magisk 使用的临时目录",
-      "tempDirDevice": "⚠️ 限制最少，未启用 Kasumi 切勿使用！",
+      "tempDirDevice": "⚠️ 限制最少，未启用 Kasumi Next 切勿使用！",
       "tempDirCustom": "自定义路径",
       "tempDirCustomDesc": "输入自定义目录路径",
       "mountSource": "挂载源",
@@ -536,7 +536,7 @@ const factories = {
       "enableStatfsSpoofDesc": "伪装隐藏 overlay 挂载的 statfs f_type",
       "enableSelinuxFix": "SELinux Guard",
       "enableSelinuxFixDesc": "对 SELinux context 写入进行有界时序补偿（实验性）",
-      "enableKasumi": "启用 Kasumi",
+      "enableKasumi": "启用 Kasumi Next",
       "enableKernelDebug": "显示内核调试日志",
       "partitions": "自定义分区",
       "scanPartitions": "自动扫描",
@@ -555,7 +555,7 @@ const factories = {
       "search": "搜索模块...",
       "filterAll": "全部",
       "filterAuto": "自动",
-      "filterKagamifs": "Kasumi",
+      "filterKagamifs": "Kasumi Next",
       "filterOverlay": "OverlayFS",
       "filterMagic": "Magic Mount",
       "noModules": "未找到模块",
@@ -565,7 +565,7 @@ const factories = {
       "mountSuccess": "已挂载",
       "mode": "模式",
       "modeAuto": "自动",
-      "modeKagamifs": "Kasumi",
+      "modeKagamifs": "Kasumi Next",
       "modeOverlay": "OverlayFS",
       "modeMagic": "Magic Mount",
       "modeNone": "不挂载",
@@ -636,7 +636,7 @@ const factories = {
       "quickAdd": "快速添加常用路径：",
       "yourRules": "您的隐藏规则",
       "allRules": "所有激活的规则",
-      "allRulesHint": "显示 Kasumi 当前报告的路径、合并与伪装规则。",
+      "allRulesHint": "显示 Kasumi Next 当前报告的路径、合并与伪装规则。",
       "loading": "加载中...",
       "noUserRules": "还没有用户定义的隐藏规则",
       "noUserRulesHint": "在上方添加路径以对所有进程隐藏",
@@ -681,7 +681,7 @@ const factories = {
         "info": "信息"
       },
       "overview": {
-        "kasumiActive": "Kasumi 活跃模块",
+        "kasumiActive": "Kasumi Next 活跃模块",
         "totalModules": "扫描到的模块",
         "userRulesFoot": "用户规则 {count} 条",
         "runtimeStatus": "运行状态",
@@ -699,7 +699,7 @@ const factories = {
       },
       "modules": {
         "orchestration": "模块编排",
-        "kasumiActive": "Kasumi 活跃",
+        "kasumiActive": "Kasumi Next 活跃",
         "conflictsDetected": "检测到 {count} 个冲突",
         "noDescription": "暂无描述",
         "unknownVersion": "未知版本",
@@ -736,7 +736,7 @@ const factories = {
       },
       "warning": {
         "title": "实验性提示",
-        "headline": "Kasumi 仍然是实验性能力",
+        "headline": "Kasumi Next 仍然是实验性能力",
         "body": "错误的内核实现、配置漂移或不完整 hook 仍可能带来性能下降与稳定性问题。",
         "wait": "请等待 {seconds}s",
         "ack": "我知道了"
@@ -796,16 +796,16 @@ const factories = {
       "status": "狀態",
       "config": "設定",
       "modules": "模組",
-      "kasumi": "Kasumi",
+      "kasumi": "Kasumi Next",
       "logs": "日誌",
       "info": "關於"
     },
     "kasumi": {
-      "title": "Kasumi 管理",
+      "title": "Kasumi Next 管理",
       "subtitle": "管理核心偽裝與隱藏規則",
       "lkm": {
-        "title": "Kasumi 核心模組 (LKM)",
-        "desc": "載入/卸載 Kasumi 核心模組。開機自啟控制啟動時是否自動載入。",
+        "title": "Kasumi Next 核心模組 (LKM)",
+        "desc": "載入/卸載 Kasumi Next 核心模組。開機自啟控制啟動時是否自動載入。",
         "loaded": "已載入",
         "notLoaded": "未載入",
         "autoload": "開機自動載入",
@@ -827,7 +827,7 @@ const factories = {
       },
       "hooks": {
         "title": "內核 Hooks",
-        "desc": "Kasumi LKM 內核鉤子狀態（tracepoint、ftrace、kretprobe）"
+        "desc": "Kasumi Next LKM 內核鉤子狀態（tracepoint、ftrace、kretprobe）"
       }
     },
     "status": {
@@ -837,7 +837,7 @@ const factories = {
       "partitions": "活躍分區",
       "systemInfo": "系統資訊",
       "kernel": "核心",
-      "kasumiMismatch": "Kasumi 協定不符",
+      "kasumiMismatch": "Kasumi Next 協定不符",
       "selinux": "SELinux",
       "mountBase": "載入點",
       "mountBaseNone": "無",
@@ -863,7 +863,7 @@ const factories = {
       "tempDir": "暫存目錄",
       "tempDirDefault": "預設目錄，可能會有模組受限",
       "tempDirDebug": "Magisk 使用的暫存目錄",
-      "tempDirDevice": "⚠️ 限制最少，沒有啟用 Kasumi 切勿使用！",
+      "tempDirDevice": "⚠️ 限制最少，沒有啟用 Kasumi Next 切勿使用！",
       "tempDirCustom": "自訂路徑",
       "tempDirCustomDesc": "輸入自訂目錄路徑",
       "mountSource": "掛載來源",
@@ -891,7 +891,7 @@ const factories = {
       "enableStatfsSpoofDesc": "偽裝隱藏 overlay 掛載的 statfs f_type",
       "enableSelinuxFix": "SELinux Guard",
       "enableSelinuxFixDesc": "對 SELinux context 寫入進行有界時序補償（實驗性）",
-      "enableKasumi": "啟用 Kasumi",
+      "enableKasumi": "啟用 Kasumi Next",
       "enableKernelDebug": "顯示核心除錯日誌",
       "partitions": "自訂分區",
       "scanPartitions": "自動掃描",
@@ -910,7 +910,7 @@ const factories = {
       "search": "搜尋模組...",
       "filterAll": "全部",
       "filterAuto": "自動",
-      "filterKagamifs": "Kasumi",
+      "filterKagamifs": "Kasumi Next",
       "filterOverlay": "OverlayFS",
       "filterMagic": "Magic Mount",
       "noModules": "未找到模組",
@@ -920,7 +920,7 @@ const factories = {
       "mountSuccess": "已掛載",
       "mode": "模式",
       "modeAuto": "自動",
-      "modeKagamifs": "Kasumi",
+      "modeKagamifs": "Kasumi Next",
       "modeOverlay": "OverlayFS",
       "modeMagic": "Magic Mount",
       "modeNone": "不掛載",
@@ -991,7 +991,7 @@ const factories = {
       "quickAdd": "快速新增常用路徑：",
       "yourRules": "您的隱藏規則",
       "allRules": "所有啟用的規則",
-      "allRulesHint": "顯示 Kasumi 目前回報的路徑、合併與偽裝規則。",
+      "allRulesHint": "顯示 Kasumi Next 目前回報的路徑、合併與偽裝規則。",
       "loading": "載入中...",
       "noUserRules": "還沒有用戶定義的隱藏規則",
       "noUserRulesHint": "在上方新增路徑以對所有進程隱藏",
@@ -1036,7 +1036,7 @@ const factories = {
         "info": "資訊"
       },
       "overview": {
-        "kasumiActive": "Kasumi 啟用模組",
+        "kasumiActive": "Kasumi Next 啟用模組",
         "totalModules": "已掃描模組",
         "userRulesFoot": "使用者規則 {count} 條",
         "runtimeStatus": "運行狀態",
@@ -1054,7 +1054,7 @@ const factories = {
       },
       "modules": {
         "orchestration": "模組編排",
-        "kasumiActive": "Kasumi 啟用",
+        "kasumiActive": "Kasumi Next 啟用",
         "conflictsDetected": "偵測到 {count} 個衝突",
         "noDescription": "暫無描述",
         "unknownVersion": "未知版本",
@@ -1091,7 +1091,7 @@ const factories = {
       },
       "warning": {
         "title": "實驗性提示",
-        "headline": "Kasumi 仍然是實驗性能力",
+        "headline": "Kasumi Next 仍然是實驗性能力",
         "body": "錯誤的核心實作、設定漂移或不完整 hook 仍可能帶來效能下降與穩定性問題。",
         "wait": "請等待 {seconds}s",
         "ack": "我知道了"
@@ -1151,16 +1151,16 @@ const factories = {
       "status": "État",
       "config": "Config",
       "modules": "Modules",
-      "kasumi": "Kasumi",
+      "kasumi": "Kasumi Next",
       "logs": "Journaux",
       "info": "À propos"
     },
     "kasumi": {
-      "title": "Kasumi Management",
+      "title": "Kasumi Next Management",
       "subtitle": "Manage Kernel Spoofing and Hide Rules",
       "lkm": {
-        "title": "Module noyau Kasumi (LKM)",
-        "desc": "Charger/décharger le module noyau Kasumi. Autoload contrôle le chargement au démarrage.",
+        "title": "Module noyau Kasumi Next (LKM)",
+        "desc": "Charger/décharger le module noyau Kasumi Next. Autoload contrôle le chargement au démarrage.",
         "loaded": "Chargé",
         "notLoaded": "Non chargé",
         "autoload": "Chargement au démarrage",
@@ -1182,7 +1182,7 @@ const factories = {
       },
       "hooks": {
         "title": "Hooks du noyau",
-        "desc": "État des hooks Kasumi LKM (tracepoint, ftrace, kretprobe)"
+        "desc": "État des hooks Kasumi Next LKM (tracepoint, ftrace, kretprobe)"
       }
     },
     "status": {
@@ -1192,7 +1192,7 @@ const factories = {
       "partitions": "Partitions actives",
       "systemInfo": "Infos système",
       "kernel": "Noyau",
-      "kasumiMismatch": "Mismatch protocole Kasumi",
+      "kasumiMismatch": "Mismatch protocole Kasumi Next",
       "selinux": "SELinux",
       "mountBase": "Base de montage",
       "mountBaseNone": "Aucune",
@@ -1218,7 +1218,7 @@ const factories = {
       "tempDir": "Répertoire temporaire",
       "tempDirDefault": "Répertoire par défaut, peut avoir des restrictions de module",
       "tempDirDebug": "Répertoire temporaire utilisé par Magisk",
-      "tempDirDevice": "⚠️ moins de restrictions, Ne PAS utiliser sans Kasumi activé !",
+      "tempDirDevice": "⚠️ moins de restrictions, Ne PAS utiliser sans Kasumi Next activé !",
       "tempDirCustom": "Chemin personnalisé",
       "tempDirCustomDesc": "Entrez le chemin du répertoire personnalisé",
       "mountSource": "Source de montage",
@@ -1246,7 +1246,7 @@ const factories = {
       "enableStatfsSpoofDesc": "Usurper le f_type statfs des montages overlay masqués",
       "enableSelinuxFix": "SELinux Guard",
       "enableSelinuxFixDesc": "Compensation temporelle bornée expérimentale des écritures de contexte SELinux",
-      "enableKasumi": "Activer Kasumi (Protocole 11+)",
+      "enableKasumi": "Activer Kasumi Next (Protocole 11+)",
       "enableKernelDebug": "Logs de débogage noyau",
       "partitions": "Partitions personnalisées",
       "scanPartitions": "Scan auto",
@@ -1265,7 +1265,7 @@ const factories = {
       "search": "Rechercher...",
       "filterAll": "Tous",
       "filterAuto": "Auto",
-      "filterKagamifs": "Kasumi",
+      "filterKagamifs": "Kasumi Next",
       "filterOverlay": "OverlayFS",
       "filterMagic": "Magic",
       "noModules": "Aucun module",
@@ -1275,7 +1275,7 @@ const factories = {
       "mountSuccess": "Monté",
       "mode": "Mode",
       "modeAuto": "Auto",
-      "modeKagamifs": "Kasumi",
+      "modeKagamifs": "Kasumi Next",
       "modeOverlay": "OverlayFS",
       "modeMagic": "Magic",
       "modeNone": "Non monté",
@@ -1344,7 +1344,7 @@ const factories = {
       "quickAdd": "Ajouter rapidement des chemins communs :",
       "yourRules": "Vos règles de masquage",
       "allRules": "Toutes les règles actives",
-      "allRulesHint": "Affiche les règles de chemin, de fusion et d’usurpation actuellement signalées par Kasumi.",
+      "allRulesHint": "Affiche les règles de chemin, de fusion et d’usurpation actuellement signalées par Kasumi Next.",
       "loading": "Chargement...",
       "noUserRules": "Aucune règle de masquage définie par l'utilisateur",
       "noUserRulesHint": "Ajoutez des chemins ci-dessus pour les masquer de tous les processus",
@@ -1389,7 +1389,7 @@ const factories = {
         "info": "Info"
       },
       "overview": {
-        "kasumiActive": "Kasumi Active",
+        "kasumiActive": "Kasumi Next Active",
         "totalModules": "Scanned modules",
         "userRulesFoot": "User rules {count}",
         "runtimeStatus": "Runtime Status",
@@ -1407,7 +1407,7 @@ const factories = {
       },
       "modules": {
         "orchestration": "Module Orchestration",
-        "kasumiActive": "Kasumi Active",
+        "kasumiActive": "Kasumi Next Active",
         "conflictsDetected": "{count} conflicts detected",
         "noDescription": "No description",
         "unknownVersion": "unknown version",
@@ -1441,7 +1441,7 @@ const factories = {
       },
       "warning": {
         "title": "Experimental Notice",
-        "headline": "Kasumi is still experimental",
+        "headline": "Kasumi Next is still experimental",
         "body": "Incorrect kernel implementations, config drift, or incomplete hooks can still hurt performance and stability.",
         "wait": "Wait {seconds}s",
         "ack": "I understand"
@@ -1501,16 +1501,16 @@ const factories = {
       "status": "Estado",
       "config": "Config",
       "modules": "Módulos",
-      "kasumi": "Kasumi",
+      "kasumi": "Kasumi Next",
       "logs": "Logs",
       "info": "Info"
     },
     "kasumi": {
-      "title": "Kasumi Management",
+      "title": "Kasumi Next Management",
       "subtitle": "Manage Kernel Spoofing and Hide Rules",
       "lkm": {
-        "title": "Módulo kernel Kasumi (LKM)",
-        "desc": "Cargar/descargar el módulo kernel Kasumi. Autoload controla la carga al arranque.",
+        "title": "Módulo kernel Kasumi Next (LKM)",
+        "desc": "Cargar/descargar el módulo kernel Kasumi Next. Autoload controla la carga al arranque.",
         "loaded": "Cargado",
         "notLoaded": "No cargado",
         "autoload": "Carga al arranque",
@@ -1532,7 +1532,7 @@ const factories = {
       },
       "hooks": {
         "title": "Hooks del kernel",
-        "desc": "Estado de hooks Kasumi LKM (tracepoint, ftrace, kretprobe)"
+        "desc": "Estado de hooks Kasumi Next LKM (tracepoint, ftrace, kretprobe)"
       }
     },
     "status": {
@@ -1542,7 +1542,7 @@ const factories = {
       "partitions": "Particiones activas",
       "systemInfo": "Info del sistema",
       "kernel": "Núcleo",
-      "kasumiMismatch": "Mismatch protocolo Kasumi",
+      "kasumiMismatch": "Mismatch protocolo Kasumi Next",
       "selinux": "SELinux",
       "mountBase": "Base de montaje",
       "mountBaseNone": "Ninguna",
@@ -1568,7 +1568,7 @@ const factories = {
       "tempDir": "Directorio temporal",
       "tempDirDefault": "Directorio predeterminado, puede tener restricciones de módulo",
       "tempDirDebug": "Directorio temporal usado por Magisk",
-      "tempDirDevice": "⚠️ menos restricciones, ¡NO usar sin Kasumi habilitado!",
+      "tempDirDevice": "⚠️ menos restricciones, ¡NO usar sin Kasumi Next habilitado!",
       "tempDirCustom": "Ruta personalizada",
       "tempDirCustomDesc": "Ingrese la ruta del directorio personalizado",
       "mountSource": "Fuente de montaje",
@@ -1596,7 +1596,7 @@ const factories = {
       "enableStatfsSpoofDesc": "Suplantar el f_type de statfs para montajes overlay ocultos",
       "enableSelinuxFix": "SELinux Guard",
       "enableSelinuxFixDesc": "Compensación temporal acotada experimental para escrituras de contexto SELinux",
-      "enableKasumi": "Habilitar Kasumi",
+      "enableKasumi": "Habilitar Kasumi Next",
       "enableKernelDebug": "Logs de depuración del kernel",
       "partitions": "Particiones",
       "scanPartitions": "Escaneo auto",
@@ -1615,7 +1615,7 @@ const factories = {
       "search": "Buscar...",
       "filterAll": "Todos",
       "filterAuto": "Auto",
-      "filterKagamifs": "Kasumi",
+      "filterKagamifs": "Kasumi Next",
       "filterOverlay": "OverlayFS",
       "filterMagic": "Magic",
       "noModules": "Sin módulos",
@@ -1625,7 +1625,7 @@ const factories = {
       "mountSuccess": "Montado",
       "mode": "Modo",
       "modeAuto": "Auto",
-      "modeKagamifs": "Kasumi",
+      "modeKagamifs": "Kasumi Next",
       "modeOverlay": "OverlayFS",
       "modeMagic": "Magic",
       "modeNone": "Sin montar",
@@ -1694,7 +1694,7 @@ const factories = {
       "quickAdd": "Agregar rápidamente rutas comunes:",
       "yourRules": "Sus reglas de ocultación",
       "allRules": "Todas las reglas activas",
-      "allRulesHint": "Muestra las reglas de ruta, fusión y suplantación que Kasumi informa actualmente.",
+      "allRulesHint": "Muestra las reglas de ruta, fusión y suplantación que Kasumi Next informa actualmente.",
       "loading": "Cargando...",
       "noUserRules": "Aún no hay reglas de ocultación definidas por el usuario",
       "noUserRulesHint": "Agregue rutas arriba para ocultarlas de todos los procesos",
@@ -1734,7 +1734,7 @@ const factories = {
         "info": "Info"
       },
       "overview": {
-        "kasumiActive": "Kasumi Active",
+        "kasumiActive": "Kasumi Next Active",
         "totalModules": "Scanned modules",
         "userRulesFoot": "User rules {count}",
         "runtimeStatus": "Runtime Status",
@@ -1752,7 +1752,7 @@ const factories = {
       },
       "modules": {
         "orchestration": "Module Orchestration",
-        "kasumiActive": "Kasumi Active",
+        "kasumiActive": "Kasumi Next Active",
         "conflictsDetected": "{count} conflicts detected",
         "noDescription": "No description",
         "unknownVersion": "unknown version",
@@ -1786,7 +1786,7 @@ const factories = {
       },
       "warning": {
         "title": "Experimental Notice",
-        "headline": "Kasumi is still experimental",
+        "headline": "Kasumi Next is still experimental",
         "body": "Incorrect kernel implementations, config drift, or incomplete hooks can still hurt performance and stability.",
         "wait": "Wait {seconds}s",
         "ack": "I understand"
@@ -1846,16 +1846,16 @@ const factories = {
       "status": "Статус",
       "config": "Конфиг",
       "modules": "Модули",
-      "kasumi": "Kasumi",
+      "kasumi": "Kasumi Next",
       "logs": "Логи",
       "info": "Инфо"
     },
     "kasumi": {
-      "title": "Kasumi Management",
+      "title": "Kasumi Next Management",
       "subtitle": "Manage Kernel Spoofing and Hide Rules",
       "lkm": {
-        "title": "Модуль ядра Kasumi (LKM)",
-        "desc": "Загрузить/выгрузить модуль ядра Kasumi. Autoload управляет загрузкой при загрузке.",
+        "title": "Модуль ядра Kasumi Next (LKM)",
+        "desc": "Загрузить/выгрузить модуль ядра Kasumi Next. Autoload управляет загрузкой при загрузке.",
         "loaded": "Загружен",
         "notLoaded": "Не загружен",
         "autoload": "Загрузка при загрузке",
@@ -1877,7 +1877,7 @@ const factories = {
       },
       "hooks": {
         "title": "Ядерные Hooks",
-        "desc": "Состояние хуков Kasumi LKM (tracepoint, ftrace, kretprobe)"
+        "desc": "Состояние хуков Kasumi Next LKM (tracepoint, ftrace, kretprobe)"
       }
     },
     "status": {
@@ -1887,7 +1887,7 @@ const factories = {
       "partitions": "Разделы",
       "systemInfo": "Инфо системы",
       "kernel": "Ядро",
-      "kasumiMismatch": "Протокол Kasumi",
+      "kasumiMismatch": "Протокол Kasumi Next",
       "selinux": "SELinux",
       "mountBase": "База",
       "mountBaseNone": "Нет",
@@ -1913,7 +1913,7 @@ const factories = {
       "tempDir": "Temp каталог",
       "tempDirDefault": "Каталог по умолчанию, могут быть ограничения модулей",
       "tempDirDebug": "Временный каталог, используемый Magisk",
-      "tempDirDevice": "⚠️ Меньше ограничений. НЕ используйте без включенного Kasumi!",
+      "tempDirDevice": "⚠️ Меньше ограничений. НЕ используйте без включенного Kasumi Next!",
       "tempDirCustom": "Пользовательский путь",
       "tempDirCustomDesc": "Введите путь к пользовательскому каталогу",
       "mountSource": "Источник",
@@ -1941,7 +1941,7 @@ const factories = {
       "enableStatfsSpoofDesc": "Подменять statfs f_type для скрытых overlay-монтирований",
       "enableSelinuxFix": "SELinux Guard",
       "enableSelinuxFixDesc": "Экспериментальная компенсация времени записи контекста SELinux с ограниченной задержкой",
-      "enableKasumi": "Включить Kasumi",
+      "enableKasumi": "Включить Kasumi Next",
       "enableKernelDebug": "Debug логи ядра",
       "partitions": "Разделы",
       "scanPartitions": "Авто-скан",
@@ -1960,7 +1960,7 @@ const factories = {
       "search": "Поиск...",
       "filterAll": "Все",
       "filterAuto": "Авто",
-      "filterKagamifs": "Kasumi",
+      "filterKagamifs": "Kasumi Next",
       "filterOverlay": "Overlay",
       "filterMagic": "Magic",
       "noModules": "Нет модулей",
@@ -1970,7 +1970,7 @@ const factories = {
       "mountSuccess": "Смонтировано",
       "mode": "Режим",
       "modeAuto": "Авто",
-      "modeKagamifs": "Kasumi",
+      "modeKagamifs": "Kasumi Next",
       "modeOverlay": "Overlay",
       "modeMagic": "Magic",
       "modeNone": "Не монтировать",
@@ -2039,7 +2039,7 @@ const factories = {
       "quickAdd": "Быстро добавить распространенные пути:",
       "yourRules": "Ваши правила скрытия",
       "allRules": "Все активные правила",
-      "allRulesHint": "Показывает текущие правила путей, объединения и подмены, сообщаемые Kasumi.",
+      "allRulesHint": "Показывает текущие правила путей, объединения и подмены, сообщаемые Kasumi Next.",
       "loading": "Загрузка...",
       "noUserRules": "Пока нет пользовательских правил скрытия",
       "noUserRulesHint": "Добавьте пути выше, чтобы скрыть их от всех процессов",
@@ -2079,7 +2079,7 @@ const factories = {
         "info": "Info"
       },
       "overview": {
-        "kasumiActive": "Kasumi Active",
+        "kasumiActive": "Kasumi Next Active",
         "totalModules": "Scanned modules",
         "userRulesFoot": "User rules {count}",
         "runtimeStatus": "Runtime Status",
@@ -2097,7 +2097,7 @@ const factories = {
       },
       "modules": {
         "orchestration": "Module Orchestration",
-        "kasumiActive": "Kasumi Active",
+        "kasumiActive": "Kasumi Next Active",
         "conflictsDetected": "{count} conflicts detected",
         "noDescription": "No description",
         "unknownVersion": "unknown version",
@@ -2131,7 +2131,7 @@ const factories = {
       },
       "warning": {
         "title": "Experimental Notice",
-        "headline": "Kasumi is still experimental",
+        "headline": "Kasumi Next is still experimental",
         "body": "Incorrect kernel implementations, config drift, or incomplete hooks can still hurt performance and stability.",
         "wait": "Wait {seconds}s",
         "ack": "I understand"
@@ -2191,16 +2191,16 @@ const factories = {
       "status": "ステータス",
       "config": "設定",
       "modules": "モジュール",
-      "kasumi": "Kasumi",
+      "kasumi": "Kasumi Next",
       "logs": "ログ",
       "info": "情報"
     },
     "kasumi": {
-      "title": "Kasumi Management",
+      "title": "Kasumi Next Management",
       "subtitle": "Manage Kernel Spoofing and Hide Rules",
       "lkm": {
-        "title": "Kasumi カーネルモジュール (LKM)",
-        "desc": "Kasumi カーネルモジュールのロード/アンロード。Autoload は起動時のロードを制御します。",
+        "title": "Kasumi Next カーネルモジュール (LKM)",
+        "desc": "Kasumi Next カーネルモジュールのロード/アンロード。Autoload は起動時のロードを制御します。",
         "loaded": "ロード済み",
         "notLoaded": "未ロード",
         "autoload": "起動時自動ロード",
@@ -2222,7 +2222,7 @@ const factories = {
       },
       "hooks": {
         "title": "カーネル Hooks",
-        "desc": "Kasumi LKM フック状態（tracepoint、ftrace、kretprobe）"
+        "desc": "Kasumi Next LKM フック状態（tracepoint、ftrace、kretprobe）"
       }
     },
     "status": {
@@ -2258,7 +2258,7 @@ const factories = {
       "tempDir": "一時ディレクトリ",
       "tempDirDefault": "デフォルトディレクトリ、モジュール制限がある場合があります",
       "tempDirDebug": "Magiskが使用する一時ディレクトリ",
-      "tempDirDevice": "⚠️ 制限が最小，Kasumi有効化なしで使用しないでください！",
+      "tempDirDevice": "⚠️ 制限が最小，Kasumi Next有効化なしで使用しないでください！",
       "tempDirCustom": "カスタムパス",
       "tempDirCustomDesc": "カスタムディレクトリパスを入力",
       "mountSource": "マウントソース",
@@ -2286,7 +2286,7 @@ const factories = {
       "enableStatfsSpoofDesc": "隠した overlay マウントの statfs f_type を偽装します",
       "enableSelinuxFix": "SELinux Guard",
       "enableSelinuxFixDesc": "SELinux コンテキスト書き込みへの上限付き時間補償（実験的）",
-      "enableKasumi": "Kasumi を有効化",
+      "enableKasumi": "Kasumi Next を有効化",
       "enableKernelDebug": "カーネルデバッグ",
       "partitions": "パーティション",
       "scanPartitions": "自動スキャン",
@@ -2305,7 +2305,7 @@ const factories = {
       "search": "検索...",
       "filterAll": "すべて",
       "filterAuto": "自動",
-      "filterKagamifs": "Kasumi",
+      "filterKagamifs": "Kasumi Next",
       "filterOverlay": "Overlay",
       "filterMagic": "Magic",
       "noModules": "なし",
@@ -2315,7 +2315,7 @@ const factories = {
       "mountSuccess": "マウント済",
       "mode": "モード",
       "modeAuto": "自動",
-      "modeKagamifs": "Kasumi",
+      "modeKagamifs": "Kasumi Next",
       "modeOverlay": "Overlay",
       "modeMagic": "Magic",
       "modeNone": "マウントしない",
@@ -2384,7 +2384,7 @@ const factories = {
       "quickAdd": "一般的なパスを素早く追加：",
       "yourRules": "あなたの非表示ルール",
       "allRules": "すべての有効なルール",
-      "allRulesHint": "Kasumi が現在報告しているパス、マージ、偽装ルールを表示します。",
+      "allRulesHint": "Kasumi Next が現在報告しているパス、マージ、偽装ルールを表示します。",
       "loading": "読み込み中...",
       "noUserRules": "ユーザー定義の非表示ルールはまだありません",
       "noUserRulesHint": "上でパスを追加してすべてのプロセスから非表示にします",
@@ -2424,7 +2424,7 @@ const factories = {
         "info": "Info"
       },
       "overview": {
-        "kasumiActive": "Kasumi Active",
+        "kasumiActive": "Kasumi Next Active",
         "totalModules": "Scanned modules",
         "userRulesFoot": "User rules {count}",
         "runtimeStatus": "Runtime Status",
@@ -2442,7 +2442,7 @@ const factories = {
       },
       "modules": {
         "orchestration": "Module Orchestration",
-        "kasumiActive": "Kasumi Active",
+        "kasumiActive": "Kasumi Next Active",
         "conflictsDetected": "{count} conflicts detected",
         "noDescription": "No description",
         "unknownVersion": "unknown version",
@@ -2476,7 +2476,7 @@ const factories = {
       },
       "warning": {
         "title": "Experimental Notice",
-        "headline": "Kasumi is still experimental",
+        "headline": "Kasumi Next is still experimental",
         "body": "Incorrect kernel implementations, config drift, or incomplete hooks can still hurt performance and stability.",
         "wait": "Wait {seconds}s",
         "ack": "I understand"
@@ -2536,16 +2536,16 @@ const factories = {
       "status": "상태",
       "config": "설정",
       "modules": "모듈",
-      "kasumi": "Kasumi",
+      "kasumi": "Kasumi Next",
       "logs": "로그",
       "info": "정보"
     },
     "kasumi": {
-      "title": "Kasumi Management",
+      "title": "Kasumi Next Management",
       "subtitle": "Manage Kernel Spoofing and Hide Rules",
       "lkm": {
-        "title": "Kasumi 커널 모듈 (LKM)",
-        "desc": "Kasumi 커널 모듈 로드/언로드. Autoload는 부팅 시 로드를 제어합니다.",
+        "title": "Kasumi Next 커널 모듈 (LKM)",
+        "desc": "Kasumi Next 커널 모듈 로드/언로드. Autoload는 부팅 시 로드를 제어합니다.",
         "loaded": "로드됨",
         "notLoaded": "미로드",
         "autoload": "부팅 시 자동 로드",
@@ -2567,7 +2567,7 @@ const factories = {
       },
       "hooks": {
         "title": "커널 Hooks",
-        "desc": "Kasumi LKM 훅 상태 (tracepoint, ftrace, kretprobe)"
+        "desc": "Kasumi Next LKM 훅 상태 (tracepoint, ftrace, kretprobe)"
       }
     },
     "status": {
@@ -2603,7 +2603,7 @@ const factories = {
       "tempDir": "임시 경로",
       "tempDirDefault": "기본 디렉토리, 모듈 제한이 있을 수 있음",
       "tempDirDebug": "Magisk가 사용하는 임시 디렉토리",
-      "tempDirDevice": "⚠️ 제한 최소, Kasumi 활성화 없이 사용하지 마세요!",
+      "tempDirDevice": "⚠️ 제한 최소, Kasumi Next 활성화 없이 사용하지 마세요!",
       "tempDirCustom": "사용자 지정 경로",
       "tempDirCustomDesc": "사용자 지정 디렉토리 경로 입력",
       "mountSource": "마운트 소스",
@@ -2631,7 +2631,7 @@ const factories = {
       "enableStatfsSpoofDesc": "숨긴 overlay 마운트의 statfs f_type을 스푸핑합니다",
       "enableSelinuxFix": "SELinux Guard",
       "enableSelinuxFixDesc": "SELinux 컨텍스트 쓰기에 제한된 지연 보정 적용(실험적)",
-      "enableKasumi": "Kasumi 활성화",
+      "enableKasumi": "Kasumi Next 활성화",
       "enableKernelDebug": "커널 디버그",
       "partitions": "파티션",
       "scanPartitions": "자동 스캔",
@@ -2650,7 +2650,7 @@ const factories = {
       "search": "검색...",
       "filterAll": "전체",
       "filterAuto": "자동",
-      "filterKagamifs": "Kasumi",
+      "filterKagamifs": "Kasumi Next",
       "filterOverlay": "Overlay",
       "filterMagic": "Magic",
       "noModules": "모듈 없음",
@@ -2660,7 +2660,7 @@ const factories = {
       "mountSuccess": "마운트됨",
       "mode": "모드",
       "modeAuto": "자동",
-      "modeKagamifs": "Kasumi",
+      "modeKagamifs": "Kasumi Next",
       "modeOverlay": "Overlay",
       "modeMagic": "Magic",
       "modeNone": "마운트 안 함",
@@ -2729,7 +2729,7 @@ const factories = {
       "quickAdd": "일반 경로 빠르게 추가:",
       "yourRules": "당신의 숨김 규칙",
       "allRules": "모든 활성 규칙",
-      "allRulesHint": "Kasumi가 현재 보고하는 경로, 병합 및 스푸핑 규칙을 표시합니다.",
+      "allRulesHint": "Kasumi Next가 현재 보고하는 경로, 병합 및 스푸핑 규칙을 표시합니다.",
       "loading": "로딩 중...",
       "noUserRules": "아직 사용자 정의 숨김 규칙이 없습니다",
       "noUserRulesHint": "위에서 경로를 추가하여 모든 프로세스에서 숨기세요",
@@ -2769,7 +2769,7 @@ const factories = {
         "info": "Info"
       },
       "overview": {
-        "kasumiActive": "Kasumi Active",
+        "kasumiActive": "Kasumi Next Active",
         "totalModules": "Scanned modules",
         "userRulesFoot": "User rules {count}",
         "runtimeStatus": "Runtime Status",
@@ -2787,7 +2787,7 @@ const factories = {
       },
       "modules": {
         "orchestration": "Module Orchestration",
-        "kasumiActive": "Kasumi Active",
+        "kasumiActive": "Kasumi Next Active",
         "conflictsDetected": "{count} conflicts detected",
         "noDescription": "No description",
         "unknownVersion": "unknown version",
@@ -2821,7 +2821,7 @@ const factories = {
       },
       "warning": {
         "title": "Experimental Notice",
-        "headline": "Kasumi is still experimental",
+        "headline": "Kasumi Next is still experimental",
         "body": "Incorrect kernel implementations, config drift, or incomplete hooks can still hurt performance and stability.",
         "wait": "Wait {seconds}s",
         "ack": "I understand"
@@ -2881,16 +2881,16 @@ const factories = {
       "status": "الحالة",
       "config": "إعدادات",
       "modules": "وحدات",
-      "kasumi": "Kasumi",
+      "kasumi": "Kasumi Next",
       "logs": "سجلات",
       "info": "حول"
     },
     "kasumi": {
-      "title": "Kasumi Management",
+      "title": "Kasumi Next Management",
       "subtitle": "Manage Kernel Spoofing and Hide Rules",
       "lkm": {
-        "title": "وحدة نواة Kasumi (LKM)",
-        "desc": "تحميل/إلغاء تحميل وحدة نواة Kasumi. Autoload يتحكم في التحميل عند التشغيل.",
+        "title": "وحدة نواة Kasumi Next (LKM)",
+        "desc": "تحميل/إلغاء تحميل وحدة نواة Kasumi Next. Autoload يتحكم في التحميل عند التشغيل.",
         "loaded": "محمل",
         "notLoaded": "غير محمل",
         "autoload": "تحميل عند التشغيل",
@@ -2912,7 +2912,7 @@ const factories = {
       },
       "hooks": {
         "title": "Hooks النواة",
-        "desc": "حالة خطاطيف Kasumi LKM (tracepoint, ftrace, kretprobe)"
+        "desc": "حالة خطاطيف Kasumi Next LKM (tracepoint, ftrace, kretprobe)"
       }
     },
     "status": {
@@ -2922,7 +2922,7 @@ const factories = {
       "partitions": "أقسام نشطة",
       "systemInfo": "معلومات النظام",
       "kernel": "النواة",
-      "kasumiMismatch": "عدم تطابق Kasumi",
+      "kasumiMismatch": "عدم تطابق Kasumi Next",
       "selinux": "SELinux",
       "mountBase": "قاعدة",
       "mountBaseNone": "لا شيء",
@@ -2948,7 +2948,7 @@ const factories = {
       "tempDir": "دليل مؤقت",
       "tempDirDefault": "الدليل الافتراضي، قد يكون لديه قيود الوحدة",
       "tempDirDebug": "الدليل المؤقت المستخدم بواسطة Magisk",
-      "tempDirDevice": "⚠️ أقل القيود، لا تستخدم بدون تمكين Kasumi!",
+      "tempDirDevice": "⚠️ أقل القيود، لا تستخدم بدون تمكين Kasumi Next!",
       "tempDirCustom": "مسار مخصص",
       "tempDirCustomDesc": "أدخل مسار الدليل المخصص",
       "mountSource": "مصدر",
@@ -2976,7 +2976,7 @@ const factories = {
       "enableStatfsSpoofDesc": "تزوير statfs f_type لتثبيتات overlay المخفية",
       "enableSelinuxFix": "SELinux Guard",
       "enableSelinuxFixDesc": "تعويض زمني تجريبي محدود لعمليات كتابة سياق SELinux",
-      "enableKasumi": "تفعيل Kasumi",
+      "enableKasumi": "تفعيل Kasumi Next",
       "enableKernelDebug": "سجلات النواة",
       "partitions": "أقسام",
       "scanPartitions": "مسح تلقائي",
@@ -2995,7 +2995,7 @@ const factories = {
       "search": "بحث...",
       "filterAll": "الكل",
       "filterAuto": "تلقائي",
-      "filterKagamifs": "Kasumi",
+      "filterKagamifs": "Kasumi Next",
       "filterOverlay": "Overlay",
       "filterMagic": "Magic",
       "noModules": "لا وحدات",
@@ -3005,7 +3005,7 @@ const factories = {
       "mountSuccess": "مثبت",
       "mode": "وضع",
       "modeAuto": "تلقائي",
-      "modeKagamifs": "Kasumi",
+      "modeKagamifs": "Kasumi Next",
       "modeOverlay": "Overlay",
       "modeMagic": "Magic",
       "modeNone": "غير مثبت",
@@ -3074,7 +3074,7 @@ const factories = {
       "quickAdd": "إضافة سريعة للمسارات الشائعة:",
       "yourRules": "قواعد الإخفاء الخاصة بك",
       "allRules": "جميع القواعد النشطة",
-      "allRulesHint": "يعرض قواعد المسار والدمج والتزوير التي يبلغ عنها Kasumi حاليًا.",
+      "allRulesHint": "يعرض قواعد المسار والدمج والتزوير التي يبلغ عنها Kasumi Next حاليًا.",
       "loading": "جاري التحميل...",
       "noUserRules": "لا توجد قواعد إخفاء محددة من قبل المستخدم بعد",
       "noUserRulesHint": "أضف المسارات أعلاه لإخفائها من جميع العمليات",
@@ -3114,7 +3114,7 @@ const factories = {
         "info": "Info"
       },
       "overview": {
-        "kasumiActive": "Kasumi Active",
+        "kasumiActive": "Kasumi Next Active",
         "totalModules": "Scanned modules",
         "userRulesFoot": "User rules {count}",
         "runtimeStatus": "Runtime Status",
@@ -3132,7 +3132,7 @@ const factories = {
       },
       "modules": {
         "orchestration": "Module Orchestration",
-        "kasumiActive": "Kasumi Active",
+        "kasumiActive": "Kasumi Next Active",
         "conflictsDetected": "{count} conflicts detected",
         "noDescription": "No description",
         "unknownVersion": "unknown version",
@@ -3166,7 +3166,7 @@ const factories = {
       },
       "warning": {
         "title": "Experimental Notice",
-        "headline": "Kasumi is still experimental",
+        "headline": "Kasumi Next is still experimental",
         "body": "Incorrect kernel implementations, config drift, or incomplete hooks can still hurt performance and stability.",
         "wait": "Wait {seconds}s",
         "ack": "I understand"

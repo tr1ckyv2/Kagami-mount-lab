@@ -15,7 +15,7 @@ operation**. Both are reported without running mount, unmount, Hosts or DNS acti
 - `bootMount.mount_stage_result` is the current mount command's exit status
   (`"0"` is success), `"running"`, or empty if the current boot has no record.
   `bootMount.backends` contains current-boot results for Magic Mount, OverlayFS
-  and Kasumi: `ok`, `failed`, `skipped`, or `null` if not recorded. A preparation
+  and Kasumi Next: `ok`, `failed`, `skipped`, or `null` if not recorded. A preparation
   or namespace failure before a backend starts can leave it unrecorded even
   though the overall mount command failed.
 - `bootMount.failed_backends` counts recorded backend failures, not failed
@@ -43,7 +43,7 @@ counting, reset behavior, or recovery decisions.
 
 Open **Modules → [module] → Mounting mode**. Before saving, the dialog shows
 the saved and draft modes, the current module evidence (if known), the latest
-recorded Kasumi boot result across modules, and potential target conflicts
+recorded Kasumi Next boot result across modules, and potential target conflicts
 involving this module. Checking or dismissing the preview does not write
 configuration, apply rules, or mount files. Saving the mode still uses the
 existing next-boot flow.
@@ -53,7 +53,7 @@ candidate declarations, not every target in the module, and does not simulate
 the draft backend or predict a winning module. A failed or timed-out scan is
 not displayed as clean. The list is capped with a visible omitted count.
 
-Use **Open an offline Kasumi boot report** in the same dialog to load an
+Use **Open an offline Kasumi Next boot report** in the same dialog to load an
 optional report from Kasumi Next's `tools/mount_preview/boot_result.py`. The
 preview filters entries to the current module, bounds display and file size,
 and does not upload, persist, or validate the file against the current device.
@@ -61,7 +61,7 @@ The imported evidence and built-in boot status are independent.
 
 ## Kernel compatibility in the WebUI
 
-Open **Kasumi → Kernel Compatibility → View details**. The same rules classify
+Open **Kasumi Next → Kernel Compatibility → View details**. The same rules classify
 controller status in **Mount Outcomes**. An installed module is not proof that
 the controller can reach its API. Two verified matching API versions indicate
 protocol compatibility; this does not guarantee that every feature will work.

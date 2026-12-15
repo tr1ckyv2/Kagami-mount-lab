@@ -27,10 +27,10 @@ export const FIELDS = {
   enable_selinux_fix: { title: 'config.enableSelinuxFix', description: 'config.enableSelinuxFixDesc', type: 'switch', icon: 'shield-check' },
   enable_kstat_spoof: { title: 'Kstat spoof', description: 'Apply configured kstat inode and path overrides', type: 'switch', icon: 'hard-drive' },
   enable_merge_dir: { title: 'Merge directory', description: 'Inject module files into merged directory views', type: 'switch', icon: 'layers' },
-  enable_managed_hide: { title: 'Managed hide', description: 'Hide paths managed by Kasumi hide rules', type: 'switch', icon: 'eye-off' },
+  enable_managed_hide: { title: 'Managed hide', description: 'Hide paths managed by Kasumi Next hide rules', type: 'switch', icon: 'eye-off' },
   enable_rule_bypass: { title: 'Rule bypass policy', description: 'Allow bypass-marked rules to apply outside the view policy', type: 'switch', icon: 'git-branch' },
   enable_safe_rule_retire: { title: 'Safe rule retirement', description: 'Remember replaced rules and restore them when the replacement is removed', type: 'switch', icon: 'history' },
-  enable_quiesce: { title: 'Unload quiesce', description: 'Run the pre-unload handshake before removing the Kasumi LKM', type: 'switch', icon: 'power' },
+  enable_quiesce: { title: 'Unload quiesce', description: 'Run the pre-unload handshake before removing the Kasumi Next LKM', type: 'switch', icon: 'power' },
   enable_process_camo: { title: 'Process camouflage', description: 'Mask process names in task comm views using camo rules', type: 'switch', icon: 'eye-off' },
   enable_property_spoof: { title: 'Property spoof', description: 'Apply property spoof rules to system property reads', type: 'switch', icon: 'sliders-horizontal' },
   enable_uname_spoof: { title: 'uname spoof', description: 'Apply uname overrides to the kernel release and machine fields', type: 'switch', icon: 'cpu' },
@@ -195,12 +195,12 @@ function status(s) {
     </div><details class="disclosure mount-breakdown" data-key="mount-breakdown"><summary><span>${e(t('status.mountTechnicalDetails'))}</span>${icon('chevron-down')}</summary>
       ${info([[t('ui.selectedHook'), meta.selected_metamodule || t('ui.unknown'), true],
         ...(stats && 'unclassified_mounts' in stats ? [[t('status.fileMounts'), stats.files_mounted], [t('status.directoryMounts'), stats.dirs_mounted], [t('status.unclassifiedMounts'), stats.unclassified_mounts], [t('status.tmpfsMounts'), stats.tmpfs_mounts]] : []),
-        ['OverlayFS', stats?.overlayfs_mounts], ['Kasumi', ready ? t(system.kasumiAvailable ? 'ui.available' : 'ui.unavailable') : null],
+        ['OverlayFS', stats?.overlayfs_mounts], ['Kasumi Next', ready ? t(system.kasumiAvailable ? 'ui.available' : 'ui.unavailable') : null],
         [t('ui.lkmManagement'), s.resources.lkm.error ? t('ui.unknown') : lkm.builtin ? t('ui.builtin') : lkm.loaded === true ? t('kasumi.lkm.loaded') : lkm.loaded === false ? t('kasumi.lkm.notLoaded') : null]])}
     </details>`, { key: 'mounts' })}
     ${timing ? section(t('boot.timing'), info(Object.entries(timing).map(([key, ms]) =>
       [t(`boot.timing.${key}`), `${ms.toLocaleString()} ms`])), { key: 'boot-timing' }) : ''}
-    ${bootBackends && section(t('status.bootBackends'), info([['Magic Mount', backendState(bootBackends.magic)], ['OverlayFS', backendState(bootBackends.overlay)], ['Kasumi', backendState(bootBackends.kasumi)], [t('status.magicSymlinks'), bootBackends.magic?.module_symlinks_created]]), { key: 'boot-backends' }) || ''}
+    ${bootBackends && section(t('status.bootBackends'), info([['Magic Mount', backendState(bootBackends.magic)], ['OverlayFS', backendState(bootBackends.overlay)], ['Kasumi Next', backendState(bootBackends.kasumi)], [t('status.magicSymlinks'), bootBackends.magic?.module_symlinks_created]]), { key: 'boot-backends' }) || ''}
     ${error(s, 'lkm')}${section(t('status.storage'), `${error(s, 'storage')}<div class="storage-panel"><div><strong>${storage.percent == null ? '—' : `${Number(storage.percent).toFixed(0)}%`}</strong><span>${e(storage.used || '—')} / ${e(storage.size || '—')} · ${e(storage.mode || t('ui.unknown'))}</span></div><progress max="100" value="${Math.max(0, Math.min(100, storage.percent ?? 0))}" aria-label="${e(t('status.storage'))}"></progress></div>`, { key: 'storage' })}
     ${section(t('ui.diagnostics'), list(row({ title: t('ui.copyDiagnostics'), symbol: 'copy', action: 'copy-diagnostics' }) + row({ title: t('ui.copySupportReport'), symbol: 'copy', action: 'copy-support-report' }) + viewRow('logs', '', t('logs.systemLog'), 'logs') + viewRow('offline-report', '', t('offline.description'), 'logs')), { key: 'diagnostics' })}
     <details class="section disclosure" data-key="system-details"><summary>${e(t('ui.statusDetails'))}${icon('chevron-down')}</summary>${info([[t('status.kernel'), system.kernel, true], [t('status.selinux'), system.selinux], [t('status.mountBase'), system.mountBase, true]])}</details>
@@ -324,13 +324,13 @@ function mountHealthPanel(s) {
   const reported = value => value == null ? unknown : t(value ? 'mountHealth.available' : 'ui.unavailable');
   const boot = state => t('mountHealth.boot', { value: t({ ok: 'ui.completed', failed: 'status.backendFailed', skipped: 'status.backendSkipped' }[state] ?? 'ui.unverified') });
   const seen = value => value == null ? unknown : value === 0 ? t('mountHealth.notObserved') : t('mountHealth.observed', { count: value });
-  const backend = value => ({ kasumi: 'Kasumi', overlay: 'OverlayFS', magic: 'Magic Mount', off: t('ui.none') }[value] ?? unknown);
+  const backend = value => ({ kasumi: 'Kasumi Next', overlay: 'OverlayFS', magic: 'Magic Mount', off: t('ui.none') }[value] ?? unknown);
   const saved = label => t('mountHealth.saved', { value: label });
   const separator = ' · ';
   const result = details ? `<div role="status" data-key="mount-health-result">
     <p class="supporting">${e(t('mountHealth.checked', { time: diagnosticTime(check.at), ms: check.duration }))} ${details.partial ? e(t('mountHealth.partial')) : ''}</p>
     ${info([
-      ['Kasumi', [saved(bool(details.preferences.kasumi_enabled)), t(linkKey[details.engineLink]), seen(details.kasumiCount), boot(details.kasumiBoot)].join(separator)],
+      ['Kasumi Next', [saved(bool(details.preferences.kasumi_enabled)), t(linkKey[details.engineLink]), seen(details.kasumiCount), boot(details.kasumiBoot)].join(separator)],
       [t('kernelDiag.autoload'), [saved(bool(details.preferences.lkm_autoload)), t(moduleKey[details.module]),
         details.autoloadReported == null ? unknown : t('mountHealth.autoloadReported', { value: bool(details.autoloadReported) }), t('mountHealth.bootOriginUnknown')].join(separator)],
       ['OverlayFS', [saved(bool(details.preferences.overlayfs_enabled)), reported(details.overlayAvailable), seen(details.overlayCount), boot(details.overlayBoot)].join(separator)],
@@ -379,7 +379,7 @@ function kasumi(s) {
   const model = kernelDiagnostics(s.resources, s.kernelDiagnostics);
   return `${error(s, 'system')}${error(s, 'config')}
     ${model.protocol === 'mismatch' ? notice(t('status.kasumiMismatch'), '', 'danger') : ''}
-    <div class="runtime-overview ${model.protocol === 'mismatch' ? 'danger' : ''}" data-key="kasumi-status"><span class="runtime-symbol">${icon('cpu')}</span><div><h2>Kasumi</h2><p>${e(t(linkKey[model.link]))}${model.availability === 'builtin' ? ` · ${e(t('ui.builtin'))}` : ''}</p></div></div>
+    <div class="runtime-overview ${model.protocol === 'mismatch' ? 'danger' : ''}" data-key="kasumi-status"><span class="runtime-symbol">${icon('cpu')}</span><div><h2>Kasumi Next</h2><p>${e(t(linkKey[model.link]))}${model.availability === 'builtin' ? ` · ${e(t('ui.builtin'))}` : ''}</p></div></div>
     ${kernelCompatibility(s, model)}
     ${section(t('Links'), list(viewRow('lkm', '', lkm.builtin ? t('ui.builtin') : t('ui.external'), 'cpu') + viewRow('hide', '', t('hideRules.subtitle'), 'eye-off') + viewRow('rules', '', '', 'list') + viewRow('diagnostics', '', t('kasumi.hooks.title'), 'terminal')), { key: 'kasumi-links' })}`;
 }
@@ -423,7 +423,7 @@ function hostsPage(s) {
   const selected = status.mode === 'kasumi' && !kasumiReady
     ? (automaticFallback ? 'overlay' : null)
     : status.mode;
-  const mountNames = { kasumi: 'Kasumi', overlay: 'OverlayFS', magic: 'Magic Mount' };
+  const mountNames = { kasumi: 'Kasumi Next', overlay: 'OverlayFS', magic: 'Magic Mount' };
   const runtimeLabel = {
     loaded: 'loaded', unloaded: 'notLoaded', interrupted: 'interrupted',
     not_mounted: 'notMounted', not_prepared: 'notPrepared', busy: 'busy',
@@ -442,7 +442,7 @@ function hostsPage(s) {
     [t('hosts.allow'), t('hosts.allowHint'), 'hosts-allow'],
     [t('hosts.deny'), t('hosts.denyHint'), 'hosts-deny'],
   ];
-  const kasumiNote = 'Kasumi is recommended on supported kernels because it redirects hosts lookups directly in the kernel.';
+  const kasumiNote = 'Kasumi Next is recommended on supported kernels because it redirects hosts lookups directly in the kernel.';
   const note = {
     kasumi: kasumiNote, off: kasumiNote,
     overlay: 'OverlayFS layers your hosts file over the system copy, keeping the original intact.',
@@ -460,14 +460,14 @@ function hostsPage(s) {
         { 'data-operation': liveOperation, disabled: !canToggle }) }) +
     section(t('hosts.card.blockingRecords'), info([[t('hosts.card.uniqueDomains'), status.count?.toLocaleString()]]),
       { key: 'hosts-blocking' }) +
-    section(t('hosts.card.protocol'), list([['off', t('hosts.scheduleOff')], ['kasumi', kasumiReady ? 'Kasumi (Recommended)' : 'Kasumi (Load Kernel Module First)'],
+    section(t('hosts.card.protocol'), list([['off', t('hosts.scheduleOff')], ['kasumi', kasumiReady ? 'Kasumi Next (Recommended)' : 'Kasumi Next (Load Kernel Module First)'],
       ['overlay', 'OverlayFS'], ['magic', 'Magic Mount']].map(([value, label]) =>
       row({ title: label, subtitle: value === 'overlay' && automaticFallback ? t('hosts.card.automaticFallback') : '',
         action: 'hosts-protocol', data: { 'data-mode': value, 'aria-pressed': String(value === selected) },
         trailing: value === selected ? icon('check') : '<span></span>',
         disabled: !s.resources.hosts.ready || Boolean(s.resources.hosts.error || (status.conflict && value !== 'off') || (value === 'kasumi' && !kasumiReady)) })).join('')) +
       `<p class="supporting">${e(status.conflict ? `Remove ${status.conflict} to enable hosts.`
-        : automaticFallback && !bootFallback ? 'OverlayFS will be used at boot if Kasumi is unavailable.'
+        : automaticFallback && !bootFallback ? 'OverlayFS will be used at boot if Kasumi Next is unavailable.'
           : t('ui.nextBoot'))}</p>`) +
     section(t('hosts.card.systemless'), list(actions.map(([title, subtitle, action]) => row({ title, subtitle, action, symbol: 'list', disabled: action === 'hosts-hours' && hours == null })).join('') + row({ title: 'Preview Hosts backup', action: 'hosts-import-preview', symbol: 'file' }))) +
     section(t('hosts.lastDownload'), info((status.feeds || []).map(({ url, stamp, checked, succeeded, outcome, reason }) => {
@@ -711,7 +711,7 @@ function mountOutcomesPage(s) {
   const { availability } = model;
   const link = ['checking', 'stale', 'load-failed'].includes(model.link) ? 'unknown' : model.link;
   const fields = [
-    [`Kasumi · ${t('ui.lkmManagement')}`, t(moduleKey[availability])],
+    [`Kasumi Next · ${t('ui.lkmManagement')}`, t(moduleKey[availability])],
     [t('engineLink.title'), t(linkKey[model.link])],
     ...(link === 'unknown' ? [] : [[t('engineLink.controllerApi'), model.controllerApi ?? t('ui.unverified')],
       [t('engineLink.kernelApi'), model.kernelApi ?? t('ui.unverified')]]),
@@ -866,7 +866,7 @@ function offlineReport(s) {
     const rows = report.targets.map(entry => [entry.kernel_kmi,
       entry.difference + (entry.regressed ? ' · regressed' : '') + ': ' +
         entry.before.status + ' → ' + entry.after.status, true]);
-    return input + section('Kasumi KMI package comparison',
+    return input + section('Kasumi Next KMI package comparison',
       `<p class="supporting">${e(t('ksReport.scope'))}</p>` + info(fields) + info(rows) +
       button('offline-copy', t('offline.copy')), { key: 'kasumi-kmi-package-diff' });
   }

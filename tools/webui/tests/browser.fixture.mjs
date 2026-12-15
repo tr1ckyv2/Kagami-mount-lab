@@ -186,7 +186,7 @@ export function installHostFixture(options = {}) {
     if (verb === "api lkm") return json(fixture.lkm);
     if (verb === "recovery status") return json(fixture.recovery);
     if (verb === "recovery reset") { fixture.recovery.boot_attempts = 0; fixture.recovery.mounting_disabled = false; return json({ ok: true, action: "reset" }); }
-    if (verb === "kasumi version") return json({ kasumi_available: !options.kasumiVersionUnavailable && fixture.system.kasumi_available, protocol_version: 18, kernel_version: options.mismatch ? 17 : 18, protocol_mismatch: Boolean(options.mismatch), mismatch_message: options.mismatch ? "Kasumi protocol mismatch" : "", active_modules: options.mismatch ? [] : ["beta_audio"], mount_base: fixture.system.mount_base });
+    if (verb === "kasumi version") return json({ kasumi_available: !options.kasumiVersionUnavailable && fixture.system.kasumi_available, protocol_version: 18, kernel_version: options.mismatch ? 17 : 18, protocol_mismatch: Boolean(options.mismatch), mismatch_message: options.mismatch ? "Kasumi Next protocol mismatch" : "", active_modules: options.mismatch ? [] : ["beta_audio"], mount_base: fixture.system.mount_base });
     if (verb === "kasumi list") return json([
       { type: "KASUMI", args: "Protocol: 18" },
       { type: "KASUMI", args: `Enabled: ${options.kasumiDisabled ? 0 : 1}` },

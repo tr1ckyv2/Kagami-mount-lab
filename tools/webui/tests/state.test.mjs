@@ -343,7 +343,7 @@ test('Hosts renders a single action for verified runtime state and unavailable K
   assert.match(html, /Using OverlayFS fallback this boot/);
   assert.match(html, /data-mode="overlay" aria-pressed="true"/);
   assert.match(html, /data-mode="kasumi" aria-pressed="false"/);
-  assert.match(html, /data-mode="kasumi"[^>]*>.*?Kasumi \(Load Kernel Module First\)/s);
+  assert.match(html, /data-mode="kasumi"[^>]*>.*?Kasumi Next \(Load Kernel Module First\)/s);
   assert.match(html, /<button[^>]*disabled[^>]*data-mode="kasumi"/);
   assert.equal((html.match(/data-action="hosts-live"/g) || []).length, 1);
   assert.match(html, /<section[^>]*data-key="hosts-live"[^>]*>(?:(?!<\/section>).)*<\/section>\s*<section[^>]*data-key="hosts-blocking"/s);
@@ -368,7 +368,7 @@ test('Hosts only plans an OverlayFS fallback for a saved Kasumi selection', () =
   assert.doesNotMatch(renderPage(state), /Automatic fallback/);
   state.resources.hosts.data.mode = 'kasumi';
   assert.match(renderPage(state), /data-mode="overlay" aria-pressed="true"/);
-  assert.match(renderPage(state), /OverlayFS will be used at boot if Kasumi is unavailable/);
+  assert.match(renderPage(state), /OverlayFS will be used at boot if Kasumi Next is unavailable/);
   state.resources.config.data.overlayfs_enabled = false;
   assert.doesNotMatch(renderPage(state), /Automatic fallback/);
   state.resources.system.data.kasumiAvailable = true;
@@ -388,7 +388,7 @@ test('Status counts Kasumi paths separately without changing the OverlayFS count
   assert.equal(mountSummaryTotal(html), '2');
   assert.match(html, /<details class="disclosure mount-breakdown" data-key="mount-breakdown">/);
   assert.match(html, /<dt>OverlayFS<\/dt><dd>0<\/dd>/);
-  assert.match(html, /<dt>Kasumi mapped paths<\/dt><dd>2<\/dd>/);
+  assert.match(html, /<dt>Kasumi Next mapped paths<\/dt><dd>2<\/dd>/);
   state.resources.system.data.mountStats.kasumi_mapped_paths = null;
   html = renderPage(state);
   assert.equal(mountSummaryTotal(html), '—');

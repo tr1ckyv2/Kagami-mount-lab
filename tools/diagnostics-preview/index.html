@@ -34,8 +34,8 @@ document.querySelector("#read").addEventListener("click", () => {
     const available = d.kasumi_available ?? d.kasumiAvailable;
     out.textContent = [
       "Kernel: " + shortText(d.kernel),
-      "Kasumi bağlantısı: " + (available === true ? "Erişilebilir" : available === false ? "Erişilemiyor" : "Bilinmiyor"),
-      "Kasumi eşlenen yollar: " + count(d.mountStats?.kasumi_mapped_paths),
+      "Kasumi Next bağlantısı: " + (available === true ? "Erişilebilir" : available === false ? "Erişilemiyor" : "Bilinmiyor"),
+      "Kasumi Next eşlenen yollar: " + count(d.mountStats?.kasumi_mapped_paths),
       "OverlayFS mount: " + count(d.mountStats?.overlayfs_mounts)
     ].join("\n");
   } catch {

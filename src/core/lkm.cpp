@@ -550,7 +550,7 @@ bool load_impl() {
     g_last_error.clear();
     if (kasumi::is_available()) {
         logging::write(logging::Level::Info, "lkm",
-                       "Kasumi already available; skip module loading");
+                       "Kasumi Next already available; skip module loading");
         return true;  // Kasumi may be kernel-built-in rather than an LKM.
     }
     if (is_loaded()) {
@@ -561,7 +561,7 @@ bool load_impl() {
     const std::string asset = find_asset(kmi);
     logging::write(logging::Level::Info, "lkm", "load requested kmi=" + kmi + " asset=" + asset);
     if (asset.empty()) {
-        set_error("no Kasumi module asset matches " +
+        set_error("no Kasumi Next module asset matches " +
                   (kmi.empty() ? std::string("this kernel") : kmi));
         return false;
     }
@@ -571,7 +571,7 @@ bool load_impl() {
     // old option succeeds but pollutes dmesg with an unknown-parameter warning.
     const std::string nonce = random_nonce();
     if (nonce.empty()) {
-        set_error("cannot generate a Kasumi LKM ownership token");
+        set_error("cannot generate a Kasumi Next LKM ownership token");
         return false;
     }
     const std::string params = "kasumi_owner_nonce=" + nonce;
@@ -583,7 +583,7 @@ bool load_impl() {
     kasumi::set_connection_persistent(true);
     if (!kasumi::is_available()) {
         kasumi::set_connection_persistent(false);
-        set_error("loaded Kasumi LKM protocol is unavailable or incompatible");
+        set_error("loaded Kasumi Next LKM protocol is unavailable or incompatible");
         return false;
     }
     const std::string instance = module_instance_token();
@@ -603,7 +603,7 @@ bool load_impl() {
     (void)mount::module_runtime::assign_modules({}, "kasumi");
     return true;
 #else
-    set_error("Kasumi LKM loading requires Android/Linux");
+    set_error("Kasumi Next LKM loading requires Android/Linux");
     return false;
 #endif
 }
@@ -639,7 +639,8 @@ bool unload_impl(bool require_ownership) {
         fs::remove(ownership_file(), stale_ec);
         if (kasumi::is_available()) {
             (void)retain_owned_connection();
-            set_error("Kasumi is available without kasumi_lkm; it cannot be unloaded by Kagami");
+            set_error(
+                "Kasumi Next is available without kasumi_lkm; it cannot be unloaded by Kagami");
             return false;
         }
         return true;
@@ -657,7 +658,7 @@ bool unload_impl(bool require_ownership) {
 
     if (require_ownership) {
         if (!owns_loaded_module()) {
-            set_error("refusing to unload a Kasumi LKM not loaded by Kagami");
+            set_error("refusing to unload a Kasumi Next LKM not loaded by Kagami");
             return false;
         }
     }
@@ -674,7 +675,8 @@ bool unload_impl(bool require_ownership) {
         if (!capabilities.ok) {
             g_unload_status.capability_errno = capabilities.last_errno;
             const int saved_errno = capabilities.last_errno != 0 ? capabilities.last_errno : EIO;
-            set_error(std::string("query Kasumi unload capability: ") + std::strerror(saved_errno));
+            set_error(std::string("query Kasumi Next unload capability: ") +
+                      std::strerror(saved_errno));
             errno = saved_errno;
             return false;
         }
@@ -695,7 +697,7 @@ bool unload_impl(bool require_ownership) {
                 if (!snapshot.ok) {
                     const int saved_errno = snapshot.last_errno != 0 ? snapshot.last_errno : EIO;
                     std::ostringstream message;
-                    message << "prepare Kasumi unload: " << std::strerror(saved_errno)
+                    message << "prepare Kasumi Next unload: " << std::strerror(saved_errno)
                             << " (state=" << static_cast<std::uint32_t>(snapshot.state)
                             << ", err=" << snapshot.err << ")";
                     set_error(message.str());
@@ -708,7 +710,7 @@ bool unload_impl(bool require_ownership) {
                 }
                 if (snapshot.state != kasumi::QuiesceState::Active &&
                     snapshot.state != kasumi::QuiesceState::Draining) {
-                    set_error("prepare Kasumi unload returned an unknown state");
+                    set_error("prepare Kasumi Next unload returned an unknown state");
                     errno = EPROTO;
                     return false;
                 }
@@ -719,7 +721,7 @@ bool unload_impl(bool require_ownership) {
             if (!ready) {
                 const auto& snapshot = g_unload_status.quiesce;
                 std::ostringstream message;
-                message << "Kasumi unload quiesce timed out (state="
+                message << "Kasumi Next unload quiesce timed out (state="
                         << static_cast<std::uint32_t>(snapshot.state) << ", busy_mask=0x"
                         << std::hex << snapshot.busy_mask << std::dec
                         << ", control_files=" << snapshot.control_files
@@ -745,7 +747,7 @@ bool unload_impl(bool require_ownership) {
 
     for (int attempt = 0; attempt < 5; ++attempt) {
         if (!current_instance.empty() && module_instance_token() != current_instance) {
-            set_error("Kasumi LKM instance changed before deletion");
+            set_error("Kasumi Next LKM instance changed before deletion");
             g_unload_status.delete_errno = ESTALE;
             break;
         }
@@ -774,7 +776,7 @@ bool unload_impl(bool require_ownership) {
     errno = delete_errno;
     return false;
 #else
-    set_error("Kasumi LKM unloading requires Android/Linux");
+    set_error("Kasumi Next LKM unloading requires Android/Linux");
     return false;
 #endif
 }

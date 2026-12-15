@@ -4,7 +4,7 @@
   <img src="./banner.jpg" alt="Kagami Mount Lab" width="100%">
 </p>
 
-A KernelSU metamodule powered by **Kasumi’s kernel-level VFS engine** for systemless module mounting and hosts-based ad blocking on supported kernels. OverlayFS and Magic Mount are also available where supported.
+A KernelSU metamodule powered by **Kasumi Next’s kernel-level VFS engine** for systemless module mounting and hosts-based ad blocking on supported kernels. OverlayFS and Magic Mount are also available where supported.
 
 [Stable releases](https://github.com/tr1ckyv2/Kagami-mount-lab/releases) · [Telegram CI builds](https://t.me/tr1ckyscrappylab) · [Discussion](https://t.me/tr1ckyscrappyworks) · [Actions](https://github.com/tr1ckyv2/Kagami-mount-lab/actions)
 
@@ -27,7 +27,7 @@ A KernelSU metamodule powered by **Kasumi’s kernel-level VFS engine** for syst
 ## Documentation
 
 - [Installation, Hosts and DNS, recovery, and source builds](./docs/usage-and-build.md)
-- [Kasumi compatibility](./module/kasumi/README.md) · [Mount diagnostics](./docs/mount-diagnostics.md) · [Android QA workspaces](./docs/android-qa-workspaces.md)
+- [Kasumi Next compatibility](./module/kasumi/README.md) · [Mount diagnostics](./docs/mount-diagnostics.md) · [Android QA workspaces](./docs/android-qa-workspaces.md)
 - [WebUI kernel diagnostics and privacy](./docs/mount-diagnostics.md#kernel-compatibility-in-the-webui)
 - [KernelSU update feed](./update.json)
 

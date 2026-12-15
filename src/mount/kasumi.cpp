@@ -432,7 +432,7 @@ bool disable_kernel_features(std::string* error = nullptr) {
         if (!result) {
             ok = false;
             if (error && error->empty()) {
-                *error = std::string("failed to disable Kasumi ") + name;
+                *error = std::string("failed to disable Kasumi Next ") + name;
             }
         }
     };
@@ -460,7 +460,7 @@ bool prepare_policy(const PolicyConfig& policy,
         owner = ::kagami::kasumi::PolicyOwner::Disabled;
     } else {
         error = policy.owner == "magisk"
-                    ? "Magisk has no Kasumi policy provider; use manual"
+                    ? "Magisk has no Kasumi Next policy provider; use manual"
                     : "invalid policy owner: " + std::string(std::string_view(policy.owner));
         return false;
     }
@@ -524,7 +524,7 @@ bool prepare_configuration(const Config& config,
     const auto capabilities = ::kagami::kasumi::feature_capabilities();
     if (!capabilities.ok) {
         errno = capabilities.last_errno;
-        error = "failed to query Kasumi runtime features";
+        error = "failed to query Kasumi Next runtime features";
         return false;
     }
     const std::uint32_t requested =
@@ -566,12 +566,12 @@ bool apply_policy_config(const PolicyConfig& policy, std::string& error) {
     const auto capabilities = ::kagami::kasumi::control_capabilities();
     if (!capabilities.ok || capabilities.protocol != KSM_PROTOCOL_VERSION) {
         errno = capabilities.ok ? EPROTO : capabilities.last_errno;
-        error = "failed to query Kasumi policy capabilities";
+        error = "failed to query Kasumi Next policy capabilities";
         return false;
     }
     if (::kagami::kasumi::commit_transaction({}, configuration, 0))
         return true;
-    error = "failed to publish Kasumi policy";
+    error = "failed to publish Kasumi Next policy";
     return false;
 }
 
@@ -585,7 +585,7 @@ bool apply_feature_config(const Config& config, std::string& error) {
     const auto apply = [&](bool result, const char* name) {
         if (!result) {
             if (error.empty()) {
-                error = std::string("failed to set Kasumi ") + name;
+                error = std::string("failed to set Kasumi Next ") + name;
             }
             ok = false;
         }
@@ -607,14 +607,14 @@ bool disable_control_state(std::string& error) {
     const auto capabilities = ::kagami::kasumi::control_capabilities();
     if (!capabilities.ok || capabilities.protocol != KSM_PROTOCOL_VERSION) {
         errno = capabilities.ok ? EPROTO : capabilities.last_errno;
-        error = "failed to query Kasumi transaction capabilities";
+        error = "failed to query Kasumi Next transaction capabilities";
         return false;
     }
     ::kagami::kasumi::TransactionConfiguration configuration;
     configuration.fields = KSM_TX_CONFIG_SETTINGS;
     const bool ok = ::kagami::kasumi::commit_transaction({}, configuration, 0);
     if (!ok)
-        error = "failed to publish disabled Kasumi state";
+        error = "failed to publish disabled Kasumi Next state";
     return ok;
 }
 
@@ -673,7 +673,7 @@ bool deactivate(std::string& error) {
     const auto capabilities = ::kagami::kasumi::control_capabilities();
     if (!capabilities.ok || capabilities.protocol != KSM_PROTOCOL_VERSION) {
         errno = capabilities.ok ? EPROTO : capabilities.last_errno;
-        error = "failed to query Kasumi transaction capabilities";
+        error = "failed to query Kasumi Next transaction capabilities";
         return false;
     }
     ::kagami::kasumi::TransactionConfiguration configuration;
@@ -681,7 +681,7 @@ bool deactivate(std::string& error) {
     const bool ok =
         ::kagami::kasumi::commit_transaction({}, configuration, KSM_TX_REPLACE_PATH_RULES);
     if (!ok)
-        error = "failed to publish disabled Kasumi state";
+        error = "failed to publish disabled Kasumi Next state";
     if (ok)
         invalidate_active_state();
     return ok;
@@ -692,12 +692,12 @@ bool apply_atomic_config(const Config& config, std::string& error, bool& applied
     applied = capabilities.ok && capabilities.protocol == KSM_PROTOCOL_VERSION;
     if (!capabilities.ok || capabilities.protocol != KSM_PROTOCOL_VERSION) {
         errno = capabilities.ok ? EPROTO : capabilities.last_errno;
-        error = "failed to query Kasumi transaction capabilities";
+        error = "failed to query Kasumi Next transaction capabilities";
         return false;
     }
     if ((capabilities.capabilities & kConfigurationCapabilities) != kConfigurationCapabilities) {
         errno = EOPNOTSUPP;
-        error = "Kasumi does not support atomic configuration updates";
+        error = "Kasumi Next does not support atomic configuration updates";
         return false;
     }
     ::kagami::kasumi::TransactionConfiguration configuration;
@@ -716,7 +716,7 @@ bool apply_atomic_config(const Config& config, std::string& error, bool& applied
                                                     KSM_TX_REPLACE_XATTR_RULES);
     });
     if (!ok)
-        error = "failed to publish Kasumi configuration";
+        error = "failed to publish Kasumi Next configuration";
     return ok;
 }
 
@@ -725,13 +725,13 @@ bool prepare_rebuild(const Config& config, std::string& error, bool& atomic) {
     atomic = capabilities.ok && capabilities.protocol == KSM_PROTOCOL_VERSION;
     if (!capabilities.ok || capabilities.protocol != KSM_PROTOCOL_VERSION) {
         errno = capabilities.ok ? EPROTO : capabilities.last_errno;
-        error = "failed to query Kasumi transaction capabilities";
+        error = "failed to query Kasumi Next transaction capabilities";
         return false;
     }
     const auto required = kConfigurationCapabilities | KSM_CAP_ATOMIC_MAPS | KSM_CAP_ATOMIC_KSTAT;
     if ((capabilities.capabilities & required) != required) {
         errno = EOPNOTSUPP;
-        error = "Kasumi does not support an atomic configuration rebuild";
+        error = "Kasumi Next does not support an atomic configuration rebuild";
         return false;
     }
     (void)config;

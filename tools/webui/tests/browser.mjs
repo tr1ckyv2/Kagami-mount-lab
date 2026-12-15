@@ -355,7 +355,7 @@ try {
       await moduleSwitch.click();
       await page.waitForFunction(() => window.__kagamiFixture.modules.find(m => m.id === 'beta_audio').bypass === true);
       await page.waitForFunction(() => !document.querySelector('md-switch[data-field="module_bypass"]').disabled);
-      await page.getByText('Saved and applied to Kasumi.', { exact: true }).waitFor();
+      await page.getByText('Saved and applied to Kasumi Next.', { exact: true }).waitFor();
       await moduleSwitch.click();
       await page.waitForFunction(() => window.__kagamiFixture.modules.find(m => m.id === 'beta_audio').bypass === false);
       await page.locator('[data-action="rule-add"]').click();
@@ -395,14 +395,14 @@ try {
       await page.getByText(/Saved, but runtime application failed/).first().waitFor();
       assert.equal(await page.evaluate(() => window.__kagamiFixture.modules.find(module => module.id === 'beta_audio').bypass), true);
       await page.locator('[data-action="retry-mutation"][data-key="module:beta_audio:bypass"]').click();
-      await page.getByText('Saved and applied to Kasumi.', { exact: true }).waitFor();
+      await page.getByText('Saved and applied to Kasumi Next.', { exact: true }).waitFor();
       assert.equal(await page.evaluate(() => window.__kagamiFixture.commands.filter(command => command.includes('module apply')).length), 2);
     }, { query: '?tab=modules&view=module&id=beta_audio', fixture: { failures: { 'module apply': 1 } } });
     await runCase(project, 'bypass-module-reboot-pending', async (page) => {
       await page.locator('md-switch[data-field="module_bypass"]').click();
       await page.getByText('Saved changes are used at the next boot.', { exact: true }).waitFor();
       assert.equal(await page.evaluate(() => window.__kagamiFixture.modules.find(module => module.id === 'alpha_fonts').runtime.backend), 'overlay');
-      assert.equal(await page.getByText('Saved and applied to Kasumi.', { exact: true }).count(), 0);
+      assert.equal(await page.getByText('Saved and applied to Kasumi Next.', { exact: true }).count(), 0);
     }, { query: '?tab=modules&view=module&id=alpha_fonts' });
     await runCase(project, 'hide-bypass-collapsed-editor', async (page) => {
       await page.locator('[data-action="hide-add"]').first().click();
@@ -473,7 +473,7 @@ try {
     await runCase(project, "kasumi-conflict-ack", async (page) => {
       const dialog = page.locator('#editor[open]');
       await dialog.waitFor();
-      await page.getByText('Kasumi conflict blocked', { exact: true }).waitFor();
+      await page.getByText('Kasumi Next conflict blocked', { exact: true }).waitFor();
       assert.ok((await dialog.innerText()).includes('susfs_guard_lkm'));
       assert.equal(await dialog.locator('[data-action="close-dialog"]').isVisible(), false);
       await page.keyboard.press('Escape');
@@ -485,8 +485,8 @@ try {
       await page.locator('#dialog-error:not([hidden])').waitFor();
       assert.equal(await dialog.count(), 1);
       await dialog.locator('[data-action="dialog-save"]').click();
-      await page.getByText('Loading pathmask was refused because Kasumi was already active.', { exact: true }).waitFor();
-      assert.equal(await page.getByText('Loading susfs_guard_lkm was refused because Kasumi was already active.', { exact: true }).count(), 0);
+      await page.getByText('Loading pathmask was refused because Kasumi Next was already active.', { exact: true }).waitFor();
+      assert.equal(await page.getByText('Loading susfs_guard_lkm was refused because Kasumi Next was already active.', { exact: true }).count(), 0);
       await dialog.locator('[data-action="dialog-save"]').click();
       await page.waitForFunction(() => !document.querySelector('#editor[open]'));
       const commands = await page.evaluate(() => window.__kagamiFixture.commands.filter(command => command.includes('ack-conflicts')));
@@ -545,7 +545,7 @@ try {
       const summary = card.locator('[data-key="mount-summary"]');
       const details = card.locator('[data-key="mount-breakdown"]');
       await summary.locator('.mount-summary-total strong').getByText('2', { exact: true }).waitFor();
-      const mapped = summary.locator('.mount-summary-breakdown > div').filter({ hasText: 'Kasumi mapped paths' });
+      const mapped = summary.locator('.mount-summary-breakdown > div').filter({ hasText: 'Kasumi Next mapped paths' });
       await mapped.locator('dd').getByText('2', { exact: true }).waitFor();
       assert.equal(await details.locator('[data-key="OverlayFS"] dd').isVisible(), false);
       await details.locator('summary').click();
@@ -687,7 +687,7 @@ try {
       await navigate(page, "hosts");
       await page.getByRole("button", { name: "Magic Mount", exact: true }).click();
       await page.locator('.hosts-note').filter({ hasText: 'Magic Mount' }).waitFor();
-      assert.ok(await page.getByRole("button", { name: "Kasumi (Recommended)" }).isVisible());
+      assert.ok(await page.getByRole("button", { name: "Kasumi Next (Recommended)" }).isVisible());
       assert.ok(await page.getByRole("button", { name: "Load hosts", exact: true }).isDisabled());
       await page.getByText("Hosts not prepared", { exact: true }).waitFor();
       await assertNoOverflow(page);
@@ -700,7 +700,7 @@ try {
       await card.getByText("Using OverlayFS fallback this boot.").waitFor();
       await page.locator('[data-mode="overlay"][aria-pressed="true"]').waitFor();
       await page.getByText("Automatic fallback", { exact: true }).waitFor();
-      assert.ok(await page.getByRole("button", { name: "Kasumi (Load Kernel Module First)" }).isDisabled());
+      assert.ok(await page.getByRole("button", { name: "Kasumi Next (Load Kernel Module First)" }).isDisabled());
       assert.ok(await card.getByRole("button", { name: "Unload hosts", exact: true }).isDisabled());
     }, { fixture: { noLkm: true, unavailable: true,
       hosts: { mode: "kasumi", live: "loaded", prepared: "kasumi", mounted: "overlay" } } });
@@ -990,7 +990,7 @@ try {
       await page.locator('[data-lkm-status="not-loaded"]').waitFor();
       const outcomes = page.locator('.mount-outcome');
       const fallback = outcomes.filter({ hasText: "Fallback fixture" });
-      assert.match(await fallback.innerText(), /Configured strategy: Kasumi/);
+      assert.match(await fallback.innerText(), /Configured strategy: Kasumi Next/);
       assert.match(await fallback.innerText(), /Observed backend: OverlayFS/);
       const missing = outcomes.filter({ hasText: "Missing fixture" });
       assert.match(await missing.innerText(), /No mount record for this boot/);
@@ -1095,7 +1095,7 @@ try {
     await runCase(project, "mount-outcomes-lkm-unverified", async (page) => {
       await openView(page, "mount-outcomes");
       const statusCard = page.locator('[data-lkm-status="unknown"][data-engine-link="unknown"]');
-      for (const label of ["Kasumi · Kernel module", "Controller connection"]) {
+      for (const label of ["Kasumi Next · Kernel module", "Controller connection"]) {
         await statusCard.locator(`[data-key="${label}"] dd`).getByText("Unverified", { exact: true }).waitFor();
       }
       assert.equal(await page.locator('[data-lkm-status="not-loaded"]').count(), 0);
@@ -1436,7 +1436,7 @@ try {
       await page.waitForFunction(() => window.__kagamiFixture.modules.find((item) => item.id === "alpha_fonts").mode === "kasumi");
       assert.ok((await page.locator('[data-key="module-mode"]').innerText()).includes("OverlayFS"), "Persisting a strategy must not claim the running backend changed");
       assert.equal(await page.locator('[data-key="runtime-status"]').innerText(), "OverlayFS Mounted");
-      assert.equal(await opener.locator("small").innerText(), "Kasumi");
+      assert.equal(await opener.locator("small").innerText(), "Kasumi Next");
       await back(page);
       // The URL updates before the runtime badge is published by the WebUI.
       const runtimeBadge = page.locator(`${selector("module-detail")}[data-id="alpha_fonts"] [data-runtime-state]`);
@@ -1451,7 +1451,7 @@ try {
       assert.equal(await page.locator(selector("module-detail")).count(), runtimeModules.length);
       for (const module of runtimeModules) {
         const expectedState = module.runtime?.error ? "unknown" : module.runtime?.state || "unknown";
-        const backend = { overlay: "OverlayFS", magic: "Magic Mount", kasumi: "Kasumi", none: "None" }[module.runtime?.backend];
+        const backend = { overlay: "OverlayFS", magic: "Magic Mount", kasumi: "Kasumi Next", none: "None" }[module.runtime?.backend];
         const expectedLabel = module.runtime?.error ? "Could not read mount status" : expectedState === "unknown" ? "Mount status unavailable"
           : `${module.runtime.backend === "none" ? "" : `${backend} `}${{ mounted: "Mounted", unmounted: "Not mounted", partial: "Partially mounted" }[expectedState]}`;
         const item = page.locator(`${selector("module-detail")}[data-id="${module.id}"]`);
@@ -1467,7 +1467,7 @@ try {
         await back(page);
       }
       assert.ok(await page.evaluate(() => window.__kagamiFixture.commands.filter((command) => command.includes("module list")).every((command) => command.endsWith("module list --include-inactive"))));
-      assert.doesNotMatch(await page.locator("#page-content").innerText(), /observed in Kasumi|Reported strategy|Active in Kasumi/);
+      assert.doesNotMatch(await page.locator("#page-content").innerText(), /observed in Kasumi Next|Reported strategy|Active in Kasumi Next/);
       await assertNoOverflow(page);
     }, { fixture: { modules: runtimeModules } });
 
@@ -2170,7 +2170,7 @@ try {
       assert.equal(await page.locator('#page-content [role="alert"]').count(), 0);
       await back(page);
       await openView(page, "lkm");
-      await page.getByText("Kasumi is provided by the kernel. External module controls do not apply.", { exact: true }).waitFor();
+      await page.getByText("Kasumi Next is provided by the kernel. External module controls do not apply.", { exact: true }).waitFor();
       assert.equal(await page.locator(`${selector("lkm-load")}, ${selector("lkm-unload")}`).count(), 0);
       assert.equal(await page.locator('md-switch[data-field="lkm_autoload"]').count(), 0);
     }, { query: "?tab=kasumi", fixture: { builtin: true } });
@@ -2188,10 +2188,10 @@ try {
     }, { query: "?tab=kasumi&view=lkm", fixture: { failures: { "lkm unload": 1 } } });
 
     await runCase(project, "protocol-mismatch", async (page) => {
-      await page.locator("#page-content").getByText(/Kasumi Protocol Mismatch/i).first().waitFor();
+      await page.locator("#page-content").getByText(/Kasumi Next Protocol Mismatch/i).first().waitFor();
       assert.equal(await page.getByText("Controller connected", { exact: true }).count(), 0);
       await navigate(page, "kasumi");
-      await page.locator('[role="alert"]').getByText(/Kasumi protocol mismatch/i).first().waitFor();
+      await page.locator('[role="alert"]').getByText(/Kasumi Next protocol mismatch/i).first().waitFor();
     }, { fixture: { mismatch: true } });
 
     await runCase(project, "saved-hide-rule-not-active", async (page) => {

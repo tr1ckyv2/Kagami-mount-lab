@@ -612,7 +612,7 @@ const mockApi = {
   },
 
   async getAllRules() {
-    if (!mockState.systemInfo.kasumiAvailable) throw new Error("Active rules are unavailable while Kasumi cannot be queried");
+    if (!mockState.systemInfo.kasumiAvailable) throw new Error("Active rules are unavailable while Kasumi Next cannot be queried");
     const userSet = new Set(mockState.userHideRules);
     return clone(mockState.allRules).map((rule) => ({ ...rule, active: true, isUserDefined: rule.type === "HIDE" && userSet.has(rule.path) }));
   },
@@ -1143,7 +1143,7 @@ const realApi = {
       execJson(`${PATHS.BINARY} kasumi version`).then(objectResponse),
     ]);
     if (typeof systemData.kasumi_available !== "boolean" || typeof mountData.protocol_mismatch !== "boolean") {
-      throw new Error("Invalid Kasumi availability response");
+      throw new Error("Invalid Kasumi Next availability response");
     }
     const modules = arrayResponse(mountData.active_modules);
     if (modules.some((id) => typeof id !== "string")) throw new Error("Invalid active module response");
@@ -1195,7 +1195,7 @@ const realApi = {
 
   async getAllRules() {
     const status = objectResponse(await execJson(`${PATHS.BINARY} api system`));
-    if (status.kasumi_available !== true) throw new Error("Active rules are unavailable while Kasumi cannot be queried");
+    if (status.kasumi_available !== true) throw new Error("Active rules are unavailable while Kasumi Next cannot be queried");
     const [userRules, data] = await Promise.all([
       this.getUserHideRules(),
       execJson(`${PATHS.BINARY} kasumi list`),

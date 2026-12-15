@@ -795,7 +795,7 @@ async function handleAction(target) {
     const run = value => runMutation('workspace:' + verb, () => api.workspaceAction(verb, alias, value), { reload: ['workspaces', 'workspaceFixture'] });
     if (verb === 'fixture') {
       showDialog({ logClass: 'workspace-fixture', title: 'Stage public fixture',
-        body: '<p>Kasumi publishes the preset at the next boot. This file is not private to the Android user.</p>' +
+        body: '<p>Kasumi Next publishes the preset at the next boot. This file is not private to the Android user.</p>' +
           radioOptions([{ value: 'off', label: 'Off' }, { value: 'empty', label: 'Empty test fixture' }, { value: 'sample', label: 'Sample test fixture' }], item.fixture),
         confirm: 'Stage for next boot', submit(form) { return run(form.get('value')); } });
       return;
@@ -836,7 +836,7 @@ async function handleAction(target) {
     showDialog({ logClass: remove ? 'apk-remove' : 'apk-stage', title: remove ? 'Remove mounted APK' : 'Mount APK from Downloads',
       confirm: remove ? 'Remove for next boot' : 'Stage for next boot',
       body: `<label class="text-field">APK<select name="apk">${files.map(name => `<option>${e(name)}</option>`).join('')}</select></label>
-        <p>Changes apply after a normal reboot. Android scans mounted APKs as system apps. Kasumi is preferred, with OverlayFS available as a fallback.</p>`,
+        <p>Changes apply after a normal reboot. Android scans mounted APKs as system apps. Kasumi Next is preferred, with OverlayFS available as a fallback.</p>`,
       async submit(form) { await api.stageApk(form.get('apk'), remove); showToast(t('ui.nextBoot')); return true; } });
     return;
   }
@@ -994,7 +994,7 @@ async function handleAction(target) {
   if (action === 'hosts-protocol') {
     const hosts = await api.readHosts();
     const mode = target.dataset.mode;
-    if (mode === 'kasumi' && !hostsKasumiReady(state)) throw new Error('Load the Kasumi kernel module first, or choose OverlayFS.');
+    if (mode === 'kasumi' && !hostsKasumiReady(state)) throw new Error('Load the Kasumi Next kernel module first, or choose OverlayFS.');
     if (mode === hosts.mode) return;
     await api.saveHosts(mode, hosts.domains);
     await store.refresh(['hosts']);
