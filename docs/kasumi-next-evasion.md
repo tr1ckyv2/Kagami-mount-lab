@@ -203,8 +203,8 @@ error and leave the profile untouched.
 `kagamid evasion clear` is still not supported because the kernel exposes
 per-rule deletes but no enumeration or bulk clear for these rule tables.
 
-`kagamid evasion property preset general` merges the ZeroMount general build
-property preset (`ro.debuggable`, `ro.secure`, build tags, verified boot state
+`kagamid evasion property preset general` merges the Kagami Mount Lab general
+build property preset (`ro.debuggable`, `ro.secure`, build tags, verified boot state
 and related properties) into `stealth.profile` with one profile write. Existing
 rules with the same name are replaced, and a failed ioctl rolls back earlier
 parts of the preset. `kagamid hide suggest` scans the NoMount-Suite root trace
@@ -226,8 +226,8 @@ Open **Features → Evasion rules**. The section lists the rules in
   to the camo ioctl immediately.
 - **Add property rule** — enter the property name and value, optionally enable
   prefix matching (`flags: 2`).
-- **Add standard build properties** — merge the ZeroMount general property
-  preset into `stealth.profile` (30 properties, existing names replaced).
+- **Add standard build properties** — merge the Kagami Mount Lab general
+  property preset into `stealth.profile` (30 properties, existing names replaced).
 - **Add whiteout rule** — enter an absolute path; it is normalized before it
   is stored.
 - Remove buttons delete the rule from the profile and from the kernel.
