@@ -527,10 +527,24 @@ bool prepare_configuration(const Config& config,
         error = "failed to query Kasumi runtime features";
         return false;
     }
-    const std::uint32_t requested = (config.enable_mount_hide ? KSM_FEATURE_MOUNT_HIDE : 0) |
-                                    (config.enable_maps_spoof ? KSM_FEATURE_MAPS_SPOOF : 0) |
-                                    (config.enable_statfs_spoof ? KSM_FEATURE_STATFS_SPOOF : 0) |
-                                    (config.enable_selinux_fix ? KSM_FEATURE_SELINUX_FIX : 0);
+    const std::uint32_t requested =
+        (config.enable_mount_hide ? KSM_FEATURE_MOUNT_HIDE : 0) |
+        (config.enable_maps_spoof ? KSM_FEATURE_MAPS_SPOOF : 0) |
+        (config.enable_statfs_spoof ? KSM_FEATURE_STATFS_SPOOF : 0) |
+        (config.enable_selinux_fix ? KSM_FEATURE_SELINUX_FIX : 0) |
+        (config.enable_overlay_xattr_hide ? KSM_FEATURE_OVERLAY_XATTR_HIDE : 0) |
+        (config.enable_kstat_spoof ? KSM_FEATURE_KSTAT_SPOOF : 0) |
+        (config.enable_merge_dir ? KSM_FEATURE_MERGE_DIR : 0) |
+        (config.enable_managed_hide ? KSM_FEATURE_MANAGED_HIDE : 0) |
+        (config.enable_rule_bypass ? KSM_FEATURE_RULE_BYPASS : 0) |
+        (config.enable_safe_rule_retire ? KSM_FEATURE_SAFE_RULE_RETIRE : 0) |
+        (config.enable_process_camo ? KSM_FEATURE_PROCESS_CAMO : 0) |
+        (config.enable_property_spoof ? KSM_FEATURE_PROPERTY_SPOOF : 0) |
+        (config.enable_uname_spoof ? KSM_FEATURE_UNAME_SPOOF : 0) |
+        (config.enable_cmdline_spoof ? KSM_FEATURE_CMDLINE_SPOOF : 0) |
+        (config.enable_whiteout ? KSM_FEATURE_WHITEOUT : 0) |
+        (config.enable_statx_override ? KSM_FEATURE_STATX_OVERRIDE : 0) |
+        (config.enable_dpath_clean ? KSM_FEATURE_DPATH_CLEAN : 0);
     configuration.features = requested & capabilities.bitmask;
     const auto unsupported = requested & ~capabilities.bitmask;
     if (unsupported) {

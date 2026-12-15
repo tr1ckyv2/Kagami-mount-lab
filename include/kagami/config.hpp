@@ -66,6 +66,19 @@ struct Config {
     bool enable_maps_spoof = false;
     bool enable_statfs_spoof = false;
     bool enable_selinux_fix = false;
+    bool enable_kstat_spoof = true;
+    bool enable_merge_dir = true;
+    bool enable_managed_hide = true;
+    bool enable_rule_bypass = true;
+    bool enable_safe_rule_retire = true;
+    bool enable_quiesce = true;
+    bool enable_process_camo = false;
+    bool enable_property_spoof = true;
+    bool enable_uname_spoof = true;
+    bool enable_cmdline_spoof = true;
+    bool enable_whiteout = false;
+    bool enable_statx_override = true;
+    bool enable_dpath_clean = true;
     bool overlayfs_enabled = true;
     bool magic_mount_enabled = true;
     // Global backend override: "auto" uses per-module modes (module_mode.json:
