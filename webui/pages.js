@@ -886,9 +886,9 @@ function offlineReport(s) {
     (rows ? `<p class="supporting">${e(t('offline.pathNotice'))}</p>${list(rows)}` : ''), { key: 'offline-summary' }) + offlineComparison(s);
 }
 
+const PAGES = { 'kernel-diagnostics': kernelDiagnosticPage, workspaces: workspacesPage, 'offline-report': offlineReport, status, modules, kasumi, features: featuresPage, hosts: hostsPage, settings: settingsPage, module: moduleDetail, lkm: lkmPage, hide: hidePage, rules: rulesPage, diagnostics, storage: storagePage, partitions: partitionsPage, logs: logsPage, conflicts: conflictsPage, 'mount-outcomes': mountOutcomesPage, about: aboutPage };
 export function renderPage(s) {
-  const pages = { 'kernel-diagnostics': kernelDiagnosticPage, workspaces: workspacesPage, 'offline-report': offlineReport, status, modules, kasumi, features: featuresPage, hosts: hostsPage, settings: settingsPage, module: moduleDetail, lkm: lkmPage, hide: hidePage, rules: rulesPage, diagnostics, storage: storagePage, partitions: partitionsPage, logs: logsPage, conflicts: conflictsPage, 'mount-outcomes': mountOutcomesPage, about: aboutPage };
-  return pages[s.route.view || s.route.tab](s);
+  return PAGES[s.route.view || s.route.tab](s);
 }
 export function pageTitle(s) {
   if (s.route.view === 'module') return data(s, 'modules', []).find(module => module.id === s.route.id)?.name || t('ui.moduleInfo');

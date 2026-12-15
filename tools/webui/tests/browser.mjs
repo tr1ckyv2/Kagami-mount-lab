@@ -912,6 +912,29 @@ try {
       await page.locator("#editor textarea[name=sources]").waitFor();
     }, { query: "?tab=hosts" });
 
+    await runCase(project, "late-apk-dialog-does-not-open-on-another-tab", async page => {
+      const stage = page.locator(selector("apk-stage"));
+      await stage.waitFor();
+      await page.evaluate(() => { window.__kagamiFixture.held = ["apks.sh downloads"]; });
+      await stage.evaluate(element => element.click());
+      await page.waitForFunction(() => window.__kagamiFixture.pending.length > 0);
+      await navigate(page, "settings");
+      await page.evaluate(async () => {
+        window.__kagamiFixture.release();
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      });
+      assert.equal(await page.locator("#editor").isVisible(), false);
+      await page.locator('[data-action="preference"][data-key="language"]').click();
+      await page.locator("#editor input[type=radio]:checked").waitFor();
+      await page.locator(selector("dialog-cancel")).click();
+      await page.locator("#editor").waitFor({ state: "hidden" });
+      await navigate(page, "modules");
+      await stage.click();
+      await page.locator("#editor").waitFor({ state: "visible" });
+      await page.locator(selector("dialog-cancel")).click();
+      await page.locator("#editor").waitFor({ state: "hidden" });
+    }, { query: "?tab=modules" });
+
     await runCase(project, "page-render-failure-keeps-navigation-and-retries", async page => {
       await page.evaluate(() => {
         const original = Object.getOwnPropertyDescriptor(Element.prototype, "innerHTML");

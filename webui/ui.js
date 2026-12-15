@@ -92,6 +92,82 @@ export function textField(label, value, { name = 'value', type = 'text', hint = 
 
 // Patch light DOM in place. Search inputs, disclosure state and custom-element
 // instances survive telemetry updates; dialog drafts live outside this tree.
+const renderedMarkup = new WeakMap();
+const renderedRegions = new WeakMap();
+function clearRendered(node) {
+  renderedMarkup.delete(node);
+  renderedRegions.delete(node);
+}
+const voidTags = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr']);
+function tagEnd(markup, start) {
+  let quote = '';
+  for (let index = start; index < markup.length; index++) {
+    const char = markup[index];
+    if (quote) { if (char === quote) quote = ''; continue; }
+    if (char === '"' || char === "'") { quote = char; continue; }
+    if (char === '>') return index;
+  }
+  return -1;
+}
+function tagNameAt(markup, start) {
+  let end = start;
+  while (end < markup.length && /[A-Za-z0-9:-]/.test(markup[end])) end++;
+  return markup.slice(start, end).toLowerCase();
+}
+// Split generated, balanced markup into complete top-level nodes. Any
+// unexpected input returns null and uses the browser parser for the whole page.
+function splitTopLevel(markup) {
+  const chunks = [];
+  let index = 0;
+  while (index < markup.length) {
+    if (markup[index] !== '<') {
+      const next = markup.indexOf('<', index);
+      const end = next === -1 ? markup.length : next;
+      chunks.push(markup.slice(index, end));
+      index = end;
+      continue;
+    }
+    if (markup.startsWith('<!--', index)) {
+      const end = markup.indexOf('-->', index + 4);
+      if (end === -1) return null;
+      chunks.push(markup.slice(index, end + 3));
+      index = end + 3;
+      continue;
+    }
+    if (markup[index + 1] === '/') return null;
+    const start = index;
+    const end = tagEnd(markup, index + 1);
+    if (end === -1) return null;
+    const tagName = tagNameAt(markup, index + 1);
+    index = end + 1;
+    if (markup[end - 1] === '/' || voidTags.has(tagName)) {
+      chunks.push(markup.slice(start, index));
+      continue;
+    }
+    let depth = 1;
+    while (depth > 0) {
+      const nextTag = markup.indexOf('<', index);
+      if (nextTag === -1) return null;
+      if (markup.startsWith('<!--', nextTag)) {
+        const commentEnd = markup.indexOf('-->', nextTag + 4);
+        if (commentEnd === -1) return null;
+        index = commentEnd + 3;
+        continue;
+      }
+      const close = tagEnd(markup, nextTag + 1);
+      if (close === -1) return null;
+      if (markup[nextTag + 1] === '/') depth--;
+      else {
+        const name = tagNameAt(markup, nextTag + 1);
+        if (!name) return null;
+        if (markup[close - 1] !== '/' && !voidTags.has(name)) depth++;
+      }
+      index = close + 1;
+    }
+    chunks.push(markup.slice(start, index));
+  }
+  return chunks;
+}
 function nodeKey(node) { return node.nodeType === 1 ? node.getAttribute('data-key') || node.id : ''; }
 function sameKind(a, b) { return a.nodeType === b.nodeType && a.nodeName === b.nodeName && nodeKey(a) === nodeKey(b); }
 function reconcile(oldNode, newNode) {
@@ -99,39 +175,43 @@ function reconcile(oldNode, newNode) {
     if (oldNode.nodeValue !== newNode.nodeValue) oldNode.nodeValue = newNode.nodeValue;
     return;
   }
-  // Filtering preserves identical button rows. Avoid walking their SVGs and
-  // ripple elements in JavaScript after a large list update.
-  if (oldNode.tagName === 'BUTTON' && oldNode.classList.contains('module-row') && oldNode.isEqualNode(newNode)) return;
   const activeInput = oldNode === document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(oldNode.tagName);
-  for (const { name } of [...oldNode.attributes]) {
-    if (!newNode.hasAttribute(name) && !(name === 'open' && oldNode.tagName === 'DETAILS')) oldNode.removeAttribute(name);
-  }
-  for (const { name, value } of [...newNode.attributes]) {
-    if (activeInput && name === 'value') continue;
-    if (oldNode.getAttribute(name) !== value) oldNode.setAttribute(name, value);
-  }
   if (oldNode.tagName === 'INPUT' && !activeInput && oldNode.value !== newNode.value) oldNode.value = newNode.value;
   if (oldNode.tagName === 'MD-SWITCH') oldNode.selected = newNode.hasAttribute('selected');
   // A parent refresh can replace independently patched search results.
-  renderedMarkup.delete(oldNode);
+  clearRendered(oldNode);
+  // Unchanged subtrees exit before attribute writes, child walks and SVG/ripple
+  // reconciliation. Inputs and switches were synchronized above.
+  if (typeof oldNode.isEqualNode === 'function' && oldNode.isEqualNode(newNode)) return;
+  const oldAttributes = oldNode.attributes;
+  for (let i = oldAttributes.length - 1; i >= 0; i--) {
+    const name = oldAttributes[i].name;
+    if (!newNode.hasAttribute(name) && !(name === 'open' && oldNode.tagName === 'DETAILS')) oldNode.removeAttribute(name);
+  }
+  const newAttributes = newNode.attributes;
+  for (let i = 0; i < newAttributes.length; i++) {
+    const { name, value } = newAttributes[i];
+    if (activeInput && name === 'value') continue;
+    if (oldNode.getAttribute(name) !== value) oldNode.setAttribute(name, value);
+  }
   morphChildren(oldNode, newNode);
 }
-function morphChildren(parent, desired) {
-  let cursor = parent.firstChild;
+function morphChildren(parent, desired, first = parent.firstChild, stop = null) {
+  let cursor = first;
   let keyed = null;
   let consumed = null;
-  for (const next of [...desired.childNodes]) {
-    let match = cursor;
+  for (let next = desired.firstChild; next; next = next.nextSibling) {
+    let match = cursor !== stop ? cursor : null;
     if (!match || !sameKind(match, next)) {
       const key = nodeKey(next);
       match = null;
-      if (key && cursor) {
+      if (key && cursor && cursor !== stop) {
         // Fast path for unchanged order does not build an index. When rows move,
         // index only the remaining siblings; already placed nodes are not candidates.
         if (!keyed) {
           keyed = new Map();
           consumed = new WeakSet();
-          for (let child = cursor; child; child = child.nextSibling) {
+          for (let child = cursor; child && child !== stop; child = child.nextSibling) {
             const childKey = nodeKey(child);
             if (!childKey) continue;
             const kind = child.nodeName + '\0' + childKey;
@@ -153,17 +233,47 @@ function morphChildren(parent, desired) {
     reconcile(match, next);
     cursor = match.nextSibling;
   }
-  while (cursor) { const next = cursor.nextSibling; cursor.remove(); cursor = next; }
+  while (cursor && cursor !== stop) { const next = cursor.nextSibling; cursor.remove(); cursor = next; }
 }
-const renderedMarkup = new WeakMap();
 export function invalidatePatchedHtml(element) {
-  renderedMarkup.delete(element);
+  clearRendered(element);
 }
 export function patchHtml(element, markup, skipUnchanged = false) {
   if (skipUnchanged && renderedMarkup.get(element) === markup) return;
-  const template = document.createElement('template');
-  template.innerHTML = markup;
-  morphChildren(element, template.content);
-  if (skipUnchanged) renderedMarkup.set(element, markup);
-  else renderedMarkup.delete(element);
+  const previous = skipUnchanged ? renderedRegions.get(element) : undefined;
+  const chunks = skipUnchanged ? splitTopLevel(markup) : null;
+  let patched = false;
+  if (previous?.chunks && chunks && previous.chunks.length === element.childNodes.length) {
+    const before = previous.chunks;
+    const max = Math.min(before.length, chunks.length);
+    let prefix = 0;
+    while (prefix < max && before[prefix] === chunks[prefix]) prefix++;
+    let suffix = 0;
+    while (suffix < max - prefix && before[before.length - 1 - suffix] === chunks[chunks.length - 1 - suffix]) suffix++;
+    if (prefix + suffix > 0) {
+      // Only the changed middle region is parsed. Unchanged top-level sections
+      // keep their DOM nodes without a template parse, attribute sync or walk.
+      const middle = chunks.slice(prefix, chunks.length - suffix).join('');
+      const start = prefix < before.length ? element.childNodes[prefix] : null;
+      const stop = suffix ? element.childNodes[before.length - suffix] : null;
+      if (middle) {
+        const template = document.createElement('template');
+        template.innerHTML = middle;
+        morphChildren(element, template.content, start, stop);
+      } else {
+        let cursor = start;
+        while (cursor && cursor !== stop) { const next = cursor.nextSibling; cursor.remove(); cursor = next; }
+      }
+      patched = true;
+    }
+  }
+  if (!patched) {
+    const template = document.createElement('template');
+    template.innerHTML = markup;
+    morphChildren(element, template.content);
+  }
+  if (skipUnchanged) {
+    renderedMarkup.set(element, markup);
+    renderedRegions.set(element, { chunks });
+  } else clearRendered(element);
 }

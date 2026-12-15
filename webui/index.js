@@ -257,9 +257,10 @@ async function refreshCurrent(reuse = false, passive = false, allowed = () => tr
   if (state.route.view === 'kernel-diagnostics') return refreshKernelDiagnostics(passive, true);
   const names = [...new Set([...pageResources(state.route), 'kasumiConflicts'])];
   const generation = routeGeneration;
-  const current = () => generation === routeGeneration && !document.hidden;
-  return store.refresh(names, reuse, passive ? () => current() && allowed() : undefined,
-    passive ? current : undefined);
+  const current = () => generation === routeGeneration;
+  // Manual refreshes also lose relevance when the user leaves the route.
+  const guard = passive ? () => current() && !document.hidden && allowed() : current;
+  return store.refresh(names, reuse, guard, guard);
 }
 function showKasumiWarning() {
   const resource = state.resources.kasumiConflicts;
@@ -421,10 +422,12 @@ function editPreference(key) {
 }
 async function refreshModuleConflictFilter() {
   const snapshot = state.resources.modules.data;
+  const generation = routeGeneration;
+  const current = () => generation === routeGeneration;
   state.moduleConflictSnapshot = null;
-  if (await store.refresh(['conflicts']) && snapshot === state.resources.modules.data && !state.resources.modules.error)
+  if (current() && await store.refresh(['conflicts'], false, current, current) && snapshot === state.resources.modules.data && !state.resources.modules.error)
     state.moduleConflictSnapshot = snapshot;
-  if (state.route.tab === 'modules' && !state.route.view) render();
+  if (current() && state.route.tab === 'modules' && !state.route.view) render();
 }
 function applyModuleView(settings) {
   const { filter, query, order } = viewSettings(settings);
@@ -770,8 +773,10 @@ function importOfflineReport(text) {
 async function handleAction(target) {
   const action = target.dataset.action;
   if (action === 'features-diagnose') {
-    await store.refresh(['featureDiagnostics']);
-    render();
+    const generation = routeGeneration;
+    const current = () => generation === routeGeneration;
+    await store.refresh(['featureDiagnostics'], false, current, current);
+    if (current()) render();
     return;
   }
   if (action === 'workspace-create') {
@@ -815,7 +820,7 @@ async function handleAction(target) {
       } });
     return;
   }
-  if (action === 'check-updates') return checkUpdates(state, render);
+  if (action === 'check-updates') return checkUpdates(state, () => renderUpdates.enqueue());
   if (action === 'toggle-update-pin') {
     const version = state.resources.meta.data?.version;
     if (state.pinnedVersion) state.pinnedVersion = '';
@@ -831,7 +836,9 @@ async function handleAction(target) {
   if (action === 'open-view') { navigation.open(target.dataset.view); return; }
   if (action === 'apk-stage' || action === 'apk-remove') {
     const remove = action === 'apk-remove';
+    const generation = routeGeneration;
     const files = await api.apkFiles(remove);
+    if (generation !== routeGeneration) return;
     if (!files.length) throw new Error(remove ? 'No APKs staged.' : 'Place a standalone APK in Downloads. Use letters, numbers, spaces, dots, underscores or hyphens in its filename.');
     showDialog({ logClass: remove ? 'apk-remove' : 'apk-stage', title: remove ? 'Remove mounted APK' : 'Mount APK from Downloads',
       confirm: remove ? 'Remove for next boot' : 'Stage for next boot',
@@ -842,7 +849,9 @@ async function handleAction(target) {
   }
   if (action === 'obscura-settings') { await api.openObscuraSettings(); return; }
   if (action === 'app-launcher') {
+    const generation = routeGeneration;
     const packages = await api.listLaunchablePackages();
+    if (generation !== routeGeneration) return;
     showDialog({ logClass: 'app-launcher', title: 'Open Android app', confirm: 'Open',
       body: `<label class="text-field">Package name<input name="package" list="launchable-packages" required autocomplete="off" spellcheck="false" placeholder="com.example.app"></label>
         <datalist id="launchable-packages">${packages.map(name => `<option value="${e(name)}"></option>`).join('')}</datalist>`,
@@ -852,7 +861,12 @@ async function handleAction(target) {
   if (action === 'module-detail') { navigation.open('module', target.dataset.id); return; }
   if (action === 'retry-render') { render(); await refreshCurrent(); return; }
   if (action === 'refresh') { await refreshCurrent(); return; }
-  if (action === 'retry-resource') { await store.refresh([target.dataset.resource]); return; }
+  if (action === 'retry-resource') {
+    const generation = routeGeneration;
+    const current = () => generation === routeGeneration;
+    await store.refresh([target.dataset.resource], false, current, current);
+    return;
+  }
   if (action === 'retry-mutation') { await state.mutations[target.dataset.key]?.retry(); return; }
   if (action === 'choose-background') { document.getElementById('background-file').click(); return; }
   if (action === 'gallery') { await updateBackground('download', target.dataset.name); return; }
@@ -1422,7 +1436,7 @@ window.visualViewport?.addEventListener('resize', scheduleViewportUpdate);
 window.addEventListener('resize', scheduleViewportUpdate);
 updateViewport();
 applyPreferences();
-const updateBackground = backgroundController(state, render);
+const updateBackground = backgroundController(state, () => renderUpdates.enqueue());
 void updateBackground('read');
 mountApp();
 void refreshDiagnosticLogging();

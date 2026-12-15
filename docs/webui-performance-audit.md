@@ -84,3 +84,61 @@ Built on `af5b2b2`; the previous list and log-search fast paths remain.
 The browser may pre-render content close to the viewport. This is rendering
 culling, not deallocation or a change to Android’s log storage. No on-device
 GPU or FPS claim is made. Run the API, bundle and browser commands above.
+
+## Fourth pass: section-level patch gate and stale-work guards
+
+Measured before editing with `tools/webui/perf.mjs` in headless Chromium
+(390×844, fixture with 120 modules and 1,000 log lines). Numbers are the median
+of three runs. “Parsed nodes” counts DOM nodes created by `template.innerHTML`
+per operation; it is not a GPU or FPS measurement.
+
+| File | Bottleneck addressed | Verification |
+| --- | --- | --- |
+| `webui/ui.js` | `patchHtml` splits generated markup into top-level nodes and compares that list with the previous render. Unchanged prefix and suffix sections stay untouched; only the changed middle is parsed and reconciled. If the input is not balanced markup or the child count differs, the original full parse runs. `reconcile` exits early for any unchanged element with `isEqualNode` after syncing input value and switch state, and attribute loops no longer copy arrays. `morphChildren` walks the template fragment directly and supports the changed range. | Unit and browser tests cover focus, disclosure state, custom switches, module search, settings toggles, back navigation and error recovery. |
+| `webui/pages.js` | The page dispatch object is created once at module load instead of on every `renderPage` call. | All existing render unit tests pass unchanged. |
+| `webui/index.js` | Route generation guards now also discard in-flight manual refreshes, resource retries, feature diagnostics and conflict-filter refreshes after a tab change. Delayed APK and app-launcher dialogs do not open on the new tab. Background import and update checks request repaints through the frame notifier; direct action and route renders stay synchronous so input feedback stays immediate. | New browser scenario holds the APK list through a tab switch and checks that no dialog opens; existing stale-read, route-refresh, hidden-view and search tests continue to pass. |
+
+| Metric | Before | After | Change |
+| --- | --- | --- | --- |
+| Settings refresh: parsed nodes (one store update) | 5 | 3 | −40% |
+| Features setting toggle: parsed nodes | 1,397 | 951 | −31.9% |
+| Features setting toggle: template parses | 6 | 3 | −50% |
+| Module search (16 inputs, 120 rows): parsed nodes | 6,078 | 4,106 | −32.4% |
+| 25 tab switches: parsed nodes | 16,954 | 15,776 | −6.9% |
+| 25 tab switches: click-to-layout median | 8.3 ms | 7.4 ms | −10.8% |
+| 25 tab switches: frame-inclusive median | 16.5 ms | 16.5 ms | unchanged |
+| Log search (1,000 lines, 13 inputs): parsed nodes | 47 | 47 | unchanged |
+| Page load, first status render median (5 reloads) | 109.2 ms | 122.7 ms | noise; load path untouched |
+| Page load wall median | 737 ms | 725 ms | −1.6% |
+| `querySelector`/`querySelectorAll` calls: status load | 3 | 3 | unchanged |
+| `querySelector`/`querySelectorAll` calls: 25 tab switches | 104 | 103 | −1% |
+| `querySelector`/`querySelectorAll` calls: settings refresh | 2 | 2 | unchanged |
+| `querySelector`/`querySelectorAll` calls: module/log search | 1 / 1 | 1 / 1 | unchanged |
+| Scenario listener calls: click / input | 68 / 30 | 68 / 30 | unchanged |
+| Registered listeners (includes Material Web internals) | 375 | 375 | unchanged |
+
+Evaluated and kept:
+
+- Page, section, navigation and result updates already go through `patchHtml`.
+  The remaining `innerHTML` assignments build a one-off dialog, toast, error
+  fallback or the initial app shell. `showRenderError` must not call
+  `patchHtml`, because the render-failure test injects a template parse fault.
+- `click`, `input` and `change` already use one document listener each. The
+  remaining listeners are element-specific touch handlers, form submit, dialog
+  and lifecycle handlers; merging them would not reduce handler calls.
+- Store notifications, search results and viewport updates already share one
+  animation frame. Background import and update-check completions now use the
+  same notifier.
+- The poll uses one `setTimeout` chain, not `setInterval`. `suspendView` and
+  `schedulePoll` already stop it while `document.hidden` or before scheduling.
+  The host poll is time-driven, not tied to element geometry, so replacing it
+  with `ResizeObserver`/`IntersectionObserver` would change behavior without a
+  benefit. Long lists already use `content-visibility` containment.
+
+Tests for this pass: unit `121/121` passed (same count as before); logo `5/5`;
+headless browser `108/108` source and `109/109` bundle scenarios passed, with one
+new delayed-dialog scenario added. Run the benchmark with:
+
+```sh
+npm --prefix tools/webui run perf
+```

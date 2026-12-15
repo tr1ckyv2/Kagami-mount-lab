@@ -124,6 +124,10 @@ export function installHostFixture(options = {}) {
       if (args[2] === "save") { fixture.sources = args[3]; return ok(); }
       if (args[2] === "refresh" || args[2] === "retry") return ok();
     }
+    if (args[0] === "/system/bin/sh" && args[1] === "/data/adb/modules/kagami_mount_lab/apks.sh") {
+      if (["downloads", "pending"].includes(args[2])) return ok(options.apkFiles || "sample.apk\n");
+      return ok();
+    }
     if (args[0] === "/system/bin/sh" && args[1] === "/data/adb/modules/kagami_mount_lab/hosts.sh") {
       const hosts = fixture.hosts;
       if (args[2] === "read") return ok(`provider=\n${hosts.mode}\n${hosts.domains}\n`);
