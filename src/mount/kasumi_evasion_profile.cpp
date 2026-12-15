@@ -26,8 +26,8 @@ JsonValue number_value(double value) {
 
 bool json_s32(const JsonValue& value, std::int32_t& out) {
     if (!value.is_number() || !std::isfinite(value.number_value) ||
-        value.number_value != std::floor(value.number_value) ||
-        value.number_value < -1.0 || value.number_value > 2147483647.0) {
+        value.number_value != std::floor(value.number_value) || value.number_value < -1.0 ||
+        value.number_value > 2147483647.0) {
         return false;
     }
     out = static_cast<std::int32_t>(value.number_value);
@@ -36,8 +36,7 @@ bool json_s32(const JsonValue& value, std::int32_t& out) {
 
 bool json_u32(const JsonValue& value, std::uint32_t& out) {
     if (!value.is_number() || !std::isfinite(value.number_value) ||
-        value.number_value != std::floor(value.number_value) ||
-        value.number_value < 0.0 ||
+        value.number_value != std::floor(value.number_value) || value.number_value < 0.0 ||
         value.number_value > std::numeric_limits<std::uint32_t>::max()) {
         return false;
     }
@@ -127,8 +126,7 @@ bool validate_camo_rule(const JsonValue& rule, const std::string& label, std::st
     return true;
 }
 
-bool validate_property_rule(const JsonValue& rule, const std::string& label,
-                            std::string& error) {
+bool validate_property_rule(const JsonValue& rule, const std::string& label, std::string& error) {
     if (!rule.is_object()) {
         error = label + " must be an object";
         return false;
@@ -465,9 +463,8 @@ bool evasion_profile_put_camo(JsonValue& root, const EvasionCamoRule& rule,
     return true;
 }
 
-bool evasion_profile_take_camo(JsonValue& root, std::int32_t uid,
-                               const std::string& original_comm, EvasionCamoRule& removed,
-                               std::string& error) {
+bool evasion_profile_take_camo(JsonValue& root, std::int32_t uid, const std::string& original_comm,
+                               EvasionCamoRule& removed, std::string& error) {
     if (!evasion_profile_valid_uid(uid, error))
         return false;
     if (!evasion_profile_valid_comm(original_comm, error))
@@ -566,10 +563,9 @@ bool evasion_profile_take_whiteout(JsonValue& root, const std::string& path, boo
     auto* rules = mutable_array(root, "whiteouts", error);
     if (rules == nullptr)
         return false;
-    const auto it = std::find_if(rules->array_value.begin(), rules->array_value.end(),
-                                 [&](const JsonValue& entry) {
-                                     return entry.is_string() && entry.string_value == path;
-                                 });
+    const auto it = std::find_if(
+        rules->array_value.begin(), rules->array_value.end(),
+        [&](const JsonValue& entry) { return entry.is_string() && entry.string_value == path; });
     if (it == rules->array_value.end()) {
         error = "whiteout rule was not found in the profile";
         return false;
@@ -600,8 +596,7 @@ bool evasion_profile_apply_property_preset(JsonValue& root, const EvasionPropert
     for (const auto& rule : preset) {
         Change change;
         change.rule = rule;
-        if (!evasion_profile_put_property(root, rule, change.previous, change.replaced,
-                                          error))
+        if (!evasion_profile_put_property(root, rule, change.previous, change.replaced, error))
             return false;
         pending.push_back(std::move(change));
     }

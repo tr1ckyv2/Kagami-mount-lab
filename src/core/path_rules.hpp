@@ -16,8 +16,8 @@
 
 namespace kagami::core {
 
-inline bool normalize_rule_path(std::string_view input, std::size_t max_bytes,
-                                std::string& output, std::string& error) {
+inline bool normalize_rule_path(std::string_view input, std::size_t max_bytes, std::string& output,
+                                std::string& error) {
     output.clear();
     error.clear();
     if (input.empty()) {

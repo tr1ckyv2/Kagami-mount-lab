@@ -105,8 +105,8 @@ int main() {
     assert(!evasion_profile_put_whiteout(profile, "relative/path", put_replaced, error));
     assert(!evasion_profile_put_whiteout(profile, "/system/../etc", put_replaced, error));
     assert(!evasion_profile_put_whiteout(profile, "/", put_replaced, error));
-    assert(!evasion_profile_put_whiteout(profile, "/" + std::string(255, 'a'), put_replaced,
-                                         error));
+    assert(
+        !evasion_profile_put_whiteout(profile, "/" + std::string(255, 'a'), put_replaced, error));
 
     // ZeroMount general property preset values are valid and replace existing
     // rules without duplicating names in the profile.
@@ -114,8 +114,8 @@ int main() {
     bool preset_replaced = false;
     std::size_t previous_count = profile.object_value.at("property_rules").array_value.size();
     for (const auto& preset_rule : evasion_general_property_preset()) {
-        assert(evasion_profile_put_property(profile, preset_rule, preset_previous,
-                                            preset_replaced, error));
+        assert(evasion_profile_put_property(profile, preset_rule, preset_previous, preset_replaced,
+                                            error));
         if (preset_rule.name != "ro.debuggable")
             ++previous_count;
     }
@@ -152,9 +152,9 @@ int main() {
     assert(!evasion_profile_validate(bad, error));
     assert(parse_json(R"({"statx_policy":{"clear_mount_root":"yes"}})", bad, error));
     assert(!evasion_profile_validate(bad, error));
-    assert(parse_json(std::string("{\"uname_override\":{\"release\":\"") +
-                          std::string(65, 'x') + "\"}}",
-                      bad, error));
+    assert(parse_json(
+        std::string("{\"uname_override\":{\"release\":\"") + std::string(65, 'x') + "\"}}", bad,
+        error));
     assert(!evasion_profile_validate(bad, error));
     assert(parse_json(R"({"camo_rules":[{"uid":-1,"orig_comm":"x"}],"extra":true})", bad, error));
     assert(evasion_profile_validate(bad, error));
@@ -167,8 +167,8 @@ int main() {
         EvasionPropertyRule old_rule{"ro.debuggable", "1", 0};
         EvasionPropertyRule old_previous;
         bool old_replaced = false;
-        assert(evasion_profile_put_property(preset_profile, old_rule, old_previous,
-                                            old_replaced, error));
+        assert(evasion_profile_put_property(preset_profile, old_rule, old_previous, old_replaced,
+                                            error));
         return preset_profile;
     };
 
@@ -182,8 +182,8 @@ int main() {
     // Control plane failure: no ioctl or delete is sent for unapplied rules.
     PresetHarness not_ready;
     not_ready.ready = false;
-    EvasionPropertyApplyOps not_ready_ops{harness_ready, harness_set, harness_delete,
-                                          harness_save, &not_ready};
+    EvasionPropertyApplyOps not_ready_ops{harness_ready, harness_set, harness_delete, harness_save,
+                                          &not_ready};
     JsonValue not_ready_profile = profile_with_existing();
     assert(!evasion_profile_apply_property_preset(not_ready_profile, not_ready_ops, error));
     assert(error == "control plane unavailable");
@@ -194,8 +194,8 @@ int main() {
     // first rule, and leave all later preset rules untouched.
     PresetHarness set_failure;
     set_failure.fail_set_at = 2;
-    EvasionPropertyApplyOps set_ops{harness_ready, harness_set, harness_delete,
-                                    harness_save, &set_failure};
+    EvasionPropertyApplyOps set_ops{harness_ready, harness_set, harness_delete, harness_save,
+                                    &set_failure};
     JsonValue set_profile = profile_with_existing();
     assert(!evasion_profile_apply_property_preset(set_profile, set_ops, error));
     assert(error == "injected set failure");
@@ -209,8 +209,8 @@ int main() {
     // Save failure: roll back every applied rule once.
     PresetHarness save_failure;
     save_failure.save_ok = false;
-    EvasionPropertyApplyOps save_ops{harness_ready, harness_set, harness_delete,
-                                     harness_save, &save_failure};
+    EvasionPropertyApplyOps save_ops{harness_ready, harness_set, harness_delete, harness_save,
+                                     &save_failure};
     JsonValue save_profile = profile_with_existing();
     assert(!evasion_profile_apply_property_preset(save_profile, save_ops, error));
     assert(error == "injected save failure");
@@ -233,8 +233,8 @@ int main() {
     EvasionPropertyApplyOps rollback_failure_ops{harness_ready, harness_set, harness_delete,
                                                  harness_save, &rollback_failure};
     JsonValue rollback_failure_profile = profile_with_existing();
-    assert(!evasion_profile_apply_property_preset(rollback_failure_profile,
-                                                  rollback_failure_ops, error));
+    assert(!evasion_profile_apply_property_preset(rollback_failure_profile, rollback_failure_ops,
+                                                  error));
     assert(error == "injected save failure; rollback incomplete for: ro.secure, ro.debuggable");
     assert(rollback_failure.save_called);
     assert(rollback_failure.sets.size() == preset.size());
@@ -242,8 +242,8 @@ int main() {
 
     // Success applies all preset rules and saves once.
     PresetHarness success;
-    EvasionPropertyApplyOps success_ops{harness_ready, harness_set, harness_delete,
-                                        harness_save, &success};
+    EvasionPropertyApplyOps success_ops{harness_ready, harness_set, harness_delete, harness_save,
+                                        &success};
     JsonValue success_profile = profile_with_existing();
     assert(evasion_profile_apply_property_preset(success_profile, success_ops, error));
     assert(error.empty());

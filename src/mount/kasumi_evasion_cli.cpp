@@ -278,7 +278,7 @@ bool evasion_profile_json(std::string& out, std::string& error) {
 
 bool evasion_add_camo_rule(std::int32_t uid, const std::string& orig_comm,
                            const std::string& masked_comm, std::string& error) {
-    EvasionCamoRule rule{uid, orig_comm, masked_comm};
+    const EvasionCamoRule rule{uid, orig_comm, masked_comm};
     JsonValue root;
     if (!load_profile(root, true, error))
         return false;
@@ -309,8 +309,7 @@ bool evasion_add_camo_rule(std::int32_t uid, const std::string& orig_comm,
     return true;
 }
 
-bool evasion_remove_camo_rule(std::int32_t uid, const std::string& orig_comm,
-                              std::string& error) {
+bool evasion_remove_camo_rule(std::int32_t uid, const std::string& orig_comm, std::string& error) {
     JsonValue root;
     if (!load_profile(root, true, error))
         return false;
@@ -332,7 +331,7 @@ bool evasion_remove_camo_rule(std::int32_t uid, const std::string& orig_comm,
 
 bool evasion_add_property_rule(const std::string& name, const std::string& value,
                                std::uint32_t flags, std::string& error) {
-    EvasionPropertyRule rule{name, value, flags};
+    const EvasionPropertyRule rule{name, value, flags};
     JsonValue root;
     if (!load_profile(root, true, error))
         return false;
@@ -390,9 +389,7 @@ bool evasion_apply_property_preset(std::string& error) {
         return false;
 
     EvasionPropertyApplyOps ops;
-    ops.control_plane_ready = [](std::string& err, void*) {
-        return control_plane_ready(err);
-    };
+    ops.control_plane_ready = [](std::string& err, void*) { return control_plane_ready(err); };
     ops.set_property = [](const EvasionPropertyRule& rule, std::string& err, void*) {
         errno = 0;
         if (set_property_rule(rule.name, rule.value, rule.flags))

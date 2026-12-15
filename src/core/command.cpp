@@ -2632,8 +2632,7 @@ int handle_lkm(output::Context& destination, Arguments args) {
 namespace {
 bool root_trace_name(const std::string& name) {
     const auto starts = [&](std::string_view prefix) {
-        return name.size() >= prefix.size() &&
-               name.compare(0, prefix.size(), prefix) == 0;
+        return name.size() >= prefix.size() && name.compare(0, prefix.size(), prefix) == 0;
     };
     const auto ends = [&](std::string_view suffix) {
         return name.size() >= suffix.size() &&
@@ -2650,11 +2649,10 @@ bool root_trace_name(const std::string& name) {
 // existing regular files are suggested so the WebUI does not add dead rules.
 std::vector<std::string> collect_root_trace_suggestions() {
     static constexpr std::array<std::string_view, 16> scan_dirs = {
-        "/system/bin", "/system/xbin", "/system/sbin", "/system/etc",
-        "/system/etc/init", "/system/etc/init.d", "/system/addon.d",
-        "/system/framework", "/system/lib", "/system/lib64", "/system/app",
-        "/vendor/bin", "/vendor/etc/init", "/product/etc/init",
-        "/system_ext/bin", "/system_ext/etc/init"};
+        "/system/bin",      "/system/xbin",       "/system/sbin",    "/system/etc",
+        "/system/etc/init", "/system/etc/init.d", "/system/addon.d", "/system/framework",
+        "/system/lib",      "/system/lib64",      "/system/app",     "/vendor/bin",
+        "/vendor/etc/init", "/product/etc/init",  "/system_ext/bin", "/system_ext/etc/init"};
     std::vector<std::string> found;
     for (const auto dir : scan_dirs) {
         std::error_code ec;
@@ -2714,15 +2712,14 @@ int handle_hide(output::Context& destination, Arguments args) {
     if (sub == "add") {
         const std::string raw_path = arg_or_default(args, 2, "");
         const bool bypass = args.size() == 4 && args[3] == "--bypass";
-        if ((args.size() != 3 && !(args.size() == 4 && bypass)) ||
-            (bypass && !kasumi::rule_flags_supported(KSM_RULE_BYPASS_POLICY))) {
+        const bool valid_path_args = args.size() == 3 || (args.size() == 4 && bypass);
+        if (!valid_path_args || (bypass && !kasumi::rule_flags_supported(KSM_RULE_BYPASS_POLICY))) {
             output::err(destination, "hide add requires a path and optional --bypass\n");
             return 1;
         }
         std::string path;
         std::string path_error;
-        if (!core::normalize_rule_path(raw_path, KSM_USER_HIDE_PATH_MAX - 1, path,
-                                       path_error)) {
+        if (!core::normalize_rule_path(raw_path, KSM_USER_HIDE_PATH_MAX - 1, path, path_error)) {
             output::err(destination, "invalid hide path: ", path_error, "\n");
             return 1;
         }
@@ -2752,8 +2749,7 @@ int handle_hide(output::Context& destination, Arguments args) {
         }
         std::string path;
         std::string path_error;
-        if (!core::normalize_rule_path(raw_path, KSM_USER_HIDE_PATH_MAX - 1, path,
-                                       path_error)) {
+        if (!core::normalize_rule_path(raw_path, KSM_USER_HIDE_PATH_MAX - 1, path, path_error)) {
             output::err(destination, "invalid hide path: ", path_error, "\n");
             return 1;
         }
@@ -2901,8 +2897,7 @@ int run_command_impl(output::Context& destination, Arguments args) {
                 return 0;
             }
         }
-        if (action == "property" && args.size() >= 4 &&
-            std::string_view(args[2]) == "preset") {
+        if (action == "property" && args.size() >= 4 && std::string_view(args[2]) == "preset") {
             if (args.size() != 5 || std::string_view(args[3]) != "general") {
                 return fail("usage: kagamid evasion property preset general");
             }
@@ -2946,11 +2941,12 @@ int run_command_impl(output::Context& destination, Arguments args) {
                 return 0;
             }
         }
-        output::err(destination,
-                    "usage: kagamid evasion apply <profile.json>|show|clear\n"
-                    "  kagamid evasion camo add <uid> <orig_comm> <masked_comm>|del <uid> <orig_comm>\n"
-                    "  kagamid evasion property add <name> <value> [0|2]|del <name>|preset general\n"
-                    "  kagamid evasion whiteout add <path>|del <path>\n");
+        output::err(
+            destination,
+            "usage: kagamid evasion apply <profile.json>|show|clear\n"
+            "  kagamid evasion camo add <uid> <orig_comm> <masked_comm>|del <uid> <orig_comm>\n"
+            "  kagamid evasion property add <name> <value> [0|2]|del <name>|preset general\n"
+            "  kagamid evasion whiteout add <path>|del <path>\n");
         return 1;
     }
 
@@ -3000,8 +2996,7 @@ bool is_query(Arguments args) {
            (args[0] == "hide" && sub == "list") ||
            (args[0] == "kasumi" && (sub == "version" || sub == "list" || sub == "features" ||
                                     sub == "hooks" || sub == "conflicts")) ||
-           (args[0] == "evasion" && sub == "show") ||
-           (args[0] == "recovery" && sub == "status");
+           (args[0] == "evasion" && sub == "show") || (args[0] == "recovery" && sub == "status");
 }
 
 std::string operation_description(Arguments args) {

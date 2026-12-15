@@ -58,9 +58,10 @@ std::vector<EvasionPropertyRule> evasion_general_property_preset();
 // fails, the original error is kept and the affected property names are added.
 struct EvasionPropertyApplyOps {
     bool (*control_plane_ready)(std::string& error, void* context) = nullptr;
-    bool (*set_property)(const EvasionPropertyRule& rule, std::string& error, void* context) = nullptr;
-    bool (*delete_property)(const EvasionPropertyRule& rule, std::string& error, void* context) =
-        nullptr;
+    bool (*set_property)(const EvasionPropertyRule& rule, std::string& error,
+                         void* context) = nullptr;
+    bool (*delete_property)(const EvasionPropertyRule& rule, std::string& error,
+                            void* context) = nullptr;
     bool (*save_profile)(const JsonValue& root, std::string& error, void* context) = nullptr;
     void* context = nullptr;
 };
@@ -71,11 +72,9 @@ bool evasion_profile_apply_property_preset(JsonValue& root, const EvasionPropert
 // Adds or replaces one rule. previous is filled when an existing entry with
 // the same kernel key was replaced.
 bool evasion_profile_put_camo(JsonValue& root, const EvasionCamoRule& rule,
-                              EvasionCamoRule& previous, bool& replaced,
-                              std::string& error);
-bool evasion_profile_take_camo(JsonValue& root, std::int32_t uid,
-                               const std::string& original_comm, EvasionCamoRule& removed,
-                               std::string& error);
+                              EvasionCamoRule& previous, bool& replaced, std::string& error);
+bool evasion_profile_take_camo(JsonValue& root, std::int32_t uid, const std::string& original_comm,
+                               EvasionCamoRule& removed, std::string& error);
 bool evasion_profile_put_property(JsonValue& root, const EvasionPropertyRule& rule,
                                   EvasionPropertyRule& previous, bool& replaced,
                                   std::string& error);
