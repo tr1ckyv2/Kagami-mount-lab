@@ -469,7 +469,7 @@ function hostsPage(s) {
       `<p class="supporting">${e(status.conflict ? `Remove ${status.conflict} to enable hosts.`
         : automaticFallback && !bootFallback ? 'OverlayFS will be used at boot if Kasumi Next is unavailable.'
           : t('ui.nextBoot'))}</p>`) +
-    section(t('hosts.card.systemless'), list(actions.map(([title, subtitle, action]) => row({ title, subtitle, action, symbol: 'list', disabled: action === 'hosts-hours' && hours == null })).join('') + row({ title: 'Preview Hosts backup', action: 'hosts-import-preview', symbol: 'file' }))) +
+    section(t('hosts.card.systemless'), list(actions.map(([title, subtitle, action]) => row({ title, subtitle, action, symbol: 'list', disabled: action === 'hosts-hours' && hours == null })).join('') + row({ title: 'Preview Hosts backup', action: 'hosts-import-preview', symbol: 'file-search' }))) +
     section(t('hosts.lastDownload'), info((status.feeds || []).map(({ url, stamp, checked, succeeded, outcome, reason }) => {
       const downloaded = stamp ? new Date(stamp * 1000).toLocaleString() : t('hosts.never');
       const resultKey = {

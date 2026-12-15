@@ -159,6 +159,23 @@ try {
   const { chromium } = await loadPlaywright();
   browser = await chromium.launch({ headless: true, ...(process.env.KAGAMI_BROWSER_EXECUTABLE_PATH ? { executablePath: process.env.KAGAMI_BROWSER_EXECUTABLE_PATH } : {}) });
   for (const project of projects) {
+    await runCase(project, "status-card-spacing-and-hosts-backup-icon", async (page) => {
+      const protection = page.locator('[data-key="boot-protection"]');
+      const summary = await protection.locator(".info-list").boundingBox();
+      const history = await protection.locator(".row-list").boundingBox();
+      assert.ok(summary && history && history.y - (summary.y + summary.height) >= 12,
+        "The boot history card must not touch the bootloop summary");
+      await navigate(page, "hosts");
+      const icon = page.locator(`${selector("hosts-import-preview")} .row-symbol svg`);
+      await icon.waitFor();
+      const href = await icon.locator("use").getAttribute("href");
+      assert.match(href, /#(?:kg-icon-)?file-search$/);
+      await page.waitForFunction((action) => {
+        const symbol = document.querySelector(`[data-action="${action}"] .row-symbol svg`);
+        return symbol && symbol.getBBox().width > 0;
+      }, "hosts-import-preview");
+    }, { touch: true });
+
     await runCase(project, "local-background", async (page) => {
       await navigate(page, "settings");
       const input = page.locator("#background-file");
