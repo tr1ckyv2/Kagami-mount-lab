@@ -594,8 +594,10 @@ bool evasion_profile_apply_property_preset(JsonValue& root, const EvasionPropert
         EvasionPropertyRule previous;
         bool replaced = false;
     };
+    const auto preset = evasion_general_property_preset();
     std::vector<Change> pending;
-    for (const auto& rule : evasion_general_property_preset()) {
+    pending.reserve(preset.size());
+    for (const auto& rule : preset) {
         Change change;
         change.rule = rule;
         if (!evasion_profile_put_property(root, rule, change.previous, change.replaced,
@@ -604,17 +606,26 @@ bool evasion_profile_apply_property_preset(JsonValue& root, const EvasionPropert
         pending.push_back(std::move(change));
     }
 
-    std::vector<Change> applied;
-    applied.reserve(pending.size());
+    std::size_t applied_count = 0;
     const auto rollback = [&]() {
-        for (auto it = applied.rbegin(); it != applied.rend(); ++it) {
-            if (it->replaced) {
-                std::string ignored;
-                (void)ops.set_property(it->previous, ignored, ops.context);
+        std::string failed;
+        for (std::size_t i = applied_count; i > 0; --i) {
+            const auto& change = pending[i - 1];
+            std::string rollback_error;
+            bool restored = false;
+            if (change.replaced) {
+                restored = ops.set_property(change.previous, rollback_error, ops.context);
             } else {
-                ops.delete_property(it->rule, ops.context);
+                restored = ops.delete_property(change.rule, rollback_error, ops.context);
+            }
+            if (!restored) {
+                if (!failed.empty())
+                    failed += ", ";
+                failed += change.rule.name;
             }
         }
+        if (!failed.empty())
+            error += "; rollback incomplete for: " + failed;
     };
     for (const auto& change : pending) {
         std::string set_error;
@@ -623,7 +634,7 @@ bool evasion_profile_apply_property_preset(JsonValue& root, const EvasionPropert
             rollback();
             return false;
         }
-        applied.push_back(change);
+        ++applied_count;
     }
     if (!ops.save_profile(root, error, ops.context)) {
         if (error.empty())

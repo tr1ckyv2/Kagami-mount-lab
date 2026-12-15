@@ -54,11 +54,13 @@ bool evasion_profile_valid_whiteout_path(const std::string& value, std::string& 
 std::vector<EvasionPropertyRule> evasion_general_property_preset();
 
 // Kernel and persistence hooks for applying the property preset. Rollback
-// only touches rules whose set_property call succeeded.
+// only touches rules whose set_property call succeeded. If rollback itself
+// fails, the original error is kept and the affected property names are added.
 struct EvasionPropertyApplyOps {
     bool (*control_plane_ready)(std::string& error, void* context) = nullptr;
     bool (*set_property)(const EvasionPropertyRule& rule, std::string& error, void* context) = nullptr;
-    void (*delete_property)(const EvasionPropertyRule& rule, void* context) = nullptr;
+    bool (*delete_property)(const EvasionPropertyRule& rule, std::string& error, void* context) =
+        nullptr;
     bool (*save_profile)(const JsonValue& root, std::string& error, void* context) = nullptr;
     void* context = nullptr;
 };

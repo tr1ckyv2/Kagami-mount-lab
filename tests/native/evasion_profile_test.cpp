@@ -12,6 +12,7 @@ struct PresetHarness {
     bool ready = true;
     bool save_ok = true;
     std::size_t fail_set_at = static_cast<std::size_t>(-1);
+    std::string fail_delete;
     std::size_t set_attempts = 0;
     std::vector<std::string> sets;
     std::vector<std::string> deletes;
@@ -37,9 +38,14 @@ bool harness_set(const EvasionPropertyRule& rule, std::string& error, void* cont
     return true;
 }
 
-void harness_delete(const EvasionPropertyRule& rule, void* context) {
+bool harness_delete(const EvasionPropertyRule& rule, std::string& error, void* context) {
     auto* harness = static_cast<PresetHarness*>(context);
     harness->deletes.push_back(rule.name);
+    if (rule.name == harness->fail_delete) {
+        error = "injected delete failure";
+        return false;
+    }
+    return true;
 }
 
 bool harness_save(const JsonValue&, std::string& error, void* context) {
@@ -166,6 +172,13 @@ int main() {
         return preset_profile;
     };
 
+    // Incomplete callbacks are rejected before touching the profile or kernel.
+    EvasionPropertyApplyOps incomplete_ops{};
+    JsonValue incomplete_profile = profile_with_existing();
+    error.clear();
+    assert(!evasion_profile_apply_property_preset(incomplete_profile, incomplete_ops, error));
+    assert(error == "property preset callbacks are incomplete");
+
     // Control plane failure: no ioctl or delete is sent for unapplied rules.
     PresetHarness not_ready;
     not_ready.ready = false;
@@ -175,6 +188,7 @@ int main() {
     assert(!evasion_profile_apply_property_preset(not_ready_profile, not_ready_ops, error));
     assert(error == "control plane unavailable");
     assert(not_ready.sets.empty() && not_ready.deletes.empty() && !not_ready.save_called);
+    assert(not_ready_profile.object_value.at("property_rules").array_value.size() == 1);
 
     // Set failure on the third rule: delete only the second rule, restore the
     // first rule, and leave all later preset rules untouched.
@@ -204,11 +218,27 @@ int main() {
     assert(save_failure.sets.size() == preset.size() + 1);
     assert(save_failure.sets.back() == "ro.debuggable=1");
     assert(save_failure.deletes.size() == preset.size() - 1);
-    assert(save_failure.deletes.front() != "ro.debuggable");
-    assert(find(save_failure.deletes.begin(), save_failure.deletes.end(), "ro.debuggable") ==
-           save_failure.deletes.end());
-    assert(find(save_failure.deletes.begin(), save_failure.deletes.end(), "ro.secure") !=
-           save_failure.deletes.end());
+    for (const auto& rule : preset) {
+        if (rule.name == "ro.debuggable")
+            continue;
+        assert(count(save_failure.deletes.begin(), save_failure.deletes.end(), rule.name) == 1);
+    }
+
+    // Rollback failures are reported with the original error; remaining rules
+    // still roll back.
+    PresetHarness rollback_failure;
+    rollback_failure.save_ok = false;
+    rollback_failure.fail_delete = "ro.secure";
+    rollback_failure.fail_set_at = preset.size();
+    EvasionPropertyApplyOps rollback_failure_ops{harness_ready, harness_set, harness_delete,
+                                                 harness_save, &rollback_failure};
+    JsonValue rollback_failure_profile = profile_with_existing();
+    assert(!evasion_profile_apply_property_preset(rollback_failure_profile,
+                                                  rollback_failure_ops, error));
+    assert(error == "injected save failure; rollback incomplete for: ro.secure, ro.debuggable");
+    assert(rollback_failure.save_called);
+    assert(rollback_failure.sets.size() == preset.size());
+    assert(rollback_failure.deletes.size() == preset.size() - 1);
 
     // Success applies all preset rules and saves once.
     PresetHarness success;

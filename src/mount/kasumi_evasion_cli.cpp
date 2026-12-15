@@ -401,8 +401,15 @@ bool evasion_apply_property_preset(std::string& error) {
         err = ioctl_failure_text("set_property_rule", rule.name, saved);
         return false;
     };
-    ops.delete_property = [](const EvasionPropertyRule& rule, void*) {
-        (void)del_property_rule(rule.name);
+    ops.delete_property = [](const EvasionPropertyRule& rule, std::string& err, void*) {
+        errno = 0;
+        if (del_property_rule(rule.name))
+            return true;
+        const int saved = errno != 0 ? errno : EIO;
+        if (saved == ENOENT)
+            return true;
+        err = ioctl_failure_text("del_property_rule", rule.name, saved);
+        return false;
     };
     ops.save_profile = [](const JsonValue& profile, std::string& err, void*) {
         return save_profile(profile, err);
