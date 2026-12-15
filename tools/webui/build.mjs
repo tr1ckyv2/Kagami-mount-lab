@@ -26,6 +26,7 @@ const icons = [
   'pencil', 'folder', 'hard-drive', 'sliders-horizontal', 'filter', 'copy',
   'download', 'eye-off', 'file-text', 'git-branch', 'list', 'save', 'history',
   'power', 'rotate-ccw', 'wrench', 'shield', 'check-check',
+  'eraser', 'file-search', 'folder-tree',
 ];
 
 await mkdir(assets, { recursive: true });

@@ -384,7 +384,7 @@ body { isolation: isolate; background-color: var(--sky); }
 :root[data-blur=off] :is(.mount-summary-breakdown > div,.toolbar .search-field) { background:transparent; }
 .list-row[data-key="glass-blur"] { cursor: pointer; }
 .list-row[data-key="glass-blur"] md-switch { flex-shrink: 0; }
-.bottom-nav .nav-item { min-width: 0; border-radius: 30px; font-size: clamp(10px,3vw,12px); gap: 3px; overflow-wrap: anywhere; }
+.bottom-nav .nav-item { min-width: 0; border-radius: 30px; font-size: clamp(9px,2.8vw,12px); gap: 3px; white-space: nowrap; }
 .bottom-nav .nav-item .nav-icon { width: 100%; height: 27px; background: transparent; }
 .bottom-nav [aria-current=page] { background: var(--md-sys-color-secondary-container); }
 .nav-item, .list-row, .runtime-symbol, md-icon-button, .disclosure summary { transition: transform var(--spring), background-color 180ms ease; }
@@ -572,7 +572,7 @@ body { isolation: isolate; background-color: var(--sky); }
 :root[data-blur=on]:not([data-wallpaper]) .runtime-overview:not(.danger) .runtime-symbol { color: inherit; border-radius:50%; }
 :root[data-blur=on]:not([data-wallpaper]) .mount-summary-breakdown > div { background:transparent; }
 @media (min-width:380px) {
-  .bottom-nav { max-width: min(88%,480px); }
+  .bottom-nav { max-width: 480px; }
 }
 
 /* Keep Android's root edge stretch away from the wallpaper and dock. */
