@@ -56,6 +56,14 @@ fs::path ownership_file() {
     return runtime_lkm_owner_file();
 }
 
+bool quiesce_enabled() {
+    PreparedConfig config;
+    std::string error;
+    if (read_config_file(runtime_config_file().string(), config, error))
+        return config.enable_quiesce;
+    return true;
+}
+
 void set_error(const std::string& message) {
     g_last_error = message;
     if (!message.empty())
@@ -641,7 +649,8 @@ bool unload_impl(bool require_ownership) {
     const bool retry_ready_delete =
         !previous_ready_instance.empty() && previous_ready_instance == current_instance &&
         previous_unload.attempted && previous_unload.quiesce_supported &&
-        previous_unload.quiesce.ok && previous_unload.quiesce.state == kasumi::QuiesceState::Ready;
+        previous_unload.quiesce.ok && previous_unload.quiesce.state == kasumi::QuiesceState::Ready &&
+        quiesce_enabled();
     if (!retry_ready_delete) {
         g_ready_unload_instance.clear();
     }
@@ -677,7 +686,7 @@ bool unload_impl(bool require_ownership) {
         }
 
         g_unload_status.quiesce_supported = capabilities.quiesce;
-        if (capabilities.quiesce) {
+        if (capabilities.quiesce && quiesce_enabled()) {
             constexpr int kQuiescePollAttempts = 30;
             bool ready = false;
             for (int attempt = 0; attempt < kQuiescePollAttempts; ++attempt) {
