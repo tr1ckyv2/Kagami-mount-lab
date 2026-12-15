@@ -159,6 +159,42 @@ try {
   const { chromium } = await loadPlaywright();
   browser = await chromium.launch({ headless: true, ...(process.env.KAGAMI_BROWSER_EXECUTABLE_PATH ? { executablePath: process.env.KAGAMI_BROWSER_EXECUTABLE_PATH } : {}) });
   for (const project of projects) {
+    await runCase(project, "glass-card-surfaces", async (page) => {
+      async function checkSurface(selector, referenceSelector) {
+        const card = page.locator(selector);
+        await card.waitFor();
+        const report = () => card.evaluate((element, referenceSelector) => {
+          const style = getComputedStyle(element);
+          const reference = getComputedStyle(document.querySelector(referenceSelector));
+          return [style.backgroundColor, reference.backgroundColor, style.backdropFilter];
+        }, referenceSelector);
+        const mode = (blur, contrast) => page.evaluate(([blur, contrast]) =>
+          Object.assign(document.documentElement.dataset, { blur, contrast }), [blur, contrast]);
+        await mode("on", "standard");
+        const [glass, reference, filter] = await report();
+        assert.equal(glass, reference);
+        assert.match(glass, /^rgba/);
+        assert.match(filter, /blur/);
+        await mode("off", "standard");
+        assert.equal((await report())[2], "none");
+        await mode("on", "high");
+        const [solid, solidReference, highContrastFilter] = await report();
+        assert.equal(solid, solidReference);
+        assert.ok(solid.startsWith("rgb("), "High contrast should use a solid surface");
+        assert.equal(highContrastFilter, "none");
+        await mode("on", "standard");
+      }
+      await checkSurface('[data-key="storage"] .storage-panel', '[data-key="boot-protection"] .info-list');
+      await navigate(page, "modules");
+      await page.locator(`${selector("module-detail")}[data-id="beta_audio"]`).click();
+      const strategy = page.locator('[data-key="module-mode"] > .row-list');
+      const option = page.locator('[data-key="module-mode"] > .setting-row');
+      const first = await strategy.boundingBox(), second = await option.boundingBox();
+      assert.ok(first && second && second.y - (first.y + first.height) >= 10);
+      await checkSurface('[data-key="module-mode"] > .setting-row', '[data-key="module-mode"] > .row-list');
+      await checkSurface('[data-key="module-rules"] .empty-state', '[data-key="module-mode"] > .row-list');
+    }, { touch: true });
+
     await runCase(project, "status-card-spacing-and-hosts-backup-icon", async (page) => {
       const protection = page.locator('[data-key="boot-protection"]');
       const summary = await protection.locator(".info-list").boundingBox();
