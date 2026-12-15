@@ -49,6 +49,20 @@ bool has_control(const std::string& value) {
     return value.find_first_of(std::string("\0\r\n", 3)) != std::string::npos;
 }
 
+bool has_parent_reference(const std::string& value) {
+    std::size_t start = 0;
+    while (start <= value.size()) {
+        const auto end = value.find('/', start);
+        const auto stop = end == std::string::npos ? value.size() : end;
+        if (stop - start == 2 && value.compare(start, 2, "..") == 0)
+            return true;
+        if (end == std::string::npos)
+            break;
+        start = end + 1;
+    }
+    return false;
+}
+
 const JsonValue* array_member(const JsonValue& root, const char* key) {
     if (!root.is_object())
         return nullptr;
@@ -249,6 +263,41 @@ void evasion_profile_default(JsonValue& root) {
     }
 }
 
+std::vector<EvasionPropertyRule> evasion_general_property_preset() {
+    return {
+        {"ro.debuggable", "0", 0},
+        {"ro.secure", "1", 0},
+        {"ro.build.type", "user", 0},
+        {"ro.build.tags", "release-keys", 0},
+        {"ro.boot.vbmeta.device_state", "locked", 0},
+        {"ro.boot.verifiedbootstate", "green", 0},
+        {"ro.boot.flash.locked", "1", 0},
+        {"ro.boot.veritymode", "enforcing", 0},
+        {"ro.adb.secure", "1", 0},
+        {"ro.crypto.state", "encrypted", 0},
+        {"ro.force.debuggable", "0", 0},
+        {"ro.kernel.qemu", "", 0},
+        {"ro.secureboot.lockstate", "locked", 0},
+        {"ro.is_ever_orange", "0", 0},
+        {"ro.bootmode", "normal", 0},
+        {"ro.bootimage.build.tags", "release-keys", 0},
+        {"vendor.boot.vbmeta.device_state", "locked", 0},
+        {"vendor.boot.verifiedbootstate", "green", 0},
+        {"ro.boot.realme.lockstate", "1", 0},
+        {"ro.boot.realmebootstate", "green", 0},
+        {"ro.boot.verifiedbooterror", "", 0},
+        {"ro.boot.veritymode.managed", "yes", 0},
+        {"ro.boot.vbmeta.hash_alg", "sha256", 0},
+        {"ro.boot.vbmeta.avb_version", "1.3", 0},
+        {"ro.boot.vbmeta.invalidate_on_error", "yes", 0},
+        {"sys.oem_unlock_allowed", "0", 0},
+        {"ro.vendor.boot.warranty_bit", "0", 0},
+        {"ro.vendor.warranty_bit", "0", 0},
+        {"ro.boot.warranty_bit", "0", 0},
+        {"ro.warranty_bit", "0", 0},
+    };
+}
+
 bool evasion_profile_valid_uid(std::int32_t uid, std::string& error) {
     if (uid < -1) {
         error = "must be -1 or a non-negative UID";
@@ -316,6 +365,14 @@ bool evasion_profile_valid_whiteout_path(const std::string& value, std::string& 
     }
     if (has_control(value)) {
         error = "contains a control character";
+        return false;
+    }
+    if (has_parent_reference(value)) {
+        error = "must not contain '..'";
+        return false;
+    }
+    if (value == "/") {
+        error = "must not be the root directory";
         return false;
     }
     return true;

@@ -2302,6 +2302,55 @@ try {
       assert.equal(await page.locator('#page-content [role="alert"]').count(), 0);
     }, { query: "?tab=kasumi&view=hide", fixture: { kasumiDisabled: true } });
 
+    await runCase(project, "policy-and-root-trace-presets", async (page) => {
+      const policySection = page.locator('[data-key="kasumi-policy"]');
+      await policySection.getByText("App concealment policy", { exact: true }).waitFor();
+      await policySection.getByText("Concealed apps (allow list) (1)", { exact: true }).waitFor();
+      await policySection.getByText("10234", { exact: true }).waitFor();
+      await policySection.locator('[data-action="policy-owner"]').click();
+      await page.locator('#editor input[name="value"][value="auto"]').check();
+      await page.locator(selector("dialog-save")).click();
+      await page.locator("#editor").waitFor({ state: "hidden" });
+      await page.waitForFunction(() => window.__kagamiFixture.config.policy.owner === "auto");
+      await waitForCommand(page, "config apply");
+      await page.waitForFunction(() => document.querySelector('[data-key="kasumi-policy"]').innerText.includes("kernelsu · allow 1 · deny 0"));
+      await policySection.locator('[data-action="policy-add-allow"]').click();
+      await page.locator('#editor select[name="package"]').selectOption({ label: 'com.example.music · UID 10142' });
+      assert.equal(await page.locator('#editor input[name="uid"]').inputValue(), "10142");
+      await page.locator(selector("dialog-save")).click();
+      await page.locator("#editor").waitFor({ state: "hidden" });
+      await page.waitForFunction(() => window.__kagamiFixture.config.policy.allow_uids.includes(10142));
+      await policySection.getByText("Concealed apps (allow list) (2)", { exact: true }).waitFor();
+      await policySection.locator('[data-action="policy-uid-remove"][data-kind="allow"][data-uid="10142"]').click();
+      await page.waitForFunction(() => !window.__kagamiFixture.config.policy.allow_uids.includes(10142));
+      await policySection.getByText("Concealed apps (allow list) (1)", { exact: true }).waitFor();
+      await policySection.locator('[data-action="policy-add-detectors"]').click();
+      await page.waitForFunction(() => window.__kagamiFixture.config.policy.allow_uids.includes(10150));
+      await policySection.getByText("Concealed apps (allow list) (2)", { exact: true }).waitFor();
+      await policySection.locator('[data-action="policy-uid-remove"][data-kind="allow"][data-uid="10150"]').click();
+      await page.waitForFunction(() => !window.__kagamiFixture.config.policy.allow_uids.includes(10150));
+
+      await page.locator('[data-action="evasion-property-preset"]').click();
+      await page.locator(selector("dialog-save")).click();
+      await page.locator("#editor").waitFor({ state: "hidden" });
+      await waitForCommand(page, "evasion property preset general");
+      await page.locator('.rule-row[data-key="evasion-property-ro.build.tags"]').waitFor();
+      await page.waitForFunction(() => window.__kagamiFixture.evasion.property_rules.length === 30);
+
+      await navigate(page, "kasumi");
+      await openView(page, "hide");
+      const suggestions = page.locator('[data-key="hide-suggestions"]');
+      await suggestions.getByText("Root trace suggestions", { exact: true }).waitFor();
+      await suggestions.locator('[data-action="hide-add"][data-path="/system/bin/daemonsu"]').click();
+      await page.locator('#editor input[name="value"]').waitFor();
+      await page.locator('#editor input[name="value"]').fill("/system//bin/./daemonsu/");
+      await page.locator(selector("dialog-save")).click();
+      await page.locator("#editor").waitFor({ state: "hidden" });
+      await waitForCommand(page, "hide add '/system/bin/daemonsu'");
+      await page.waitForFunction(() => window.__kagamiFixture.hides.includes("/system/bin/daemonsu"));
+      await assertNoOverflow(page);
+    }, { query: "?tab=features", fixture: { packages: "package:com.example.browser uid:10123\npackage:com.example.music uid:10142\npackage:me.garfieldhan.holmes uid:10150\n" } });
+
     await runCase(project, "evasion-rules-from-ui", async (page) => {
       const rulesSection = page.locator('[data-key="evasion-rules"]');
       await rulesSection.getByText("Evasion rules", { exact: true }).waitFor();

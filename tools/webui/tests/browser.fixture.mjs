@@ -19,7 +19,7 @@ export function installHostFixture(options = {}) {
     work_dir: "/dev/kagami_mount_lab", mirror_dir: "", mirror_img: "/data/adb/kagami_mount_lab/mirror.img",
     mirror_img_size_mb: 2048, overlay_writable: false, partitions: ["vendor_dlkm"],
     logfile: "/data/adb/kagami_mount_lab/daemon.log", tmpfs_xattr_supported: true,
-    kasumi_available: true, policy: { owner: "manual", allow_uids: [10234], deny_uids: [] },
+    kasumi_available: true, policy: { owner: "manual", use_allow_uids: true, use_deny_uids: false, include_isolated_uids: false, allow_uids: [10234], deny_uids: [] },
     future_setting: { keep: true },
   };
   if (Array.isArray(options.partitions)) config.partitions = [...options.partitions];
@@ -33,6 +33,7 @@ export function installHostFixture(options = {}) {
     commands: [], unhandled: [], failures: { ...(options.failures || {}) }, config, modules,
     held: [], pending: [], execCalls: 0, spawnCalls: 0,
     hides: ["/data/local/tmp/fixture-hidden"], toasts: [],
+    hideSuggestions: options.hideSuggestions || ["/system/bin/daemonsu", "/system/etc/init/install-recovery.sh", "/system/framework/XposedBridge.jar"],
     kasumiConflicts: options.kasumiConflicts || [],
     hosts: { mode: "off", domains: "", live: "not_prepared", prepared: "-", mounted: "-", ...options.hosts },
     dns: { profile: "off", custom: ["", ""], boot: "inactive", connection: "disconnected" },
@@ -239,6 +240,22 @@ export function installHostFixture(options = {}) {
       return ok();
     }
     if (verb === "module remove-rule") { const module = modules.find((item) => item.id === args[2]); module.rules = module.rules.filter((rule) => rule.path !== args[3]); return ok(); }
+    if (verb === "api policy") {
+      const policy = config.policy || {};
+      const allow = Array.isArray(policy.allow_uids) ? policy.allow_uids : [];
+      const deny = Array.isArray(policy.deny_uids) ? policy.deny_uids : [];
+      const useAllow = policy.use_allow_uids === true || allow.length > 0;
+      const useDeny = policy.use_deny_uids === true || deny.length > 0;
+      const isolated = policy.include_isolated_uids === true;
+      return json({
+        ok: true, enabled: true, owner: policy.owner || "auto",
+        effective_owner: policy.owner === "auto" || !policy.owner ? "kernelsu" : policy.owner,
+        flags: { bitmask: (useAllow ? 1 : 0) | (useDeny ? 2 : 0) | (isolated ? 4 : 0), use_allow_uids: useAllow, use_deny_uids: useDeny, include_isolated_uids: isolated },
+        detected_roots: { bitmask: 0, names: [] }, allow_count: allow.length, deny_count: deny.length,
+        max_uid_count: 1024, allow_uids: allow, deny_uids: deny,
+      });
+    }
+    if (verb === "hide suggest") return json(fixture.hideSuggestions);
     if (verb === "hide list") return json(args.includes("--details") ? fixture.hides.map(path => ({ path, bypass: fixture.hideBypasses?.[path] === true })) : fixture.hides);
     if (verb === "hide add") { fixture.hideBypasses ??= {}; fixture.hideBypasses[args[2]] = args.includes("--bypass"); if (!fixture.hides.includes(args[2])) fixture.hides.push(args[2]); return ok(); }
     if (verb === "hide remove") { fixture.hides = fixture.hides.filter((path) => path !== args[2]); return ok(); }
@@ -269,6 +286,26 @@ export function installHostFixture(options = {}) {
       }
       if (action === "property" && verb === "del") {
         fixture.evasion.property_rules = fixture.evasion.property_rules.filter((item) => item.name !== args[3]);
+        return ok();
+      }
+      if (action === "property" && verb === "preset") {
+        const preset = [
+          ["ro.debuggable", "0"], ["ro.secure", "1"], ["ro.build.type", "user"], ["ro.build.tags", "release-keys"],
+          ["ro.boot.vbmeta.device_state", "locked"], ["ro.boot.verifiedbootstate", "green"], ["ro.boot.flash.locked", "1"],
+          ["ro.boot.veritymode", "enforcing"], ["ro.adb.secure", "1"], ["ro.crypto.state", "encrypted"],
+          ["ro.force.debuggable", "0"], ["ro.kernel.qemu", ""], ["ro.secureboot.lockstate", "locked"], ["ro.is_ever_orange", "0"],
+          ["ro.bootmode", "normal"], ["ro.bootimage.build.tags", "release-keys"], ["vendor.boot.vbmeta.device_state", "locked"],
+          ["vendor.boot.verifiedbootstate", "green"], ["ro.boot.realme.lockstate", "1"], ["ro.boot.realmebootstate", "green"],
+          ["ro.boot.verifiedbooterror", ""], ["ro.boot.veritymode.managed", "yes"], ["ro.boot.vbmeta.hash_alg", "sha256"],
+          ["ro.boot.vbmeta.avb_version", "1.3"], ["ro.boot.vbmeta.invalidate_on_error", "yes"], ["sys.oem_unlock_allowed", "0"],
+          ["ro.vendor.boot.warranty_bit", "0"], ["ro.vendor.warranty_bit", "0"], ["ro.boot.warranty_bit", "0"], ["ro.warranty_bit", "0"],
+        ];
+        const list = fixture.evasion.property_rules;
+        for (const [name, value] of preset) {
+          const rule = { name, value, flags: 0 };
+          const index = list.findIndex((item) => item.name === name);
+          if (index === -1) list.push(rule); else list[index] = rule;
+        }
         return ok();
       }
       if (action === "whiteout" && verb === "add") {

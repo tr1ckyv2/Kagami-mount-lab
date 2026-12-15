@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace kagami::mount::kasumi {
 
@@ -48,6 +49,9 @@ bool evasion_profile_valid_comm(const std::string& value, std::string& error);
 bool evasion_profile_valid_property_name(const std::string& value, std::string& error);
 bool evasion_profile_valid_property_value(const std::string& value, std::string& error);
 bool evasion_profile_valid_whiteout_path(const std::string& value, std::string& error);
+
+// Default property spoof values from ZeroMount src/prop/table.rs (GENERAL).
+std::vector<EvasionPropertyRule> evasion_general_property_preset();
 
 // Adds or replaces one rule. previous is filled when an existing entry with
 // the same kernel key was replaced.

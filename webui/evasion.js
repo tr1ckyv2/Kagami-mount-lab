@@ -72,6 +72,25 @@ export function validatePropertyRule({ name, value = '', flags = 0 }) {
   return { name, value, flags };
 }
 
+// Normalize a persisted absolute path: collapse repeated slashes and ".",
+// drop trailing slashes, and reject ".." and the root directory. This mirrors
+// src/core/path_rules.hpp and NoMount-Suite whiteout.rs.
+export function normalizeRulePath(value, maxBytes = 4095) {
+  if (typeof value !== 'string' || !value) throw new Error('Path is required.');
+  assertNoControl(value, 'Path');
+  if (value[0] !== '/') throw new Error('Path must be an absolute path.');
+  const segments = [];
+  for (const part of value.split('/')) {
+    if (!part || part === '.') continue;
+    if (part === '..') throw new Error('Path cannot contain "..".');
+    segments.push(part);
+  }
+  if (!segments.length) throw new Error('Path must not be the root directory.');
+  const normalized = '/' + segments.join('/');
+  if (utf8Length(normalized) > maxBytes) throw new Error(`Path must be at most ${maxBytes} bytes.`);
+  return normalized;
+}
+
 export function validateWhiteoutPath(path) {
   if (typeof path !== 'string' || !path) throw new Error('Whiteout path is required.');
   if (utf8Length(path) > EVASION_LIMITS.whiteoutPath) {
@@ -79,6 +98,11 @@ export function validateWhiteoutPath(path) {
   }
   if (path[0] !== '/') throw new Error('Whiteout path must be an absolute path.');
   assertNoControl(path, 'Whiteout path');
+  const parts = path.split('/');
+  if (parts.includes('..')) throw new Error('Whiteout path cannot contain "..".');
+  if (!parts.some((part) => part && part !== '.')) {
+    throw new Error('Whiteout path must not be the root directory.');
+  }
   return path;
 }
 

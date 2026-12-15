@@ -22,7 +22,9 @@ import { mountHealth } from './mount-health.js';
 import { backendPreviewModes, importedModuleResult, MAX_BOOT_REVIEW_BYTES, moduleConflictSummary, mountReviewEvidence, mountReviewLabel } from './mount-review.js';
 import { compareOfflineReports, MAX_REPORT_LENGTH, parseOfflineReport, redactOfflineComparison, redactOfflineReport } from './offline-report.js';
 import { TABS, FIELDS, configReady, configValue, hostsKasumiReady, hostsScheduleHours, renderPage, pageTitle, pageResources, moduleResults, logResults, clearLogSearchIndex } from './pages.js';
-import { defaultOriginalComm, validateCamoRule, validatePropertyRule, validateWhiteoutPath } from './evasion.js';
+import { defaultOriginalComm, normalizeRulePath, validateCamoRule, validatePropertyRule, validateWhiteoutPath } from './evasion.js';
+import { validatePolicyUid, updatePolicyUid } from './policy.js';
+import { isDetectorPackage } from './presets.js';
 import { e, t, getLanguage, setLanguage, icon, iconButton, button, notice, patchHtml, invalidatePatchedHtml, radioOptions, textField, modeLabel } from './ui.js';
 
 function preference(key, fallback) {
@@ -399,6 +401,7 @@ async function saveConfig(key, value) {
   if (!configReady(state)) throw new Error(t('ui.saveBlocked'));
   const nextBoot = ['moduledir', 'work_dir', 'mirror_dir', 'mirror_img', 'mirror_img_size_mb', 'mountsource', 'fs_type', 'mount_backend', 'overlay_writable', 'overlayfs_enabled', 'magic_mount_enabled', 'partitions', 'enable_overlay_xattr_hide'].includes(key);
   const reload = ['config', 'system'];
+  if (key === 'policy') reload.push('policy');
   if (state.route?.tab === 'features') reload.push('featureDiagnostics');
   return runMutation(`config:${key}`, () => api.saveConfig({ [key]: value }), { reload, success: nextBoot ? 'ui.nextBoot' : result => result?.runtimeApplied ? 'ui.runtimeApplied' : 'ui.saved', pendingConfig: { [key]: value } });
 }
@@ -670,10 +673,71 @@ function confirmAction(logClass, title, body, key, operation, options = {}) {
 function addHideRule(initial = '') {
   if (!state.resources.userRules.ready || state.resources.userRules.error) return;
   showDialog({ logClass: 'hidden-paths', title: t('ui.hiddenPaths'), body: textField(t('modules.path'), initial) + `<details class="disclosure"><summary><span>${e(t('bypass.options'))}</span>${icon('chevron-down')}</summary>${bypassField(false)}</details>`, submit(form) {
-    const path = requirePath(form.get('value'));
+    const path = normalizeRulePath(requirePath(form.get('value')), 4095);
     if (state.resources.userRules.data.some(rule => (rule.path ?? rule) === path)) throw new Error(t('ui.duplicatePath'));
-    return runMutation(`hide:${path}`, () => api.addUserHideRule(path, form.has('bypass')), { reload: ['userRules', 'rules'] });
+    return runMutation(`hide:${path}`, () => api.addUserHideRule(path, form.has('bypass')), { reload: ['userRules', 'hideSuggestions', 'rules'] });
   } });
+}
+
+function currentPolicy() {
+  return state.resources.config.data?.policy || { owner: 'auto', allow_uids: [], deny_uids: [], include_isolated_uids: false };
+}
+
+function editPolicyOwner() {
+  if (!configReady(state)) throw new Error(t('ui.saveBlocked'));
+  const current = currentPolicy();
+  const labels = {
+    auto: 'Auto (KernelSU / APatch provider)',
+    kernelsu: 'KernelSU DenyList',
+    apatch: 'APatch exclude list',
+    manual: 'Manual (explicit UID lists)',
+    disabled: 'Disabled',
+  };
+  const options = Object.entries(labels).map(([value, label]) => ({ value, label }));
+  showDialog({ logClass: 'policy-owner', title: 'Policy owner', body: radioOptions(options, current.owner) +
+    `<p class="supporting">Auto follows the detected root provider. Manual conceals only the allow-listed app UIDs. Deny UIDs win over allow UIDs.</p>`, submit(form) {
+    const owner = String(form.get('value') || '');
+    if (!options.some(option => option.value === owner)) throw new Error(t('ui.required'));
+    return saveConfig('policy', { ...current, owner, use_allow_uids: (current.allow_uids || []).length > 0, use_deny_uids: (current.deny_uids || []).length > 0 });
+  } });
+}
+
+async function editPolicyUid(kind) {
+  if (!configReady(state)) throw new Error(t('ui.saveBlocked'));
+  const generation = routeGeneration;
+  let packages = [];
+  try { packages = await api.listInstalledPackages(); } catch (_error) { packages = []; }
+  if (generation !== routeGeneration) return;
+  const title = kind === 'allow' ? 'Add app to allow list' : 'Add app to deny list';
+  const body = `<label class="text-field"><span>Installed app</span><select name="package"><option value="">Manual UID</option>${packages.map((item, index) => `<option value="${index}">${e(item.package)} · UID ${item.uid}</option>`).join('')}</select></label>
+    ${textField('UID', '', { name: 'uid', required: false, placeholder: '10123', hint: 'Whole number from 1 to 2147483647.' })}`;
+  showDialog({ logClass: 'policy-uid', title, body, submit(form) {
+    let raw = String(form.get('uid') ?? '').trim();
+    const selected = String(form.get('package') ?? '');
+    if (!raw && selected !== '') raw = String(packages[Number(selected)]?.uid ?? '');
+    const uid = validatePolicyUid(raw);
+    return saveConfig('policy', updatePolicyUid(currentPolicy(), kind, uid, true));
+  } });
+  const model = dialogModel;
+  const select = dialog.querySelector('select[name="package"]');
+  const input = dialog.querySelector('input[name="uid"]');
+  select?.addEventListener('change', () => {
+    if (!dialog.open || dialogModel !== model || !input) return;
+    const item = packages[Number(select.value)];
+    if (item) input.value = String(item.uid);
+  });
+}
+
+async function addDetectorPolicyApps() {
+  if (!configReady(state)) throw new Error(t('ui.saveBlocked'));
+  const packages = await api.listInstalledPackages();
+  const matches = packages.filter((item) => isDetectorPackage(item.package));
+  if (!matches.length) throw new Error('No installed root detector apps matched the preset.');
+  let next = currentPolicy();
+  for (const item of matches) next = updatePolicyUid(next, 'allow', item.uid, true);
+  const result = await saveConfig('policy', next);
+  if (result) showToast(`${matches.length} detector app(s) added to the allow list.`);
+  return result;
 }
 async function ensureEvasionFeature(key) {
   if (!configReady(state)) throw new Error(t('ui.saveBlocked'));
@@ -754,7 +818,7 @@ function addEvasionWhiteoutRule() {
   if (!configReady(state)) throw new Error(t('ui.saveBlocked'));
   showDialog({ logClass: 'evasion-whiteout', title: 'Add whiteout rule', body: `${textField('Whiteout path', '', { name: 'path', placeholder: '/data/adb/modules/kagami_mount_lab/module.prop', hint: 'Absolute path; at most 255 bytes.' })}
     <p class="supporting">The path ignores module files while Whiteout rules is on. Adding a rule turns on Whiteout rules.</p>`, submit(form) {
-    const path = validateWhiteoutPath(String(form.get('path') ?? '').trim());
+    const path = validateWhiteoutPath(normalizeRulePath(String(form.get('path') ?? '').trim(), 255));
     return runMutation(`evasion:whiteout:${path}`, async () => {
       await ensureEvasionFeature('enable_whiteout');
       await api.addWhiteoutRule(path);
@@ -1247,7 +1311,26 @@ async function handleAction(target) {
   }
   if (action === 'evasion-camo-add') { await addEvasionCamoRule(); return; }
   if (action === 'evasion-property-add') { addEvasionPropertyRule(); return; }
+  if (action === 'evasion-property-preset') {
+    if (!configReady(state)) throw new Error(t('ui.saveBlocked'));
+    confirmAction('evasion-property-preset', 'Add standard build properties',
+      'Adds the ZeroMount general build property preset (ro.debuggable, ro.secure, build tags, verified boot state and related properties) to stealth.profile. Existing rules with the same name are replaced.',
+      'evasion:property-preset', async () => {
+        await ensureEvasionFeature('enable_property_spoof');
+        await api.applyPropertyPreset();
+      }, { reload: ['evasion', 'config', 'system', 'featureDiagnostics'], success: 'ui.runtimeApplied' });
+    return;
+  }
   if (action === 'evasion-whiteout-add') { addEvasionWhiteoutRule(); return; }
+  if (action === 'policy-owner') { editPolicyOwner(); return; }
+  if (action === 'policy-add-allow') { await editPolicyUid('allow'); return; }
+  if (action === 'policy-add-deny') { await editPolicyUid('deny'); return; }
+  if (action === 'policy-add-detectors') { await addDetectorPolicyApps(); return; }
+  if (action === 'policy-uid-remove') {
+    const kind = target.dataset.kind === 'deny' ? 'deny' : 'allow';
+    await saveConfig('policy', updatePolicyUid(currentPolicy(), kind, Number(target.dataset.uid), false));
+    return;
+  }
   if (action === 'evasion-camo-remove') {
     const uid = Number(target.dataset.uid);
     const origComm = target.dataset.orig || '';
@@ -1268,9 +1351,10 @@ async function handleAction(target) {
     return;
   }
   if (action === 'hide-add') { addHideRule(target.dataset.path); return; }
+  if (action === 'hide-rescan') { await store.refresh(['hideSuggestions']); return; }
   if (action === 'hide-remove') {
     const path = target.dataset.path;
-    confirmAction('hide-remove', t('ui.removeRule'), path, `hide:${path}`, () => api.removeUserHideRule(path), { reload: ['userRules', 'rules'] }); return;
+    confirmAction('hide-remove', t('ui.removeRule'), path, `hide:${path}`, () => api.removeUserHideRule(path), { reload: ['userRules', 'hideSuggestions', 'rules'] }); return;
   }
   if (action === 'partition-add') { addPartition(); return; }
   if (action === 'partition-remove') {

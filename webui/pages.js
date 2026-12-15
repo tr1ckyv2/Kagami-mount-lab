@@ -561,8 +561,15 @@ function hidePage(s) {
   const saved = data(s, 'userRules', []).map(rule => typeof rule === 'string' ? { path: rule, bypass: false } : rule), active = data(s, 'rules', []);
   const disabled = !s.resources.userRules.ready || Boolean(s.resources.userRules.error);
   const busy = Object.entries(s.mutations).some(([key, value]) => key.startsWith('hide:') && value.phase === 'saving');
+  const suggestions = data(s, 'hideSuggestions', []);
+  const pendingSuggestions = Array.isArray(suggestions) ? suggestions.filter(path => !saved.some(rule => rule.path === path)) : [];
+  const suggestResource = s.resources.hideSuggestions;
+  const suggestionContent = pendingSuggestions.length
+    ? `<div class="chips">${pendingSuggestions.map(path => `<button class="chip" data-action="hide-add" data-path="${e(path)}" ${disabled || busy ? 'disabled' : ''}><code dir="ltr">${e(path)}</code></button>`).join('')}</div>`
+    : `<p class="supporting">${!suggestResource.ready && !suggestResource.error ? 'Scanning device paths…' : 'No new root trace files found.'}</p>`;
   return `${error(s, 'userRules')}${error(s, 'rules')}${section(t('hideRules.userRules'), saved.length ? list(saved.map(({ path, bypass }) => `<div class="rule-row" data-key="${e(path)}"><details class="disclosure hide-options"><summary><span class="hide-summary"><code dir="ltr">${e(path)}</code><span class="badges">${bypass ? badge(t('bypass.global')) : ''}${badge(t(!s.resources.rules.error && s.resources.rules.ready && active.some(rule => rule.path === path && rule.type === 'HIDE') ? 'ui.hideActive' : 'ui.hidePending'))}</span></span>${icon('chevron-down')}</summary>${bypassSwitch(s, bypass, 'hide_bypass', `data-path="${e(path)}"`, disabled || busy, true)}</details>${iconButton('hide-remove', 'trash-2', t('ui.remove'), { 'data-path': path, disabled: disabled || busy })}</div>`).join('')) : s.resources.userRules.ready ? empty(t('hideRules.noUserRules'), 'eye-off') : '', { key: 'hide-paths', action: button('hide-add', t('ui.add'), { disabled: disabled || busy }, 'tonal', 'plus') })}
     ${Object.keys(s.mutations).filter(key => key.startsWith('hide:')).map(key => mutation(s, key)).join('')}
+    ${section('Root trace suggestions', `<p class="supporting">Existing root trace files from the NoMount-Suite scan list. Only files found on this device are suggested.</p>${suggestResource.error ? error(s, 'hideSuggestions') : suggestionContent}`, { key: 'hide-suggestions', action: button('hide-rescan', 'Scan again', { disabled: busy || suggestResource.loading }, 'text', 'refresh-cw') })}
     ${section(t('ui.quickPaths'), `<div class="chips">${['/dev/scene', '/dev/cpuset/scene-daemon', '/sdcard/Download/advanced', '/sdcard/MT2', '/data/adb/magisk'].map(path => `<button class="chip" data-action="hide-add" data-path="${e(path)}" ${disabled || busy || saved.some(rule => rule.path === path) ? 'disabled' : ''}><code dir="ltr">${e(path)}</code></button>`).join('')}</div>`, { key: 'quick-paths' })}`;
 }
 function rulesPage(s) {
@@ -594,9 +601,9 @@ function evasionRulesSection(s) {
   const busy = Object.entries(s.mutations).some(([key, value]) => key.startsWith('evasion:') && value.phase === 'saving');
   const disabled = !ready || !configReady(s) || busy;
   const profile = ready ? resource.data : { camo: [], property: [], whiteouts: [] };
-  const group = (title, count, key, content, action, actionLabel) => `<h3 class="evasion-group-title">${e(title)} (${count})</h3>
+  const group = (title, count, key, content, action, actionLabel, extra = '') => `<h3 class="evasion-group-title">${e(title)} (${count})</h3>
     ${content || `<p class="supporting">${e(`No ${title.toLowerCase()} yet.`)}</p>`}
-    <div class="toolbar">${button(action, actionLabel, { disabled }, 'tonal', 'plus')}</div>`;
+    <div class="toolbar">${button(action, actionLabel, { disabled }, 'tonal', 'plus')}${extra}</div>`;
   const camoRows = profile.camo.map((rule) => `<div class="rule-row" data-key="evasion-camo-${e(rule.uid)}-${e(rule.origComm)}">
       <div class="rule-content"><code dir="ltr">${e(rule.origComm)}</code><span>${e(`Masked as ${rule.maskedComm} · UID ${rule.uid}`)}</span></div>
       ${iconButton('evasion-camo-remove', 'trash-2', 'Remove', { 'data-uid': rule.uid, 'data-orig': rule.origComm, disabled, 'aria-label': `Remove camouflage rule for ${rule.origComm}` })}
@@ -612,10 +619,38 @@ function evasionRulesSection(s) {
   const body = `<p class="supporting">Rules are stored in <code dir="ltr">/data/adb/kagami_mount_lab/stealth.profile</code> and sent to the kernel as soon as you save. Adding a rule turns on its feature switch.</p>
     ${error(s, 'evasion')}
     <div class="evasion-rule-group" data-key="evasion-camo-group">${group('Camouflage rules', profile.camo.length, 'camo', camoRows, 'evasion-camo-add', 'Add camouflage rule')}</div>
-    <div class="evasion-rule-group" data-key="evasion-property-group">${group('Property rules', profile.property.length, 'property', propertyRows, 'evasion-property-add', 'Add property rule')}</div>
+    <div class="evasion-rule-group" data-key="evasion-property-group">${group('Property rules', profile.property.length, 'property', propertyRows, 'evasion-property-add', 'Add property rule', button('evasion-property-preset', 'Add standard build properties', { disabled }, 'text', 'sliders-horizontal'))}</div>
     <div class="evasion-rule-group" data-key="evasion-whiteout-group">${group('Whiteout rules', profile.whiteouts.length, 'whiteout', whiteoutRows, 'evasion-whiteout-add', 'Add whiteout rule')}</div>
     ${Object.keys(s.mutations).filter((key) => key.startsWith('evasion:')).map((key) => mutation(s, key)).join('')}`;
   return section('Evasion rules', body, { key: 'evasion-rules' });
+}
+function policySection(s) {
+  const config = data(s, 'config');
+  const resource = s.resources.policy;
+  const runtime = resource.ready && !resource.error ? resource.data : null;
+  const editable = configReady(s) && !s.resources.config.error;
+  const busy = Object.keys(s.mutations).some((key) => key.startsWith('config:policy') && s.mutations[key].phase === 'saving');
+  const disabled = !editable || busy;
+  const policy = config.policy || {};
+  const allow = Array.isArray(policy.allow_uids) ? policy.allow_uids : [];
+  const deny = Array.isArray(policy.deny_uids) ? policy.deny_uids : [];
+  const runtimeText = runtime
+    ? `${runtime.effective_owner} · allow ${runtime.allow_count} · deny ${runtime.deny_count}`
+    : resource.loading ? 'Loading…' : 'Unavailable';
+  const rows = (kind, uids) => uids.length
+    ? list(uids.map(uid => `<div class="rule-row" data-key="policy-${kind}-${e(uid)}"><code class="rule-content" dir="ltr">${e(uid)}</code>${iconButton('policy-uid-remove', 'trash-2', 'Remove', { 'data-kind': kind, 'data-uid': uid, disabled, 'aria-label': `Remove UID ${uid} from ${kind} list` })}</div>`).join(''))
+    : `<p class="supporting">${kind === 'allow' ? 'No concealed app UIDs.' : 'No excluded app UIDs.'}</p>`;
+  return section('App concealment policy', `<p class="supporting">Manual mode conceals only apps in the allow list. Deny entries win over allow entries. UID lists are stored in the config and applied with Kasumi Next.</p>
+    ${error(s, 'policy')}
+    ${info([['Runtime policy', runtimeText], ['Configured owner', policy.owner || 'auto']])}
+    ${row({ title: 'Policy owner', subtitle: policy.owner || 'auto', symbol: 'shield', action: 'policy-owner', disabled })}
+    <h3 class="evasion-group-title">Concealed apps (allow list) (${allow.length})</h3>
+    ${rows('allow', allow)}
+    <div class="toolbar">${button('policy-add-allow', 'Add app to allow list', { disabled }, 'tonal', 'plus')}${button('policy-add-detectors', 'Add root detector apps', { disabled }, 'text', 'search')}</div>
+    <h3 class="evasion-group-title">Excluded apps (deny list) (${deny.length})</h3>
+    ${rows('deny', deny)}
+    <div class="toolbar">${button('policy-add-deny', 'Add app to deny list', { disabled }, 'tonal', 'plus')}</div>
+    ${Object.keys(s.mutations).filter((key) => key.startsWith('config:policy')).map((key) => mutation(s, key)).join('')}`, { key: 'kasumi-policy' });
 }
 function featuresPage(s) {
   const system = data(s, 'system');
@@ -627,6 +662,7 @@ function featuresPage(s) {
     : `<p class="supporting">${e(t('Run feature diagnostics to check the current kernel state.'))}</p>`;
   return `${error(s, 'config')}${error(s, 'system')}
     ${section(t('ui.behavior'), settings(s, ['kasumi_enabled', 'enable_stealth']), { key: 'feature-engine' })}
+    ${policySection(s)}
     ${section(t('ui.protection'), settings(s, ['enable_mount_hide', 'enable_overlay_xattr_hide', 'enable_maps_spoof', 'enable_statfs_spoof', 'enable_selinux_fix']), { key: 'feature-visibility' })}
     ${section(t('Rule engine'), settings(s, ['enable_kstat_spoof', 'enable_merge_dir', 'enable_managed_hide', 'enable_rule_bypass', 'enable_safe_rule_retire']), { key: 'feature-rules' })}
     ${section(t('Evasion'), settings(s, ['enable_process_camo', 'enable_property_spoof', 'enable_uname_spoof', 'enable_cmdline_spoof', 'enable_whiteout', 'enable_statx_override', 'enable_dpath_clean']), { key: 'feature-evasion' })}
@@ -925,6 +961,6 @@ export function pageTitle(s) {
   return t(s.route.view ? VIEW_LABELS[s.route.view] : TABS.find(tab => tab.id === s.route.tab).label);
 }
 export function pageResources(route) {
-  const byView = { 'kernel-diagnostics': ['system', 'lkm'], workspaces: ['workspaces', 'workspaceFixture'], 'offline-report': [], module: ['modules', 'system'], lkm: ['lkm'], hide: ['userRules', 'rules', 'system'], rules: ['rules'], diagnostics: ['system', 'meta', 'config'], storage: ['config', 'storage'], partitions: ['config', 'system'], logs: ['logs'], conflicts: ['conflicts', 'modules'], 'mount-outcomes': ['modules', 'lkm', 'system'], about: ['meta'] };
-  return byView[route.view] || ({ status: ['meta', 'system', 'modules', 'storage', 'lkm', 'recovery'], modules: ['modules'], hosts: ['hosts', 'dns', 'config', 'system', 'lkm'], kasumi: ['config', 'system', 'lkm'], features: ['config', 'system', 'featureDiagnostics', 'evasion'], settings: ['config', 'meta'] })[route.tab];
+  const byView = { 'kernel-diagnostics': ['system', 'lkm'], workspaces: ['workspaces', 'workspaceFixture'], 'offline-report': [], module: ['modules', 'system'], lkm: ['lkm'], hide: ['userRules', 'hideSuggestions', 'rules', 'system'], rules: ['rules'], diagnostics: ['system', 'meta', 'config'], storage: ['config', 'storage'], partitions: ['config', 'system'], logs: ['logs'], conflicts: ['conflicts', 'modules'], 'mount-outcomes': ['modules', 'lkm', 'system'], about: ['meta'] };
+  return byView[route.view] || ({ status: ['meta', 'system', 'modules', 'storage', 'lkm', 'recovery'], modules: ['modules'], hosts: ['hosts', 'dns', 'config', 'system', 'lkm'], kasumi: ['config', 'system', 'lkm'], features: ['config', 'system', 'featureDiagnostics', 'evasion', 'policy'], settings: ['config', 'meta'] })[route.tab];
 }

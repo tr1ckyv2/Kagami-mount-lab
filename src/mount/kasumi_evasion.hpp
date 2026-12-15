@@ -42,6 +42,7 @@ bool evasion_remove_camo_rule(std::int32_t uid, const std::string& orig_comm, st
 bool evasion_add_property_rule(const std::string& name, const std::string& value,
                                std::uint32_t flags, std::string& error);
 bool evasion_remove_property_rule(const std::string& name, std::string& error);
+bool evasion_apply_property_preset(std::string& error);
 bool evasion_add_whiteout_rule(const std::string& path, std::string& error);
 bool evasion_remove_whiteout_rule(const std::string& path, std::string& error);
 

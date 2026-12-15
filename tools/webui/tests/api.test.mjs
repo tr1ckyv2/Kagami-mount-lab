@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
+import { GENERAL_BUILD_PROPERTIES, isDetectorPackage } from "../../../webui/presets.js";
+import { updatePolicyUid, validatePolicyUid } from "../../../webui/policy.js";
 
 const apiUrl = new URL("../../../webui/api.js", import.meta.url);
 const bridgeUrl = new URL("../../../webui/assets/kernelsu.js", import.meta.url);
@@ -105,6 +107,22 @@ function fixture() {
       }
       case "module remove-rule": data.rules[args[3]] = (data.rules[args[3]] || []).filter((rule) => rule.path !== args[4]); return { stdout: "" };
       case "module check-conflicts": value = [{ file: "/system/etc/a", modules: ["visible", "disabled"] }]; break;
+      case "api policy": {
+        const policy = data.config.policy || {};
+        const allow = policy.allow_uids || [];
+        const deny = policy.deny_uids || [];
+        value = {
+          ok: true, enabled: true, owner: policy.owner || "auto",
+          effective_owner: policy.owner === "auto" || !policy.owner ? "kernelsu" : policy.owner,
+          flags: { bitmask: (allow.length ? 1 : 0) | (deny.length ? 2 : 0) | (policy.include_isolated_uids ? 4 : 0),
+            use_allow_uids: allow.length > 0, use_deny_uids: deny.length > 0,
+            include_isolated_uids: policy.include_isolated_uids === true },
+          detected_roots: { bitmask: 0, names: [] }, allow_count: allow.length, deny_count: deny.length,
+          max_uid_count: 1024, allow_uids: allow, deny_uids: deny,
+        };
+        break;
+      }
+      case "hide suggest": value = data.hideSuggestions ?? ["/system/bin/daemonsu", "/system/framework/XposedBridge.jar"]; break;
       case "hide list": value = args.includes("--details") ? data.saved.map(path => ({ path, bypass: data.hideBypasses[path] === true })) : data.saved; break;
       case "hide add": if (!data.saved.includes(args[3])) data.saved.push(args[3]); data.hideBypasses[args[3]] = args.includes("--bypass"); return { stdout: "" };
       case "hide remove": data.saved = data.saved.filter((path) => path !== args[3]); return { stdout: "" };
@@ -121,6 +139,14 @@ function fixture() {
         }
         return { stdout: "" };
       case "evasion property":
+        if (args[3] === "preset") {
+          for (const item of GENERAL_BUILD_PROPERTIES) {
+            const index = data.evasion.property_rules.findIndex((entry) => entry.name === item.name);
+            if (index === -1) data.evasion.property_rules.push({ ...item });
+            else data.evasion.property_rules[index] = { ...item };
+          }
+          return { stdout: "" };
+        }
         if (args[3] === "add") {
           const rule = { name: args[4], value: args[5] ?? "", flags: Number(args[6] || 0) };
           const index = data.evasion.property_rules.findIndex((item) => item.name === rule.name);
@@ -763,4 +789,98 @@ test("Hosts origin is on demand and accepts only bounded sanitized rows", async 
   });
   response = "reason feed\nfeed 3 https://example.test/token";
   await assert.rejects(api.explainHostsDomain("domain.example"), /invalid hosts feed/i);
+});
+
+test("hide rules normalize paths and root trace suggestions load", async () => {
+  const data = fixture();
+  data.saved = [];
+  const { api } = await loadApi(data.run);
+  const added = await api.addUserHideRule("/data/adb//magisk/./app/", true);
+  assert.deepEqual(added, { persisted: true });
+  assert.ok(data.commands.some((command) => /hide add '\/data\/adb\/magisk\/app' --bypass$/.test(command)));
+  assert.deepEqual(await api.getUserHideRules(true), [{ path: "/data/adb/magisk/app", bypass: true }]);
+  await assert.rejects(api.addUserHideRule("/data/adb/../etc"), /cannot contain "\.\."/);
+  await assert.rejects(api.addUserHideRule("/"), /root directory/);
+  await assert.rejects(api.removeUserHideRule("/system/.."), /cannot contain "\.\."/);
+  await api.removeUserHideRule("/data/adb//magisk/app/");
+  assert.deepEqual(data.saved, []);
+  assert.deepEqual(await api.getHideSuggestions(), ["/system/bin/daemonsu", "/system/framework/XposedBridge.jar"]);
+  data.failures.set("hide suggest", { stdout: '["relative"]' });
+  await assert.rejects(api.getHideSuggestions(), /Invalid hide suggestions response/);
+});
+
+test("evasion whiteout normalization and property preset command", async () => {
+  const data = fixture();
+  const { api } = await loadApi(data.run);
+  await api.addWhiteoutRule("/system//etc/./hosts/");
+  assert.match(data.commands.at(-1), /evasion whiteout add '\/system\/etc\/hosts'$/);
+  assert.deepEqual(await api.getEvasionProfile().then((profile) => profile.whiteouts), ["/system/etc/hosts"]);
+  await assert.rejects(api.addWhiteoutRule("/system/../etc/hosts"), /cannot contain "\.\."/);
+  await assert.rejects(api.addWhiteoutRule("/"), /root directory/);
+  await api.applyPropertyPreset();
+  assert.match(data.commands.at(-1), /evasion property preset general$/);
+  assert.equal(data.evasion.property_rules.length, GENERAL_BUILD_PROPERTIES.length);
+  assert.equal(data.evasion.property_rules.find((rule) => rule.name === "ro.build.tags").value, "release-keys");
+  await api.removeWhiteoutRule("/system/etc/hosts");
+
+  const mock = await loadApi(undefined, "?mock=1");
+  await mock.api.addWhiteoutRule("/system//etc/./hosts/");
+  assert.deepEqual((await mock.api.getEvasionProfile()).whiteouts, ["/system/etc/hosts"]);
+  await mock.api.applyPropertyPreset();
+  assert.equal((await mock.api.getEvasionProfile()).property.length, GENERAL_BUILD_PROPERTIES.length);
+});
+
+test("Kasumi policy validation, presets and mock app lists", async () => {
+  assert.equal(GENERAL_BUILD_PROPERTIES.length, 30);
+  assert.equal(isDetectorPackage("me.garfieldhan.holmes"), true);
+  assert.equal(isDetectorPackage("com.example.duckdetector"), true);
+  assert.equal(isDetectorPackage("com.google.android.gms"), false);
+  assert.equal(isDetectorPackage("com.reveny.nativecheck"), true);
+  assert.equal(validatePolicyUid("10123"), 10123);
+  for (const invalid of ["", "0", "-1", "1.5", "10123x", 0, -5, 1.5, null]) {
+    assert.throws(() => validatePolicyUid(invalid), /whole number/);
+  }
+  let policy = { owner: "manual", allow_uids: [], deny_uids: [], include_isolated_uids: false };
+  policy = updatePolicyUid(policy, "allow", 10123, true);
+  policy = updatePolicyUid(policy, "allow", 10123, true);
+  policy = updatePolicyUid(policy, "deny", 10142, true);
+  assert.deepEqual(policy, { owner: "manual", include_isolated_uids: false,
+    allow_uids: [10123], deny_uids: [10142], use_allow_uids: true, use_deny_uids: true });
+  policy = updatePolicyUid(policy, "deny", 10142, false);
+  assert.deepEqual(policy.deny_uids, []);
+  assert.equal(policy.use_deny_uids, false);
+
+  const data = fixture();
+  const { api } = await loadApi(data.run);
+  const initialPolicy = await api.getKasumiPolicy();
+  assert.equal(initialPolicy.owner, "auto");
+  assert.equal(initialPolicy.effective_owner, "kernelsu");
+  assert.deepEqual(initialPolicy.allow_uids, []);
+  await api.saveConfig({ policy: { owner: "manual", allow_uids: [10123, 10123, 10142], deny_uids: [10142], include_isolated_uids: true, extra: "drop" } });
+  const merge = data.commands.filter((command) => command.includes("config merge-json")).at(-1);
+  assert.deepEqual(JSON.parse(shellWords(merge)[3]).policy, {
+    owner: "manual", use_allow_uids: true, use_deny_uids: true, include_isolated_uids: true,
+    allow_uids: [10123, 10142], deny_uids: [10142],
+  });
+  const savedPolicy = await api.getKasumiPolicy();
+  assert.equal(savedPolicy.owner, "manual");
+  assert.deepEqual(savedPolicy.allow_uids, [10123, 10142]);
+  assert.equal(savedPolicy.use_allow_uids, true);
+  assert.equal(savedPolicy.use_deny_uids, true);
+  await assert.rejects(api.saveConfig({ policy: { owner: "manual", allow_uids: [0] } }), /whole numbers/);
+  await assert.rejects(api.saveConfig({ policy: { owner: "bogus", allow_uids: [] } }), /Invalid policy owner/);
+  data.failures.set("api policy", { stdout: '{"ok":true,"owner":"auto","effective_owner":"kernelsu","flags":{},"allow_uids":[0]}' });
+  await assert.rejects(api.getKasumiPolicy(), /Invalid Kasumi Next policy UID list/);
+
+  const mock = await loadApi(undefined, "?mock=1");
+  assert.equal((await mock.api.getHideSuggestions())[0], "/system/bin/daemonsu");
+  const mockConfig = await mock.api.loadConfig();
+  assert.equal(mockConfig.policy.owner, "auto");
+  await mock.api.saveConfig({ policy: { owner: "manual", allow_uids: [10123], deny_uids: [], include_isolated_uids: false } });
+  const mockPolicy = await mock.api.getKasumiPolicy();
+  assert.equal(mockPolicy.owner, "manual");
+  assert.deepEqual(mockPolicy.allow_uids, [10123]);
+  assert.equal(mockPolicy.use_allow_uids, true);
+  await mock.api.addUserHideRule("/data/adb//magisk/");
+  assert.equal((await mock.api.getUserHideRules()).includes("/data/adb/magisk"), true);
 });

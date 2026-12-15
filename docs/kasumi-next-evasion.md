@@ -182,8 +182,13 @@ kagamid evasion camo add <uid> <orig_comm> <masked_comm>
 kagamid evasion camo del <uid> <orig_comm>
 kagamid evasion property add <name> <value> [0|2]
 kagamid evasion property del <name>
+kagamid evasion property preset general
 kagamid evasion whiteout add <path>
 kagamid evasion whiteout del <path>
+kagamid hide list [--details]
+kagamid hide add <path> [--bypass]
+kagamid hide remove <path>
+kagamid hide suggest
 ```
 
 `show` prints the persisted profile as JSON and adds empty rule arrays when
@@ -198,6 +203,18 @@ error and leave the profile untouched.
 `kagamid evasion clear` is still not supported because the kernel exposes
 per-rule deletes but no enumeration or bulk clear for these rule tables.
 
+`kagamid evasion property preset general` merges the ZeroMount general build
+property preset (`ro.debuggable`, `ro.secure`, build tags, verified boot state
+and related properties) into `stealth.profile` with one profile write. Existing
+rules with the same name are replaced, and a failed ioctl rolls back earlier
+parts of the preset. `kagamid hide suggest` scans the NoMount-Suite root trace
+locations and prints the existing regular files as a JSON array.
+
+Path rules are normalized before storage: repeated slashes and `.` segments
+collapse, trailing slashes are removed, and `..`, the root directory, and
+overlong paths are rejected. `evasion whiteout add` uses the same rule with
+the 255-byte whiteout limit; `hide add` uses the 4095-byte user hide limit.
+
 ## WebUI rule management
 
 Open **Features → Evasion rules**. The section lists the rules in
@@ -209,13 +226,37 @@ Open **Features → Evasion rules**. The section lists the rules in
   to the camo ioctl immediately.
 - **Add property rule** — enter the property name and value, optionally enable
   prefix matching (`flags: 2`).
-- **Add whiteout rule** — enter an absolute path.
+- **Add standard build properties** — merge the ZeroMount general property
+  preset into `stealth.profile` (30 properties, existing names replaced).
+- **Add whiteout rule** — enter an absolute path; it is normalized before it
+  is stored.
 - Remove buttons delete the rule from the profile and from the kernel.
 
 Adding a rule turns on the matching feature switch (`enable_process_camo`,
 `enable_property_spoof`, or `enable_whiteout`) and applies the configuration
 before the rule is saved. This keeps the "feature on" switch and the rule list
 in sync without extra steps.
+
+### Userspace rules and policy
+
+**Hidden paths** lists the saved hide rules and a **Root trace suggestions**
+card. The card runs the same scan as `kagamid hide suggest` (the NoMount-Suite
+root trace list) and only offers files that exist on the device. Hide paths are
+normalized before they reach the native command.
+
+**Features → App concealment policy** edits the Kasumi Next policy stored in
+`config.json` (`policy` object) and applies it with the rest of the config:
+
+- **Policy owner** — `auto`, `kernelsu`, `apatch`, `manual`, or `disabled`.
+- **Concealed apps (allow list)** — app UIDs that receive the concealed view.
+  In `manual` mode only these UIDs are concealed. **Add root detector apps**
+  matches installed packages against the NoMount-Suite detector preset and adds
+  their UIDs here.
+- **Excluded apps (deny list)** — app UIDs excluded from concealment. Deny
+  entries win over allow entries; isolated UIDs always receive concealment.
+
+Apps can be chosen from the installed package picker or entered as a numeric
+UID. The dialog list is refreshed from the running policy after each save.
 
 ### End-to-end check
 

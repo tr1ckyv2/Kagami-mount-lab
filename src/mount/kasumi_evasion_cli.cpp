@@ -10,6 +10,7 @@
  * Author: tr1ckyv2 (Kagami integration)
  */
 #include "core/json_value.hpp"
+#include "core/path_rules.hpp"
 #include "core/runtime.hpp"
 #include "kagami/kasumi_client.hpp"
 #include "mount/kasumi_evasion.hpp"
@@ -383,24 +384,81 @@ bool evasion_remove_property_rule(const std::string& name, std::string& error) {
     return true;
 }
 
+bool evasion_apply_property_preset(std::string& error) {
+    JsonValue root;
+    if (!load_profile(root, true, error))
+        return false;
+    struct Applied {
+        EvasionPropertyRule rule;
+        EvasionPropertyRule previous;
+        bool replaced = false;
+    };
+    std::vector<Applied> applied;
+    const auto rollback = [&]() {
+        for (auto it = applied.rbegin(); it != applied.rend(); ++it) {
+            if (it->replaced)
+                (void)set_property_rule(it->previous.name, it->previous.value,
+                                        it->previous.flags);
+            else
+                (void)del_property_rule(it->rule.name);
+        }
+    };
+    for (const auto& rule : evasion_general_property_preset()) {
+        Applied change;
+        change.rule = rule;
+        if (!evasion_profile_put_property(root, rule, change.previous, change.replaced,
+                                          error)) {
+            rollback();
+            return false;
+        }
+        applied.push_back(std::move(change));
+    }
+    if (!control_plane_ready(error)) {
+        rollback();
+        return false;
+    }
+    for (const auto& change : applied) {
+        errno = 0;
+        if (!set_property_rule(change.rule.name, change.rule.value, change.rule.flags)) {
+            const int saved = errno != 0 ? errno : EIO;
+            rollback();
+            error = ioctl_failure_text("set_property_rule", change.rule.name, saved);
+            return false;
+        }
+    }
+    if (!save_profile(root, error)) {
+        rollback();
+        return false;
+    }
+    error.clear();
+    return true;
+}
+
 bool evasion_add_whiteout_rule(const std::string& path, std::string& error) {
+    std::string normalized;
+    std::string path_error;
+    if (!core::normalize_rule_path(path, kEvasionWhiteoutPathMax, normalized, path_error)) {
+        error = "invalid whiteout path: " + path_error;
+        return false;
+    }
     JsonValue root;
     if (!load_profile(root, true, error))
         return false;
     bool replaced = false;
-    if (!evasion_profile_put_whiteout(root, path, replaced, error))
+    if (!evasion_profile_put_whiteout(root, normalized, replaced, error))
         return false;
+    const auto& clean_path = normalized;
     if (!control_plane_ready(error))
         return false;
     errno = 0;
-    if (!add_whiteout(path)) {
+    if (!add_whiteout(clean_path)) {
         const int saved = errno != 0 ? errno : EIO;
-        error = ioctl_failure_text("add_whiteout", path, saved);
+        error = ioctl_failure_text("add_whiteout", clean_path, saved);
         return false;
     }
     if (!save_profile(root, error)) {
         if (!replaced)
-            (void)del_whiteout(path);
+            (void)del_whiteout(clean_path);
         return false;
     }
     error.clear();

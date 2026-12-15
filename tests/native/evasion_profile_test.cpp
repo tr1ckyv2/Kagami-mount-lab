@@ -52,8 +52,26 @@ int main() {
            put_replaced);
     assert(profile.object_value.at("whiteouts").array_value.size() == 1);
     assert(!evasion_profile_put_whiteout(profile, "relative/path", put_replaced, error));
+    assert(!evasion_profile_put_whiteout(profile, "/system/../etc", put_replaced, error));
+    assert(!evasion_profile_put_whiteout(profile, "/", put_replaced, error));
     assert(!evasion_profile_put_whiteout(profile, "/" + std::string(255, 'a'), put_replaced,
                                          error));
+
+    // ZeroMount general property preset values are valid and replace existing
+    // rules without duplicating names in the profile.
+    EvasionPropertyRule preset_previous;
+    bool preset_replaced = false;
+    std::size_t previous_count = profile.object_value.at("property_rules").array_value.size();
+    for (const auto& preset_rule : evasion_general_property_preset()) {
+        assert(evasion_profile_put_property(profile, preset_rule, preset_previous,
+                                            preset_replaced, error));
+        if (preset_rule.name != "ro.debuggable")
+            ++previous_count;
+    }
+    assert(profile.object_value.at("property_rules").array_value.size() == previous_count);
+    assert(evasion_profile_put_property(profile, {"ro.debuggable", "0", 0}, preset_previous,
+                                        preset_replaced, error));
+    assert(profile.object_value.at("property_rules").array_value.size() == previous_count);
 
     // Serialized output parses back and remains valid.
     const std::string text = evasion_profile_serialize(profile);
@@ -64,7 +82,7 @@ int main() {
     bool removed_whiteout = false;
     EvasionCamoRule removed_camo;
     assert(evasion_profile_take_property(parsed, "ro.debuggable", removed_property, error));
-    assert(removed_property.value == "1");
+    assert(removed_property.value == "0");
     assert(evasion_profile_take_whiteout(parsed, "/system/etc/hosts", removed_whiteout, error) &&
            removed_whiteout);
     assert(evasion_profile_take_camo(parsed, 10123, "com.example.bro", removed_camo, error));

@@ -1,5 +1,6 @@
 import { validateBootHistory } from "./boot-history.js";
-import { normalizeEvasionProfile, parsePackageList, parseProcessList, validateCamoRule, validateComm, validatePropertyRule, validateUid, validateWhiteoutPath } from './evasion.js';
+import { normalizeEvasionProfile, normalizeRulePath, parsePackageList, parseProcessList, validateCamoRule, validateComm, validatePropertyRule, validateUid, validateWhiteoutPath } from './evasion.js';
+import { GENERAL_BUILD_PROPERTIES } from './presets.js';
 import { dnsProfileArgs, parseDnsStatus } from './dns.js';
 import { protocolVersion, detectedKmi, androidVersion } from './kernel-diagnostics.js';
 import { rememberMountPreferences } from './mount-health.js';
@@ -118,9 +119,55 @@ function hasOwn(value, key) {
   return Object.prototype.hasOwnProperty.call(value, key);
 }
 
+const POLICY_OWNERS = ["auto", "kernelsu", "apatch", "manual", "magisk", "disabled"];
+function normalizePolicyUids(value) {
+  if (!Array.isArray(value)) return [];
+  return [...new Set(value.filter((uid) => Number.isInteger(uid) && uid >= 1 && uid <= 2147483647))];
+}
+function normalizePolicy(raw) {
+  const policy = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  const allow_uids = normalizePolicyUids(policy.allow_uids);
+  const deny_uids = normalizePolicyUids(policy.deny_uids);
+  return {
+    owner: POLICY_OWNERS.includes(policy.owner) ? policy.owner : "auto",
+    use_allow_uids: policy.use_allow_uids === true || allow_uids.length > 0,
+    use_deny_uids: policy.use_deny_uids === true || deny_uids.length > 0,
+    include_isolated_uids: policy.include_isolated_uids === true,
+    allow_uids,
+    deny_uids,
+  };
+}
+function normalizePolicyForSave(raw) {
+  const policy = objectResponse(raw);
+  if (!POLICY_OWNERS.includes(policy.owner)) throw new Error("Invalid policy owner");
+  const uids = (value, label) => {
+    if (value === undefined) return [];
+    if (!Array.isArray(value)) throw new Error(`Invalid ${label} UID list`);
+    const out = [];
+    for (const uid of value) {
+      if (!Number.isInteger(uid) || uid < 1 || uid > 2147483647) {
+        throw new Error("Policy UIDs must be whole numbers from 1 to 2147483647");
+      }
+      if (!out.includes(uid)) out.push(uid);
+    }
+    return out;
+  };
+  const allow_uids = uids(policy.allow_uids, "allow");
+  const deny_uids = uids(policy.deny_uids, "deny");
+  return {
+    owner: policy.owner,
+    use_allow_uids: allow_uids.length > 0,
+    use_deny_uids: deny_uids.length > 0,
+    include_isolated_uids: policy.include_isolated_uids === true,
+    allow_uids,
+    deny_uids,
+  };
+}
+
 function normalizeConfig(rawConfig) {
   const raw = rawConfig && typeof rawConfig === "object" ? clone(rawConfig) : {};
   delete raw.mount_hide_mode;
+  raw.policy = normalizePolicy(raw.policy);
   const splitKeys = [
     "enable_overlay_xattr_hide",
     "enable_mount_hide",
@@ -251,6 +298,7 @@ function moduleRuntime(value) {
 
 function configPatch(updates) {
   const patch = clone(objectResponse(updates || {}));
+  if (hasOwn(patch, "policy")) patch.policy = normalizePolicyForSave(patch.policy);
   for (const key of ["lkm_autoload", "__lkmAutoloadPresent", "kasumi_available", "tmpfs_xattr_supported"]) delete patch[key];
   if (Object.keys(patch).some((key) => (key.startsWith("enable_") && key !== "enable_nuke"))) {
     patch.kasumi_feature_config_version = KASUMI_FEATURE_CONFIG_VERSION;
@@ -323,6 +371,7 @@ const mockState = {
     mode: "tmpfs",
   },
   evasion: { camo: [], property: [], whiteouts: [] },
+  hideSuggestions: ["/system/bin/daemonsu", "/system/etc/init/install-recovery.sh"],
   systemInfo: {
     kernel: "6.1.89-android14-gki",
     selinux: "Permissive",
@@ -483,8 +532,28 @@ const mockApi = {
   },
 
   async saveConfig(updates) {
-    mockState.config = { ...normalizeConfig(mockState.config), ...configPatch(updates) };
+    mockState.config = normalizeConfig({ ...normalizeConfig(mockState.config), ...configPatch(updates) });
     return { persisted: true, runtimeApplied: mockState.systemInfo.kasumiAvailable };
+  },
+
+  async getKasumiPolicy() {
+    if (!mockState.systemInfo.kasumiAvailable) throw new Error("Kasumi Next is unavailable");
+    const policy = normalizePolicy(mockState.config.policy);
+    const flags = (policy.use_allow_uids ? 1 : 0) | (policy.use_deny_uids ? 2 : 0) |
+      (policy.include_isolated_uids ? 4 : 0);
+    return {
+      enabled: true, owner: policy.owner,
+      effective_owner: policy.owner === "auto" ? "kernelsu" : policy.owner,
+      flags, use_allow_uids: policy.use_allow_uids, use_deny_uids: policy.use_deny_uids,
+      include_isolated_uids: policy.include_isolated_uids,
+      allow_uids: [...policy.allow_uids], deny_uids: [...policy.deny_uids],
+      allow_count: policy.allow_uids.length, deny_count: policy.deny_uids.length,
+      max_uid_count: 1024,
+    };
+  },
+
+  async getHideSuggestions() {
+    return [...new Set(clone(mockState.hideSuggestions || []))];
   },
 
   async scanModules() {
@@ -635,8 +704,17 @@ const mockApi = {
   },
 
   async addWhiteoutRule(path) {
-    const cleanPath = validateWhiteoutPath(path);
+    const cleanPath = validateWhiteoutPath(normalizeRulePath(path, 255));
     if (!mockState.evasion.whiteouts.includes(cleanPath)) mockState.evasion.whiteouts.push(cleanPath);
+  },
+
+  async applyPropertyPreset() {
+    for (const item of GENERAL_BUILD_PROPERTIES) {
+      const rule = validatePropertyRule(item);
+      const index = mockState.evasion.property.findIndex((entry) => entry.name === rule.name);
+      if (index === -1) mockState.evasion.property.push(rule);
+      else mockState.evasion.property[index] = rule;
+    }
   },
 
   async removeWhiteoutRule(path) {
@@ -681,20 +759,20 @@ const mockApi = {
   },
 
   async addUserHideRule(path, bypass = false) {
-    validPath(path);
+    const cleanPath = normalizeRulePath(path, 4095);
     mockState.hideBypasses ??= {};
-    mockState.hideBypasses[path] = bypass;
-    if (!mockState.userHideRules.includes(path)) {
-      mockState.userHideRules.unshift(path);
-      if (mockState.systemInfo.kasumiAvailable) mockState.allRules.unshift({ type: "HIDE", path, isUserDefined: true });
+    mockState.hideBypasses[cleanPath] = bypass;
+    if (!mockState.userHideRules.includes(cleanPath)) {
+      mockState.userHideRules.unshift(cleanPath);
+      if (mockState.systemInfo.kasumiAvailable) mockState.allRules.unshift({ type: "HIDE", path: cleanPath, isUserDefined: true });
     }
     return { persisted: true };
   },
 
   async removeUserHideRule(path) {
-    validPath(path);
-    mockState.userHideRules = mockState.userHideRules.filter((item) => item !== path);
-    if (mockState.systemInfo.kasumiAvailable) mockState.allRules = mockState.allRules.filter((item) => !(item.type === "HIDE" && item.path === path && item.isUserDefined));
+    const cleanPath = normalizeRulePath(path, 4095);
+    mockState.userHideRules = mockState.userHideRules.filter((item) => item !== cleanPath);
+    if (mockState.systemInfo.kasumiAvailable) mockState.allRules = mockState.allRules.filter((item) => !(item.type === "HIDE" && item.path === cleanPath && item.isUserDefined));
     return { persisted: true };
   },
 
@@ -1232,6 +1310,44 @@ const realApi = {
     };
   },
 
+  async getKasumiPolicy() {
+    const data = objectResponse(await execJson(`${PATHS.BINARY} api policy`));
+    if (data.ok === false) throw new Error(typeof data.err === "string" && data.err ? data.err : "Kasumi Next policy is unavailable");
+    if (!POLICY_OWNERS.includes(data.owner) || typeof data.effective_owner !== "string") {
+      throw new Error("Invalid Kasumi Next policy response");
+    }
+    const flags = objectResponse(data.flags || {});
+    const uids = (value) => {
+      if (value === undefined) return [];
+      if (!Array.isArray(value) || value.some((uid) => !Number.isInteger(uid) || uid < 1 || uid > 2147483647)) {
+        throw new Error("Invalid Kasumi Next policy UID list");
+      }
+      return value;
+    };
+    const allow_uids = uids(data.allow_uids);
+    const deny_uids = uids(data.deny_uids);
+    return {
+      enabled: data.enabled === true,
+      owner: data.owner,
+      effective_owner: data.effective_owner,
+      flags: Number.isInteger(flags.bitmask) && flags.bitmask >= 0 ? flags.bitmask : 0,
+      use_allow_uids: flags.use_allow_uids === true,
+      use_deny_uids: flags.use_deny_uids === true,
+      include_isolated_uids: flags.include_isolated_uids === true,
+      allow_uids, deny_uids,
+      allow_count: allow_uids.length, deny_count: deny_uids.length,
+      max_uid_count: Number.isInteger(data.max_uid_count) && data.max_uid_count >= 0 ? data.max_uid_count : null,
+    };
+  },
+
+  async getHideSuggestions() {
+    const values = arrayResponse(await execJson(`${PATHS.BINARY} hide suggest`));
+    if (values.some((path) => typeof path !== "string" || !path.startsWith("/") || /[\0\r\n]/.test(path))) {
+      throw new Error("Invalid hide suggestions response");
+    }
+    return [...new Set(values)];
+  },
+
   async getEvasionProfile() {
     return normalizeEvasionProfile(objectResponse(await execJson(`${PATHS.BINARY} evasion show`)));
   },
@@ -1258,13 +1374,17 @@ const realApi = {
   },
 
   async addWhiteoutRule(path) {
-    const cleanPath = validateWhiteoutPath(path);
+    const cleanPath = validateWhiteoutPath(normalizeRulePath(path, 255));
     await checkedExec(`${PATHS.BINARY} evasion whiteout add '${shellEscape(cleanPath)}'`);
   },
 
   async removeWhiteoutRule(path) {
     const cleanPath = validateWhiteoutPath(path);
     await checkedExec(`${PATHS.BINARY} evasion whiteout del '${shellEscape(cleanPath)}'`);
+  },
+
+  async applyPropertyPreset() {
+    await checkedExec(`${PATHS.BINARY} evasion property preset general`);
   },
 
   async listRunningProcesses() {
@@ -1334,18 +1454,18 @@ const realApi = {
   },
 
   async addUserHideRule(path, bypass = false) {
-    validPath(path);
-    await checkedExec(`${PATHS.BINARY} hide add '${shellEscape(path)}'${bypass ? ' --bypass' : ''}`);
-    if (!(await this.getUserHideRules(true)).some(rule => rule.path === path && rule.bypass === bypass)) {
+    const cleanPath = normalizeRulePath(path, 4095);
+    await checkedExec(`${PATHS.BINARY} hide add '${shellEscape(cleanPath)}'${bypass ? ' --bypass' : ''}`);
+    if (!(await this.getUserHideRules(true)).some(rule => rule.path === cleanPath && rule.bypass === bypass)) {
       throw new Error("Saved hide rule does not match the requested change");
     }
     return { persisted: true };
   },
 
   async removeUserHideRule(path) {
-    validPath(path);
-    await checkedExec(`${PATHS.BINARY} hide remove '${shellEscape(path)}'`);
-    if ((await this.getUserHideRules()).includes(path)) {
+    const cleanPath = normalizeRulePath(path, 4095);
+    await checkedExec(`${PATHS.BINARY} hide remove '${shellEscape(cleanPath)}'`);
+    if ((await this.getUserHideRules()).includes(cleanPath)) {
       throw new Error("Hide rule is still saved after removal");
     }
     return { persisted: true };
