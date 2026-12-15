@@ -2302,6 +2302,63 @@ try {
       assert.equal(await page.locator('#page-content [role="alert"]').count(), 0);
     }, { query: "?tab=kasumi&view=hide", fixture: { kasumiDisabled: true } });
 
+    await runCase(project, "evasion-rules-from-ui", async (page) => {
+      const rulesSection = page.locator('[data-key="evasion-rules"]');
+      await rulesSection.getByText("Evasion rules", { exact: true }).waitFor();
+      await rulesSection.getByText("Camouflage rules (0)", { exact: true }).waitFor();
+      await page.locator('[data-action="evasion-camo-add"]').click();
+      await page.locator('#editor select[name="process"]').selectOption({ label: 'com.example.bro · PID 4242 · UID 10123' });
+      assert.equal(await page.locator('#editor input[name="uid"]').inputValue(), "10123");
+      assert.equal(await page.locator('#editor input[name="orig_comm"]').inputValue(), "com.example.bro");
+      await page.locator('#editor input[name="masked_comm"]').fill("kworker/0:7");
+      await page.locator(selector("dialog-save")).click();
+      await page.locator("#editor").waitFor({ state: "hidden" });
+      await waitForCommand(page, "evasion camo add 10123 'com.example.bro' 'kworker/0:7'");
+      const camoRow = page.locator('.rule-row[data-key="evasion-camo-10123-com.example.bro"]');
+      await camoRow.getByText("Masked as kworker/0:7 · UID 10123", { exact: true }).waitFor();
+      const afterCamo = await page.evaluate(() => ({
+        enabled: window.__kagamiFixture.config.enable_process_camo,
+        rules: window.__kagamiFixture.evasion.camo_rules,
+      }));
+      assert.equal(afterCamo.enabled, true);
+      assert.deepEqual(afterCamo.rules, [{ uid: 10123, orig_comm: "com.example.bro", masked_comm: "kworker/0:7" }]);
+
+      await page.locator('[data-action="evasion-property-add"]').click();
+      await page.locator('#editor input[name="name"]').fill("ro.debuggable");
+      await page.locator('#editor input[name="value"]').fill("0");
+      await page.locator(selector("dialog-save")).click();
+      await page.locator("#editor").waitFor({ state: "hidden" });
+      await waitForCommand(page, "evasion property add 'ro.debuggable' '0' 0");
+      await page.locator('.rule-row[data-key="evasion-property-ro.debuggable"]').getByText("ro.debuggable", { exact: true }).waitFor();
+
+      await page.locator('[data-action="evasion-whiteout-add"]').click();
+      await page.locator('#editor input[name="path"]').fill("/system/etc/hosts");
+      await page.locator(selector("dialog-save")).click();
+      await page.locator("#editor").waitFor({ state: "hidden" });
+      await waitForCommand(page, "evasion whiteout add '/system/etc/hosts'");
+      await page.locator('.rule-row[data-key="evasion-whiteout-/system/etc/hosts"]').waitFor();
+      assert.equal(await page.evaluate(() => window.__kagamiFixture.config.enable_whiteout), true);
+      assert.deepEqual(await page.evaluate(() => window.__kagamiFixture.evasion.whiteouts), ["/system/etc/hosts"]);
+
+      await camoRow.locator('[data-action="evasion-camo-remove"]').click();
+      await page.locator(selector("dialog-save")).click();
+      await page.locator("#editor").waitFor({ state: "hidden" });
+      await waitForCommand(page, "evasion camo del 10123 'com.example.bro'");
+      await page.waitForFunction(() => window.__kagamiFixture.evasion.camo_rules.length === 0);
+      await rulesSection.getByText("Camouflage rules (0)", { exact: true }).waitFor();
+
+      await page.locator('[data-action="evasion-camo-add"]').click();
+      await page.locator('#editor select[name="package"]').selectOption({ label: 'com.example.music · UID 10142' });
+      assert.equal(await page.locator('#editor input[name="uid"]').inputValue(), "10142");
+      assert.equal(await page.locator('#editor input[name="orig_comm"]').inputValue(), "com.example.mus");
+      await page.locator(selector("dialog-cancel")).click();
+      await page.locator("#editor").waitFor({ state: "hidden" });
+
+      await page.locator('[data-action="features-diagnose"]').click();
+      await page.locator('[data-key="feature-check-managed_hide"]').getByText("kernel rule list readable; hide_rules=0 applied", { exact: true }).waitFor();
+      await page.locator('[data-key="feature-check-kstat_spoof"]').getByText("configured kstat_rules=0; kernel list has no runtime kstat count", { exact: true }).waitFor();
+    }, { query: "?tab=features" });
+
     await runCase(project, "empty-modules-wide", async (page) => {
       await page.setViewportSize({ width: 1280, height: 900 });
       await navigate(page, "modules");

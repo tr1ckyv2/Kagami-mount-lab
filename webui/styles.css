@@ -194,7 +194,10 @@ progress::-webkit-progress-value { background: var(--md-sys-color-primary); bord
 .radio-option input { appearance: auto; accent-color: var(--md-sys-color-primary); width: 22px; height: 22px; flex: 0 0 auto; margin: 0; }
 .text-field { display: flex; flex-direction: column; gap: 8px; margin-block: 16px; }
 .text-field > span { color: var(--md-sys-color-primary); font-size: 13px; }
-.text-field input, .text-field textarea { min-height: 56px; width: 100%; min-width: 0; padding: 12px 16px; border: 1px solid var(--md-sys-color-outline); border-radius: 12px; background: transparent; color: var(--md-sys-color-on-surface); }
+.text-field input, .text-field textarea, .text-field select { min-height: 56px; width: 100%; min-width: 0; padding: 12px 16px; border: 1px solid var(--md-sys-color-outline); border-radius: 12px; background: transparent; color: var(--md-sys-color-on-surface); }
+.text-field select option { color: var(--md-sys-color-on-surface); background: var(--md-sys-color-surface-container); }
+.evasion-rule-group { display: flex; flex-direction: column; gap: 4px; margin-block-start: 16px; }
+.evasion-group-title { margin: 0; font-size: 15px; font-weight: 500; }
 .text-field small { font-size: 12px; }
 .field-error { color: var(--md-sys-color-error); font-size: 13px; margin-top: 16px; overflow-wrap: anywhere; }
 #toast-stack { position: fixed; z-index: 100; bottom: calc(102px + var(--inset-bottom)); inset-inline: 16px; pointer-events: none; display: flex; justify-content: center; }

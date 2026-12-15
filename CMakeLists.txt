@@ -49,6 +49,7 @@ set(KAGAMI_SOURCES
     src/mount/kasumi.cpp
     src/mount/kasumi_evasion.cpp
     src/mount/kasumi_evasion_cli.cpp
+    src/mount/kasumi_evasion_profile.cpp
     src/mount/kasumi_client.cpp
     src/mount/magic_mount.cpp
     src/mount/overlayfs.cpp
@@ -189,6 +190,14 @@ if(KAGAMI_BUILD_NATIVE_TESTS)
     target_include_directories(config_read_test PRIVATE include src)
     target_compile_options(config_read_test PRIVATE -Wall -Wextra -Wpedantic)
     add_test(NAME config_read COMMAND config_read_test)
+    add_executable(evasion_profile_test
+        tests/native/evasion_profile_test.cpp
+        src/mount/kasumi_evasion_profile.cpp
+        src/core/json_value.cpp
+    )
+    target_include_directories(evasion_profile_test PRIVATE include src)
+    target_compile_options(evasion_profile_test PRIVATE -Wall -Wextra -Wpedantic -UNDEBUG)
+    add_test(NAME evasion_profile COMMAND evasion_profile_test)
     add_executable(kstat_config_test
         tests/native/kstat_config_test.cpp
         src/core/config.cpp

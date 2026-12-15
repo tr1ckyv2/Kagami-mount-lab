@@ -134,7 +134,10 @@ void print_usage(output::Context& destination) {
         "version|list|enable|disable|clear|fix-mounts|hide-overlay-xattrs|mount-hide "
         "off|on|normal|maps|policy|conflicts|ack-conflicts\n",
         "  kagamid lkm load|unload|status|autoload|set-autoload|set-kmi|clear-kmi\n",
-        "  kagamid evasion apply <profile.json>|clear\n");
+        "  kagamid evasion apply <profile.json>|show|clear\n",
+        "  kagamid evasion camo add <uid> <orig_comm> <masked_comm>|del <uid> <orig_comm>\n",
+        "  kagamid evasion property add <name> <value> [0|2]|del <name>\n",
+        "  kagamid evasion whiteout add <path>|del <path>\n");
 }
 
 std::string arg_or_default(Arguments args, std::size_t index, const std::string& fallback) {
@@ -210,6 +213,20 @@ bool valid_module_mode(const std::string& mode) {
 
 bool parse_unsigned_long(const std::string& value, unsigned long& out) {
     return parse_unsigned(value, out);
+}
+
+bool parse_evasion_uid(const std::string& value, std::int32_t& out) {
+    if (value == "-1") {
+        out = -1;
+        return true;
+    }
+    if (value.empty() || value.find_first_not_of("0123456789") != std::string::npos)
+        return false;
+    unsigned long parsed = 0;
+    if (!parse_unsigned(value, parsed) || parsed > 2147483647UL)
+        return false;
+    out = static_cast<std::int32_t>(parsed);
+    return true;
 }
 
 std::vector<std::string> parse_json_string_array(const std::string& json) {
@@ -507,12 +524,20 @@ int print_feature_diagnostics_json(output::Context& destination) {
                         details(state.c_str(), detail)});
     };
 
+    // Counts come from the kernel's LIST_RULES reply. Never print a zero when
+    // that reply was not readable: zero would look like "no rules".
+    const auto rule_count_detail = [&](const char* label, std::size_t count) {
+        if (!rules.ok)
+            return std::string("kernel rule list unreadable");
+        return std::string("kernel rule list readable; ") + label + "=" + std::to_string(count) +
+               " applied";
+    };
     kernel_row("safe_rule_retire", KSM_FEATURE_SAFE_RULE_RETIRE, config.enable_safe_rule_retire,
                {});
     kernel_row("rule_bypass", KSM_FEATURE_RULE_BYPASS, config.enable_rule_bypass,
-               "bypass_rules=" + std::to_string(bypass_count));
+               rule_count_detail("bypass_rules", bypass_count));
     kernel_row("managed_hide", KSM_FEATURE_MANAGED_HIDE, config.enable_managed_hide,
-               "hide_rules=" + std::to_string(hide_count));
+               rule_count_detail("hide_rules", hide_count));
     kernel_row("mount_hide", KSM_FEATURE_MOUNT_HIDE, config.enable_mount_hide,
                hook_line("mount projection:"));
     kernel_row("maps_spoof", KSM_FEATURE_MAPS_SPOOF, config.enable_maps_spoof,
@@ -520,12 +545,15 @@ int print_feature_diagnostics_json(output::Context& destination) {
     kernel_row("statfs_spoof", KSM_FEATURE_STATFS_SPOOF, config.enable_statfs_spoof,
                hook_line("statfs/fstatfs:"));
     kernel_row("kstat_spoof", KSM_FEATURE_KSTAT_SPOOF, config.enable_kstat_spoof,
-               "kstat_rules=" + std::to_string(config.kasumi_kstat_rules.size()));
+               std::string("configured kstat_rules=") +
+                   std::to_string(config.kasumi_kstat_rules.size()) +
+                   (rules.ok ? "; kernel list has no runtime kstat count"
+                             : "; kernel rule list unreadable"));
     kernel_row("merge_dir", KSM_FEATURE_MERGE_DIR, config.enable_merge_dir,
-               "merge_rules=" + std::to_string(merge_count));
+               rule_count_detail("merge_rules", merge_count));
     kernel_row("overlay_xattr_hide", KSM_FEATURE_OVERLAY_XATTR_HIDE,
                config.enable_overlay_xattr_hide,
-               "xattr_superblocks=" + std::to_string(xattr_count));
+               rule_count_detail("xattr_superblocks", xattr_count));
     kernel_row("selinux_fix", KSM_FEATURE_SELINUX_FIX, config.enable_selinux_fix,
                hook_line("SELinux Guard:"));
     kernel_row("process_camo", KSM_FEATURE_PROCESS_CAMO, config.enable_process_camo,
@@ -2754,21 +2782,93 @@ int run_command_impl(output::Context& destination, Arguments args) {
         return handle_recovery(destination, args);
     }
     if (args[0] == "evasion") {
-        if (args.size() >= 3 && args[1] == "apply") {
-            if (!mount::kasumi::apply_evasion_profile(std::string(args[2]))) {
+        const auto action = args.size() > 1 ? std::string_view(args[1]) : std::string_view{};
+        const auto arg_at = [&](std::size_t index) {
+            return index < args.size() ? std::string(std::string_view(args[index])) : std::string{};
+        };
+        const auto fail = [&](const std::string& error) {
+            output::err(destination, error, '\n');
+            return 1;
+        };
+        if (action == "apply" && args.size() >= 3) {
+            if (!mount::kasumi::apply_evasion_profile(arg_at(2))) {
                 output::err(destination, "evasion apply failed\n");
                 return 1;
             }
             return 0;
         }
-        if (args.size() >= 2 && args[1] == "clear") {
+        if (action == "clear" && args.size() >= 2) {
             if (!mount::kasumi::clear_evasion_rules()) {
                 output::err(destination, "evasion clear failed\n");
                 return 1;
             }
             return 0;
         }
-        output::err(destination, "usage: kagamid evasion apply <profile.json>|clear\n");
+        if (action == "show" && args.size() >= 2) {
+            std::string out;
+            std::string error;
+            if (!mount::kasumi::evasion_profile_json(out, error))
+                return fail(error);
+            output::out(destination, out);
+            return 0;
+        }
+        if (action == "camo" && args.size() >= 5) {
+            const auto verb = std::string_view(args[2]);
+            std::int32_t uid = 0;
+            if (!parse_evasion_uid(arg_at(3), uid))
+                return fail("evasion: invalid uid");
+            std::string error;
+            if (verb == "add" && args.size() >= 6) {
+                if (!mount::kasumi::evasion_add_camo_rule(uid, arg_at(4), arg_at(5), error))
+                    return fail(error);
+                return 0;
+            }
+            if (verb == "del") {
+                if (!mount::kasumi::evasion_remove_camo_rule(uid, arg_at(4), error))
+                    return fail(error);
+                return 0;
+            }
+        }
+        if (action == "property" && args.size() >= 5) {
+            const auto verb = std::string_view(args[2]);
+            std::string error;
+            if (verb == "add") {
+                std::uint32_t flags = 0;
+                if (args.size() >= 6) {
+                    const auto flag_text = arg_at(5);
+                    if (flag_text != "0" && flag_text != "2")
+                        return fail("evasion: property flags must be 0 or 2");
+                    flags = flag_text == "2" ? KSM_PROP_FLAG_PREFIX : 0U;
+                }
+                if (!mount::kasumi::evasion_add_property_rule(arg_at(3), arg_at(4), flags, error))
+                    return fail(error);
+                return 0;
+            }
+            if (verb == "del") {
+                if (!mount::kasumi::evasion_remove_property_rule(arg_at(3), error))
+                    return fail(error);
+                return 0;
+            }
+        }
+        if (action == "whiteout" && args.size() >= 4) {
+            const auto verb = std::string_view(args[2]);
+            std::string error;
+            if (verb == "add") {
+                if (!mount::kasumi::evasion_add_whiteout_rule(arg_at(3), error))
+                    return fail(error);
+                return 0;
+            }
+            if (verb == "del") {
+                if (!mount::kasumi::evasion_remove_whiteout_rule(arg_at(3), error))
+                    return fail(error);
+                return 0;
+            }
+        }
+        output::err(destination,
+                    "usage: kagamid evasion apply <profile.json>|show|clear\n"
+                    "  kagamid evasion camo add <uid> <orig_comm> <masked_comm>|del <uid> <orig_comm>\n"
+                    "  kagamid evasion property add <name> <value> [0|2]|del <name>\n"
+                    "  kagamid evasion whiteout add <path>|del <path>\n");
         return 1;
     }
 
@@ -2818,6 +2918,7 @@ bool is_query(Arguments args) {
            (args[0] == "hide" && sub == "list") ||
            (args[0] == "kasumi" && (sub == "version" || sub == "list" || sub == "features" ||
                                     sub == "hooks" || sub == "conflicts")) ||
+           (args[0] == "evasion" && sub == "show") ||
            (args[0] == "recovery" && sub == "status");
 }
 

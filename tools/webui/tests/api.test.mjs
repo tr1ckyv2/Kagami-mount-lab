@@ -48,6 +48,7 @@ function fixture() {
     bypasses: {}, hideBypasses: {}, applied: true,
     rules: { visible: [{ path: "/system/etc/old", mode: "overlay" }], disabled: [{ path: "/system/hidden", mode: "none" }] },
     saved: ["/system/saved"],
+    evasion: { camo_rules: [{ uid: 0, orig_comm: "kagamid" }], property_rules: [], whiteouts: [] },
     active: [
       { type: "KASUMI", args: "Protocol: 17" },
       { type: "KASUMI", args: "Enabled: 1" },
@@ -63,6 +64,10 @@ function fixture() {
   };
   data.run = (command) => {
     data.commands.push(command);
+    if (command.includes("for p in /proc/[0-9]*"))
+      return { stdout: data.processes ?? "1337 0 kagamid\n4242 10123 com.example.bro\n" };
+    if (command.includes("pm list packages -U"))
+      return { stdout: data.packages ?? "package:com.example.browser uid:10123\npackage:com.example.music uid:10142\n" };
     const args = shellWords(command);
     const action = args[0].endsWith("/kagamid") ? args.slice(1, 3).join(" ") : args[0];
     if (data.failures.has(action)) return data.failures.get(action);
@@ -103,6 +108,35 @@ function fixture() {
       case "hide list": value = args.includes("--details") ? data.saved.map(path => ({ path, bypass: data.hideBypasses[path] === true })) : data.saved; break;
       case "hide add": if (!data.saved.includes(args[3])) data.saved.push(args[3]); data.hideBypasses[args[3]] = args.includes("--bypass"); return { stdout: "" };
       case "hide remove": data.saved = data.saved.filter((path) => path !== args[3]); return { stdout: "" };
+      case "evasion show": value = data.evasion; break;
+      case "evasion camo":
+        if (args[3] === "add") {
+          const rule = { uid: Number(args[4]), orig_comm: args[5], masked_comm: args[6] };
+          const index = data.evasion.camo_rules.findIndex((item) => Number(item.uid) === rule.uid && item.orig_comm === rule.orig_comm);
+          if (index === -1) data.evasion.camo_rules.push(rule);
+          else data.evasion.camo_rules[index] = rule;
+        } else {
+          data.evasion.camo_rules = data.evasion.camo_rules.filter((item) =>
+            !(Number(item.uid) === Number(args[4]) && item.orig_comm === args[5]));
+        }
+        return { stdout: "" };
+      case "evasion property":
+        if (args[3] === "add") {
+          const rule = { name: args[4], value: args[5] ?? "", flags: Number(args[6] || 0) };
+          const index = data.evasion.property_rules.findIndex((item) => item.name === rule.name);
+          if (index === -1) data.evasion.property_rules.push(rule);
+          else data.evasion.property_rules[index] = rule;
+        } else {
+          data.evasion.property_rules = data.evasion.property_rules.filter((item) => item.name !== args[4]);
+        }
+        return { stdout: "" };
+      case "evasion whiteout":
+        if (args[3] === "add") {
+          if (!data.evasion.whiteouts.includes(args[4])) data.evasion.whiteouts.push(args[4]);
+        } else {
+          data.evasion.whiteouts = data.evasion.whiteouts.filter((path) => path !== args[4]);
+        }
+        return { stdout: "" };
       case "kasumi list": value = data.active; break;
       case "config sync-partitions": return { stdout: args.includes("--json")
         ? JSON.stringify({ partitions: ["vendor_dlkm"], invalid: ["zygisk", "lkm"] })
@@ -493,6 +527,84 @@ test("mock implements incremental editing, metadata and persisted versus active 
   assert.deepEqual(await api.addUserHideRule("/system/pending"), { persisted: true });
   assert.ok((await api.getUserHideRules()).includes("/system/pending"));
   await assert.rejects(api.getAllRules(), /unavailable/);
+});
+
+test("evasion profile reads, mutations, validation and process/package lists", async () => {
+  const data = fixture();
+  const { api } = await loadApi(data.run);
+  assert.deepEqual(await api.getEvasionProfile(), {
+    camo: [{ uid: 0, origComm: "kagamid", maskedComm: "kworker/0:2" }],
+    property: [], whiteouts: [],
+  });
+  const before = data.commands.length;
+  await assert.rejects(api.addCamoRule(10123, "com.example.bro", "kworker/0:2".repeat(2)), /15 bytes/);
+  await assert.rejects(api.addCamoRule(1.5, "com.example.bro", "kworker/0:2"), /UID/);
+  await assert.rejects(api.addCamoRule(10123, "com.example.bro", "kworker\n/0:2"), /line breaks/);
+  await assert.rejects(api.addPropertyRule("ro.test", "x".repeat(92), 0), /91 bytes/);
+  await assert.rejects(api.addPropertyRule("", "0", 0), /required/);
+  await assert.rejects(api.addPropertyRule("ro.test", "1", 3), /0 or 2/);
+  await assert.rejects(api.addWhiteoutRule("relative/path"), /absolute/);
+  assert.equal(data.commands.length, before);
+
+  await api.addCamoRule(10123, "com.example.bro", "kworker/0:7");
+  assert.match(data.commands.at(-1), /evasion camo add 10123 'com\.example\.bro' 'kworker\/0:7'$/);
+  await api.addCamoRule(10123, "com.example.bro", "kworker/0:8");
+  assert.equal(data.evasion.camo_rules.filter((item) => item.uid === 10123).length, 1);
+  await api.addPropertyRule("ro.debuggable", "0", 0);
+  await api.addPropertyRule("ro.build.", "test", 2);
+  await api.addWhiteoutRule("/system/etc/hosts");
+  assert.match(data.commands.at(-1), /evasion whiteout add '\/system\/etc\/hosts'$/);
+  const profile = await api.getEvasionProfile();
+  assert.deepEqual(profile.camo.find((rule) => rule.uid === 10123), { uid: 10123, origComm: "com.example.bro", maskedComm: "kworker/0:8" });
+  assert.deepEqual(profile.property.find((rule) => rule.name === "ro.build."), { name: "ro.build.", value: "test", flags: 2 });
+  assert.deepEqual(profile.whiteouts, ["/system/etc/hosts"]);
+
+  await api.removeCamoRule(10123, "com.example.bro");
+  assert.match(data.commands.at(-1), /evasion camo del 10123 'com\.example\.bro'$/);
+  await api.removePropertyRule("ro.debuggable");
+  await api.removeWhiteoutRule("/system/etc/hosts");
+  assert.equal((await api.getEvasionProfile()).camo.some((rule) => rule.uid === 10123), false);
+  assert.equal((await api.getEvasionProfile()).whiteouts.length, 0);
+
+  assert.deepEqual(await api.listRunningProcesses(), [
+    { pid: 1337, uid: 0, comm: "kagamid" },
+    { pid: 4242, uid: 10123, comm: "com.example.bro" },
+  ]);
+  assert.deepEqual(await api.listInstalledPackages(), [
+    { package: "com.example.browser", uid: 10123 },
+    { package: "com.example.music", uid: 10142 },
+  ]);
+  data.processes = "4242 10123 com.example.bro\nmalformed line\n";
+  data.packages = "package:com.example.music uid:10142\nnoise\n";
+  assert.deepEqual(await api.listRunningProcesses(), [{ pid: 4242, uid: 10123, comm: "com.example.bro" }]);
+  assert.deepEqual(await api.listInstalledPackages(), [{ package: "com.example.music", uid: 10142 }]);
+
+  data.failures.set("evasion show", { stdout: '{"camo_rules":{}}' });
+  await assert.rejects(api.getEvasionProfile(), /Invalid evasion profile response/);
+  data.failures.delete("evasion show");
+  data.failures.set("evasion camo", { errno: 1, stderr: "evasion: set_camo_rule failed" });
+  await assert.rejects(api.addCamoRule(10123, "com.example.bro", "kworker/0:7"), /set_camo_rule failed/);
+});
+
+test("mock stores evasion rules and validates inputs", async () => {
+  const { api } = await loadApi(undefined, "?mock=1");
+  assert.deepEqual(await api.getEvasionProfile(), { camo: [], property: [], whiteouts: [] });
+  await api.addCamoRule(10123, "com.example.bro", "kworker/0:7");
+  await api.addCamoRule(10123, "com.example.bro", "kworker/0:8");
+  assert.deepEqual((await api.getEvasionProfile()).camo, [{ uid: 10123, origComm: "com.example.bro", maskedComm: "kworker/0:8" }]);
+  await api.addPropertyRule("ro.debuggable", "0", 2);
+  await api.addWhiteoutRule("/system/etc/hosts");
+  assert.equal((await api.getEvasionProfile()).property[0].flags, 2);
+  assert.deepEqual((await api.getEvasionProfile()).whiteouts, ["/system/etc/hosts"]);
+  assert.deepEqual(await api.listRunningProcesses(), [
+    { pid: 1337, uid: 0, comm: "kagamid" },
+    { pid: 4242, uid: 10123, comm: "com.example.bro" },
+  ]);
+  await api.removeCamoRule(10123, "com.example.bro");
+  await api.removePropertyRule("ro.debuggable");
+  await api.removeWhiteoutRule("/system/etc/hosts");
+  assert.deepEqual(await api.getEvasionProfile(), { camo: [], property: [], whiteouts: [] });
+  await assert.rejects(api.removeWhiteoutRule("/missing"), /not found/);
 });
 
 test("bypass is opt-in and reaches each native command", async () => {

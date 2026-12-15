@@ -38,6 +38,7 @@ export function installHostFixture(options = {}) {
     dns: { profile: "off", custom: ["", ""], boot: "inactive", connection: "disconnected" },
     logs: "[INFO] Kagami fixture ready\n[WARN] Fixture warning\n[ERROR] Fixture failure detail\n",
     recovery: { boot_attempts: 0, max_attempts: 3, mounting_disabled: Boolean(options.mountingDisabled) },
+    evasion: options.evasion ? JSON.parse(JSON.stringify(options.evasion)) : { camo_rules: [], property_rules: [], whiteouts: [] },
     lkm: { loaded: true, builtin: false, autoload: false, kmi_override: "", detected_kmi: "android14-6.1", asset: "kasumi-android14-6.1.ko", last_error: "", unload: { allowed: true, can_unload: true, reason: "" } },
     system: {
       kernel: "6.1.99-android14-fixture", selinux: "Enforcing", mount_base: "/dev/kagami_mount_lab/mirror",
@@ -76,6 +77,10 @@ export function installHostFixture(options = {}) {
       return { errno: 1, stdout: "", stderr: `Fixture failure: ${fail[0]}` };
     }
     const args = shellWords(cli);
+    if (command.includes("for p in /proc/[0-9]*"))
+      return ok(options.processes ?? "1337 0 kagamid\n4242 10123 com.example.bro\n");
+    if (command.includes("pm list packages -U"))
+      return ok(options.packages ?? "package:com.example.browser uid:10123\npackage:com.example.music uid:10142\n");
     if (args[1] === "/data/adb/modules/kagami_mount_lab/workspaces.sh") {
       if (args[2] === "list") return json(fixture.workspaces || []);
       const rows = fixture.workspaces ??= [];
@@ -177,12 +182,17 @@ export function installHostFixture(options = {}) {
         ["dpath_clean", "enable_dpath_clean"],
         ["quiesce", "enable_quiesce"], ["stealth", "enable_stealth"],
       ];
+      const evidenceFor = {
+        managed_hide: "kernel rule list readable; hide_rules=0 applied",
+        merge_dir: "kernel rule list readable; merge_rules=1 applied",
+        kstat_spoof: "configured kstat_rules=0; kernel list has no runtime kstat count",
+      };
       const features = defs.map(([id, key]) => {
         const supported = fixture.system.kasumi_available;
         const configured = config[key] !== false;
         return { id, supported, configured, enabled: supported && configured,
           status: !supported ? "unsupported" : configured ? "ok" : "disabled",
-          evidence: "Fixture feature check" };
+          evidence: !configured ? "switched off in config" : evidenceFor[id] || "Fixture feature check" };
       });
       return json({ available: fixture.system.kasumi_available, installed_mask: 0, enabled_mask: 0, features });
     }
@@ -232,6 +242,44 @@ export function installHostFixture(options = {}) {
     if (verb === "hide list") return json(args.includes("--details") ? fixture.hides.map(path => ({ path, bypass: fixture.hideBypasses?.[path] === true })) : fixture.hides);
     if (verb === "hide add") { fixture.hideBypasses ??= {}; fixture.hideBypasses[args[2]] = args.includes("--bypass"); if (!fixture.hides.includes(args[2])) fixture.hides.push(args[2]); return ok(); }
     if (verb === "hide remove") { fixture.hides = fixture.hides.filter((path) => path !== args[2]); return ok(); }
+    if (args[0] === "evasion") {
+      const action = args[1];
+      if (action === "show") return json(fixture.evasion);
+      const verb = args[2];
+      if (action === "camo" && verb === "add") {
+        const rule = { uid: Number(args[3]), orig_comm: args[4], masked_comm: args[5] };
+        const list = fixture.evasion.camo_rules;
+        const index = list.findIndex((item) => Number(item.uid) === rule.uid && item.orig_comm === rule.orig_comm);
+        if (index === -1) list.push(rule);
+        else list[index] = rule;
+        return ok();
+      }
+      if (action === "camo" && verb === "del") {
+        fixture.evasion.camo_rules = fixture.evasion.camo_rules.filter((item) =>
+          !(Number(item.uid) === Number(args[3]) && item.orig_comm === args[4]));
+        return ok();
+      }
+      if (action === "property" && verb === "add") {
+        const rule = { name: args[3], value: args[4] ?? "", flags: Number(args[5] || 0) };
+        const list = fixture.evasion.property_rules;
+        const index = list.findIndex((item) => item.name === rule.name);
+        if (index === -1) list.push(rule);
+        else list[index] = rule;
+        return ok();
+      }
+      if (action === "property" && verb === "del") {
+        fixture.evasion.property_rules = fixture.evasion.property_rules.filter((item) => item.name !== args[3]);
+        return ok();
+      }
+      if (action === "whiteout" && verb === "add") {
+        if (!fixture.evasion.whiteouts.includes(args[3])) fixture.evasion.whiteouts.push(args[3]);
+        return ok();
+      }
+      if (action === "whiteout" && verb === "del") {
+        fixture.evasion.whiteouts = fixture.evasion.whiteouts.filter((path) => path !== args[3]);
+        return ok();
+      }
+    }
     if (verb === "lkm set-autoload") { fixture.lkm.autoload = args[2] === "on"; config.lkm_autoload = fixture.lkm.autoload; return ok(); }
     if (verb === "lkm set-kmi") { fixture.lkm.kmi_override = args[2]; return ok(); }
     if (verb === "lkm clear-kmi") { fixture.lkm.kmi_override = ""; return ok(); }

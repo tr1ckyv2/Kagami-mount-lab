@@ -588,6 +588,35 @@ function featureDiagnosticRows(s) {
     return `<div class="list-row" data-key="feature-check-${e(item.id)}"><span class="row-symbol">${icon('activity')}</span><span class="row-copy"><strong>${e(FEATURE_NAMES[item.id] || item.id)}</strong><small dir="auto">${e(item.evidence || '')}</small></span>${badge(statusLabel, FEATURE_STATUS_TONE[status] || 'warning')}</div>`;
   }).join('');
 }
+function evasionRulesSection(s) {
+  const resource = s.resources.evasion;
+  const ready = resource.ready && !resource.error;
+  const busy = Object.entries(s.mutations).some(([key, value]) => key.startsWith('evasion:') && value.phase === 'saving');
+  const disabled = !ready || !configReady(s) || busy;
+  const profile = ready ? resource.data : { camo: [], property: [], whiteouts: [] };
+  const group = (title, count, key, content, action, actionLabel) => `<h3 class="evasion-group-title">${e(title)} (${count})</h3>
+    ${content || `<p class="supporting">${e(`No ${title.toLowerCase()} yet.`)}</p>`}
+    <div class="toolbar">${button(action, actionLabel, { disabled }, 'tonal', 'plus')}</div>`;
+  const camoRows = profile.camo.map((rule) => `<div class="rule-row" data-key="evasion-camo-${e(rule.uid)}-${e(rule.origComm)}">
+      <div class="rule-content"><code dir="ltr">${e(rule.origComm)}</code><span>${e(`Masked as ${rule.maskedComm} · UID ${rule.uid}`)}</span></div>
+      ${iconButton('evasion-camo-remove', 'trash-2', 'Remove', { 'data-uid': rule.uid, 'data-orig': rule.origComm, disabled, 'aria-label': `Remove camouflage rule for ${rule.origComm}` })}
+    </div>`).join('');
+  const propertyRows = profile.property.map((rule) => `<div class="rule-row" data-key="evasion-property-${e(rule.name)}">
+      <div class="rule-content"><code dir="ltr">${e(rule.name)}</code><span>${e(`${rule.value || '(empty)'}${rule.flags === 2 ? ' · prefix match' : ''}`)}</span></div>
+      ${iconButton('evasion-property-remove', 'trash-2', 'Remove', { 'data-name': rule.name, disabled, 'aria-label': `Remove property rule ${rule.name}` })}
+    </div>`).join('');
+  const whiteoutRows = profile.whiteouts.map((path) => `<div class="rule-row" data-key="evasion-whiteout-${e(path)}">
+      <div class="rule-content"><code dir="ltr">${e(path)}</code><span>Ignore module files at this path</span></div>
+      ${iconButton('evasion-whiteout-remove', 'trash-2', 'Remove', { 'data-path': path, disabled, 'aria-label': `Remove whiteout ${path}` })}
+    </div>`).join('');
+  const body = `<p class="supporting">Rules are stored in <code dir="ltr">/data/adb/kagami_mount_lab/stealth.profile</code> and sent to the kernel as soon as you save. Adding a rule turns on its feature switch.</p>
+    ${error(s, 'evasion')}
+    <div class="evasion-rule-group" data-key="evasion-camo-group">${group('Camouflage rules', profile.camo.length, 'camo', camoRows, 'evasion-camo-add', 'Add camouflage rule')}</div>
+    <div class="evasion-rule-group" data-key="evasion-property-group">${group('Property rules', profile.property.length, 'property', propertyRows, 'evasion-property-add', 'Add property rule')}</div>
+    <div class="evasion-rule-group" data-key="evasion-whiteout-group">${group('Whiteout rules', profile.whiteouts.length, 'whiteout', whiteoutRows, 'evasion-whiteout-add', 'Add whiteout rule')}</div>
+    ${Object.keys(s.mutations).filter((key) => key.startsWith('evasion:')).map((key) => mutation(s, key)).join('')}`;
+  return section('Evasion rules', body, { key: 'evasion-rules' });
+}
 function featuresPage(s) {
   const system = data(s, 'system');
   const resource = s.resources.featureDiagnostics;
@@ -601,6 +630,7 @@ function featuresPage(s) {
     ${section(t('ui.protection'), settings(s, ['enable_mount_hide', 'enable_overlay_xattr_hide', 'enable_maps_spoof', 'enable_statfs_spoof', 'enable_selinux_fix']), { key: 'feature-visibility' })}
     ${section(t('Rule engine'), settings(s, ['enable_kstat_spoof', 'enable_merge_dir', 'enable_managed_hide', 'enable_rule_bypass', 'enable_safe_rule_retire']), { key: 'feature-rules' })}
     ${section(t('Evasion'), settings(s, ['enable_process_camo', 'enable_property_spoof', 'enable_uname_spoof', 'enable_cmdline_spoof', 'enable_whiteout', 'enable_statx_override', 'enable_dpath_clean']), { key: 'feature-evasion' })}
+    ${evasionRulesSection(s)}
     ${section(t('Lifecycle'), settings(s, ['enable_quiesce']), { key: 'feature-lifecycle' })}
     ${section(t('Feature diagnostics'), `<p class="supporting">${e(t('Run a read-only check of each feature on the running kernel and show whether its control is applied.'))}</p><div class="toolbar">${button('features-diagnose', t('Run feature diagnostics'), { disabled: resource?.loading }, 'tonal', 'refresh-cw')}</div>${diagnostic}`, { key: 'feature-diagnostics' })}
     ${section(t('ui.features'), `<div class="chips">${(system.features?.names || []).map(name => badge(name)).join('') || e(t('ui.empty'))}</div>`, { key: 'feature-list' })}
@@ -896,5 +926,5 @@ export function pageTitle(s) {
 }
 export function pageResources(route) {
   const byView = { 'kernel-diagnostics': ['system', 'lkm'], workspaces: ['workspaces', 'workspaceFixture'], 'offline-report': [], module: ['modules', 'system'], lkm: ['lkm'], hide: ['userRules', 'rules', 'system'], rules: ['rules'], diagnostics: ['system', 'meta', 'config'], storage: ['config', 'storage'], partitions: ['config', 'system'], logs: ['logs'], conflicts: ['conflicts', 'modules'], 'mount-outcomes': ['modules', 'lkm', 'system'], about: ['meta'] };
-  return byView[route.view] || ({ status: ['meta', 'system', 'modules', 'storage', 'lkm', 'recovery'], modules: ['modules'], hosts: ['hosts', 'dns', 'config', 'system', 'lkm'], kasumi: ['config', 'system', 'lkm'], features: ['config', 'system', 'featureDiagnostics'], settings: ['config', 'meta'] })[route.tab];
+  return byView[route.view] || ({ status: ['meta', 'system', 'modules', 'storage', 'lkm', 'recovery'], modules: ['modules'], hosts: ['hosts', 'dns', 'config', 'system', 'lkm'], kasumi: ['config', 'system', 'lkm'], features: ['config', 'system', 'featureDiagnostics', 'evasion'], settings: ['config', 'meta'] })[route.tab];
 }

@@ -2,16 +2,22 @@
 /*
  * Kagami Mount Lab - CLI handler for Kasumi Next evasion subsystems
  *
- * Provides: kagamid evasion apply <profile.json>
- *           kagamid evasion clear
+ * Provides: kagamid evasion apply <profile.json>|show|clear
+ *           kagamid evasion camo add|del ...
+ *           kagamid evasion property add|del ...
+ *           kagamid evasion whiteout add|del ...
  *
  * Author: tr1ckyv2 (Kagami integration)
  */
 #include "core/json_value.hpp"
+#include "core/runtime.hpp"
+#include "kagami/kasumi_client.hpp"
 #include "mount/kasumi_evasion.hpp"
+#include "mount/kasumi_evasion_profile.hpp"
 
 #include <cerrno>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -51,9 +57,14 @@ std::uint32_t u32_member(const JsonValue& object, const char* key, std::uint32_t
     return (value != nullptr && value->is_number()) ? value->u32_or(fallback) : fallback;
 }
 
-}  // namespace
-
-namespace {
+std::int32_t s32_member(const JsonValue& object, const char* key, std::int32_t fallback) {
+    const JsonValue* value = member(object, key);
+    if (value == nullptr || !value->is_number())
+        return fallback;
+    if (value->number_value < -1.0 || value->number_value > 2147483647.0)
+        return fallback;
+    return static_cast<std::int32_t>(value->number_value);
+}
 
 // Kept out of apply_evasion_profile so no mutable stream local is needed there.
 void report_ioctl_failure(const char* what, const std::string& detail = {}) {
@@ -63,6 +74,15 @@ void report_ioctl_failure(const char* what, const std::string& detail = {}) {
         std::cerr << " '" << detail << "'";
     }
     std::cerr << " failed (errno=" << saved << ": " << std::strerror(saved) << ")\n";
+}
+
+std::string ioctl_failure_text(const char* what, const std::string& detail, int saved) {
+    std::string text = std::string("evasion: ") + what;
+    if (!detail.empty()) {
+        text += " '" + detail + "'";
+    }
+    text += " failed (errno=" + std::to_string(saved) + ": " + std::strerror(saved) + ")";
+    return text;
 }
 
 bool read_text_file(const std::string& path, std::string& out) {
@@ -76,12 +96,89 @@ bool read_text_file(const std::string& path, std::string& out) {
     return true;
 }
 
+std::string profile_path() {
+    return (kagami::runtime_data_dir() / "stealth.profile").string();
+}
+
+bool control_plane_ready(std::string& error) {
+    const auto version = ::kagami::kasumi::version_info();
+    if (version.status == ::kagami::kasumi::Status::Available)
+        return true;
+    error = "Kasumi Next control plane is unavailable";
+    if (version.last_errno != 0) {
+        error += " (errno=" + std::to_string(version.last_errno) + ": " +
+                 std::strerror(version.last_errno) + ")";
+    }
+    return false;
+}
+
+bool load_profile(JsonValue& root, bool default_if_missing, std::string& error) {
+    const std::string path = profile_path();
+    std::error_code ec;
+    const bool exists = std::filesystem::exists(path, ec);
+    if (ec) {
+        error = "cannot inspect profile " + path + ": " + ec.message();
+        return false;
+    }
+    if (!exists) {
+        if (!default_if_missing) {
+            error = "profile does not exist: " + path;
+            return false;
+        }
+        evasion_profile_default(root);
+        return true;
+    }
+    std::string text;
+    if (!read_text_file(path, text)) {
+        error = "cannot open profile: " + path;
+        return false;
+    }
+    if (!parse_json(text, root, error)) {
+        error = "invalid JSON in profile " + path + ": " + error;
+        return false;
+    }
+    if (!evasion_profile_validate(root, error)) {
+        error = "invalid profile " + path + ": " + error;
+        return false;
+    }
+    return true;
+}
+
+bool save_profile(const JsonValue& root, std::string& error) {
+    const std::string path = profile_path();
+    if (!kagami::write_file_atomic(path, evasion_profile_serialize(root), error)) {
+        error = "cannot save profile " + path + ": " + error;
+        return false;
+    }
+    return true;
+}
+
+std::string default_masked_comm(const std::string& masked) {
+    // Keep in sync with KSM_CAMO_DEFAULT_COMM in kasumi-next.
+    return masked.empty() ? std::string("kworker/0:2") : masked;
+}
+
+// Removes every kernel entry for one (uid, original_comm) key. The kernel list
+// has no replace ioctl, so a repeated add must clear old copies first.
+bool remove_kernel_camo(uid_t uid, const std::string& original_comm, std::string& error) {
+    for (;;) {
+        errno = 0;
+        if (del_camo_rule(uid, original_comm))
+            continue;
+        const int saved = errno != 0 ? errno : EIO;
+        if (saved == ENOENT)
+            return true;
+        error = ioctl_failure_text("del_camo_rule", original_comm, saved);
+        return false;
+    }
+}
+
 }  // namespace
 
-bool apply_evasion_profile(const std::string& profile_path) {
+bool apply_evasion_profile(const std::string& path) {
     std::string text;
-    if (!read_text_file(profile_path, text)) {
-        std::cerr << "evasion: cannot open profile: " << profile_path << "\n";
+    if (!read_text_file(path, text)) {
+        std::cerr << "evasion: cannot open profile: " << path << "\n";
         return false;
     }
 
@@ -95,23 +192,22 @@ bool apply_evasion_profile(const std::string& profile_path) {
         std::cerr << "\n";
         return false;
     }
-    if (!root.is_object()) {
-        std::cerr << "evasion: profile must be a JSON object\n";
+    if (!evasion_profile_validate(root, error)) {
+        std::cerr << "evasion: invalid profile: " << error << "\n";
         return false;
     }
 
     // Process camouflage rules
     if (const JsonValue* camo_rules = array_member(root, "camo_rules")) {
         for (const JsonValue& rule : camo_rules->array_value) {
-            const std::uint32_t uid = u32_member(rule, "uid", 0);
+            const std::int32_t uid = s32_member(rule, "uid", 0);
             const std::string orig = string_member(rule, "orig_comm");
-            const std::string mask = string_member(rule, "masked_comm");
-            if (!orig.empty()) {
-                if (!set_camo_rule(static_cast<uid_t>(uid), orig,
-                                   mask.empty() ? "kworker/0:1" : mask)) {
-                    report_ioctl_failure("set_camo_rule", orig);
-                    return false;
-                }
+            const std::string mask = default_masked_comm(string_member(rule, "masked_comm"));
+            while (del_camo_rule(static_cast<uid_t>(uid), orig)) {
+            }
+            if (!set_camo_rule(static_cast<uid_t>(uid), orig, mask)) {
+                report_ioctl_failure("set_camo_rule", orig);
+                return false;
             }
         }
     }
@@ -122,11 +218,9 @@ bool apply_evasion_profile(const std::string& profile_path) {
             const std::string name = string_member(rule, "name");
             const std::string value = string_member(rule, "value");
             const std::uint32_t flags = u32_member(rule, "flags", 0);
-            if (!name.empty()) {
-                if (!set_property_rule(name, value, flags)) {
-                    report_ioctl_failure("set_property_rule", name);
-                    return false;
-                }
+            if (!set_property_rule(name, value, flags)) {
+                report_ioctl_failure("set_property_rule", name);
+                return false;
             }
         }
     }
@@ -134,11 +228,9 @@ bool apply_evasion_profile(const std::string& profile_path) {
     // Whiteout paths
     if (const JsonValue* whiteouts = array_member(root, "whiteouts")) {
         for (const JsonValue& path : whiteouts->array_value) {
-            if (path.is_string() && !path.string_value.empty()) {
-                if (!add_whiteout(path.string_value)) {
-                    report_ioctl_failure("add_whiteout", path.string_value);
-                    return false;
-                }
+            if (!add_whiteout(path.string_value)) {
+                report_ioctl_failure("add_whiteout", path.string_value);
+                return false;
             }
         }
     }
@@ -166,17 +258,177 @@ bool apply_evasion_profile(const std::string& profile_path) {
 
     // cmdline override (optional string)
     if (const JsonValue* cmdline = member(root, "cmdline_override")) {
-        if (cmdline->is_string()) {
-            if (!set_cmdline_override(cmdline->string_value)) {
-                report_ioctl_failure("set_cmdline_override");
-                return false;
-            }
-        } else {
-            std::cerr << "evasion: cmdline_override must be a string\n";
+        if (!set_cmdline_override(cmdline->string_value)) {
+            report_ioctl_failure("set_cmdline_override");
             return false;
         }
     }
 
+    return true;
+}
+
+bool evasion_profile_json(std::string& out, std::string& error) {
+    JsonValue root;
+    if (!load_profile(root, true, error))
+        return false;
+    out = evasion_profile_serialize(root);
+    return true;
+}
+
+bool evasion_add_camo_rule(std::int32_t uid, const std::string& orig_comm,
+                           const std::string& masked_comm, std::string& error) {
+    EvasionCamoRule rule{uid, orig_comm, masked_comm};
+    JsonValue root;
+    if (!load_profile(root, true, error))
+        return false;
+    EvasionCamoRule previous;
+    bool replaced = false;
+    if (!evasion_profile_put_camo(root, rule, previous, replaced, error))
+        return false;
+    if (!control_plane_ready(error))
+        return false;
+    const uid_t target = static_cast<uid_t>(uid);
+    if (!remove_kernel_camo(target, orig_comm, error))
+        return false;
+    errno = 0;
+    if (!set_camo_rule(target, orig_comm, masked_comm)) {
+        const int saved = errno != 0 ? errno : EIO;
+        if (replaced)
+            (void)set_camo_rule(target, orig_comm, default_masked_comm(previous.masked_comm));
+        error = ioctl_failure_text("set_camo_rule", orig_comm, saved);
+        return false;
+    }
+    if (!save_profile(root, error)) {
+        (void)remove_kernel_camo(target, orig_comm, error);
+        if (replaced)
+            (void)set_camo_rule(target, orig_comm, default_masked_comm(previous.masked_comm));
+        return false;
+    }
+    error.clear();
+    return true;
+}
+
+bool evasion_remove_camo_rule(std::int32_t uid, const std::string& orig_comm,
+                              std::string& error) {
+    JsonValue root;
+    if (!load_profile(root, true, error))
+        return false;
+    EvasionCamoRule removed;
+    if (!evasion_profile_take_camo(root, uid, orig_comm, removed, error))
+        return false;
+    if (!control_plane_ready(error))
+        return false;
+    const uid_t target = static_cast<uid_t>(uid);
+    if (!remove_kernel_camo(target, orig_comm, error))
+        return false;
+    if (!save_profile(root, error)) {
+        (void)set_camo_rule(target, orig_comm, default_masked_comm(removed.masked_comm));
+        return false;
+    }
+    error.clear();
+    return true;
+}
+
+bool evasion_add_property_rule(const std::string& name, const std::string& value,
+                               std::uint32_t flags, std::string& error) {
+    EvasionPropertyRule rule{name, value, flags};
+    JsonValue root;
+    if (!load_profile(root, true, error))
+        return false;
+    EvasionPropertyRule previous;
+    bool replaced = false;
+    if (!evasion_profile_put_property(root, rule, previous, replaced, error))
+        return false;
+    if (!control_plane_ready(error))
+        return false;
+    errno = 0;
+    if (!set_property_rule(name, value, flags)) {
+        const int saved = errno != 0 ? errno : EIO;
+        error = ioctl_failure_text("set_property_rule", name, saved);
+        return false;
+    }
+    if (!save_profile(root, error)) {
+        if (replaced)
+            (void)set_property_rule(previous.name, previous.value, previous.flags);
+        else
+            (void)del_property_rule(name);
+        return false;
+    }
+    error.clear();
+    return true;
+}
+
+bool evasion_remove_property_rule(const std::string& name, std::string& error) {
+    JsonValue root;
+    if (!load_profile(root, true, error))
+        return false;
+    EvasionPropertyRule removed;
+    if (!evasion_profile_take_property(root, name, removed, error))
+        return false;
+    if (!control_plane_ready(error))
+        return false;
+    errno = 0;
+    if (!del_property_rule(name)) {
+        const int saved = errno != 0 ? errno : EIO;
+        if (saved != ENOENT) {
+            error = ioctl_failure_text("del_property_rule", name, saved);
+            return false;
+        }
+    }
+    if (!save_profile(root, error)) {
+        (void)set_property_rule(removed.name, removed.value, removed.flags);
+        return false;
+    }
+    error.clear();
+    return true;
+}
+
+bool evasion_add_whiteout_rule(const std::string& path, std::string& error) {
+    JsonValue root;
+    if (!load_profile(root, true, error))
+        return false;
+    bool replaced = false;
+    if (!evasion_profile_put_whiteout(root, path, replaced, error))
+        return false;
+    if (!control_plane_ready(error))
+        return false;
+    errno = 0;
+    if (!add_whiteout(path)) {
+        const int saved = errno != 0 ? errno : EIO;
+        error = ioctl_failure_text("add_whiteout", path, saved);
+        return false;
+    }
+    if (!save_profile(root, error)) {
+        if (!replaced)
+            (void)del_whiteout(path);
+        return false;
+    }
+    error.clear();
+    return true;
+}
+
+bool evasion_remove_whiteout_rule(const std::string& path, std::string& error) {
+    JsonValue root;
+    if (!load_profile(root, true, error))
+        return false;
+    bool removed = false;
+    if (!evasion_profile_take_whiteout(root, path, removed, error))
+        return false;
+    if (!control_plane_ready(error))
+        return false;
+    errno = 0;
+    if (!del_whiteout(path)) {
+        const int saved = errno != 0 ? errno : EIO;
+        if (saved != ENOENT) {
+            error = ioctl_failure_text("del_whiteout", path, saved);
+            return false;
+        }
+    }
+    if (!save_profile(root, error)) {
+        (void)add_whiteout(path);
+        return false;
+    }
+    error.clear();
     return true;
 }
 

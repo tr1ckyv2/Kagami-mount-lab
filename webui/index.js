@@ -22,6 +22,7 @@ import { mountHealth } from './mount-health.js';
 import { backendPreviewModes, importedModuleResult, MAX_BOOT_REVIEW_BYTES, moduleConflictSummary, mountReviewEvidence, mountReviewLabel } from './mount-review.js';
 import { compareOfflineReports, MAX_REPORT_LENGTH, parseOfflineReport, redactOfflineComparison, redactOfflineReport } from './offline-report.js';
 import { TABS, FIELDS, configReady, configValue, hostsKasumiReady, hostsScheduleHours, renderPage, pageTitle, pageResources, moduleResults, logResults, clearLogSearchIndex } from './pages.js';
+import { defaultOriginalComm, validateCamoRule, validatePropertyRule, validateWhiteoutPath } from './evasion.js';
 import { e, t, getLanguage, setLanguage, icon, iconButton, button, notice, patchHtml, invalidatePatchedHtml, radioOptions, textField, modeLabel } from './ui.js';
 
 function preference(key, fallback) {
@@ -674,6 +675,93 @@ function addHideRule(initial = '') {
     return runMutation(`hide:${path}`, () => api.addUserHideRule(path, form.has('bypass')), { reload: ['userRules', 'rules'] });
   } });
 }
+async function ensureEvasionFeature(key) {
+  if (!configReady(state)) throw new Error(t('ui.saveBlocked'));
+  if (configValue(state, key) === true) return;
+  await api.saveConfig({ [key]: true });
+}
+
+async function addEvasionCamoRule() {
+  if (!configReady(state)) throw new Error(t('ui.saveBlocked'));
+  const generation = routeGeneration;
+  const [processResult, packageResult] = await Promise.allSettled([api.listRunningProcesses(), api.listInstalledPackages()]);
+  if (generation !== routeGeneration) return;
+  const processes = processResult.status === 'fulfilled' ? processResult.value : [];
+  const packages = packageResult.status === 'fulfilled' ? packageResult.value : [];
+  const processOptions = processes.map((item, index) => `<option value="${index}">${e(`${item.comm} · PID ${item.pid} · UID ${item.uid}`)}</option>`).join('');
+  const packageOptions = packages.map((item, index) => `<option value="${index}">${e(`${item.package} · UID ${item.uid}`)}</option>`).join('');
+  const body = `<label class="text-field"><span>Running process</span><select name="process"><option value="">${processes.length ? 'Select a process…' : 'No running processes listed'}</option>${processOptions}</select><small>Selecting a process fills UID and original comm.</small></label>
+    <label class="text-field"><span>Installed package</span><select name="package"><option value="">${packages.length ? 'Select a package…' : 'No installed packages listed'}</option>${packageOptions}</select><small>Selecting a package fills UID and the best available comm.</small></label>
+    ${textField('UID', '', { name: 'uid', type: 'number', placeholder: '10123' })}
+    ${textField('Original comm', '', { name: 'orig_comm', placeholder: 'com.example.bro', hint: 'Matched exactly against /proc/<pid>/comm; at most 15 bytes.' })}
+    ${textField('Masked comm', 'kworker/0:2', { name: 'masked_comm', placeholder: 'kworker/0:2', hint: 'Text shown instead of the original comm; at most 15 bytes.' })}
+    <p class="supporting">The rule is saved in stealth.profile and applied to the kernel immediately. Adding a rule turns on Process camouflage.</p>`;
+  showDialog({ logClass: 'evasion-camo', title: 'Add camouflage rule', body, submit(form) {
+    const rawUid = String(form.get('uid') ?? '').trim();
+    if (!rawUid) throw new Error('UID is required.');
+    const uid = Number(rawUid);
+    const origComm = String(form.get('orig_comm') ?? '').trim();
+    const maskedComm = String(form.get('masked_comm') ?? '').trim();
+    const rule = validateCamoRule({ uid, origComm, maskedComm });
+    return runMutation(`evasion:camo:${rule.uid}:${rule.origComm}`, async () => {
+      await ensureEvasionFeature('enable_process_camo');
+      await api.addCamoRule(rule.uid, rule.origComm, rule.maskedComm);
+    }, { reload: ['evasion', 'config', 'system', 'featureDiagnostics'], success: 'ui.runtimeApplied' });
+  } });
+  const model = dialogModel;
+  const current = () => dialog.open && model === dialogModel;
+  const processSelect = dialog.querySelector('select[name="process"]');
+  const packageSelect = dialog.querySelector('select[name="package"]');
+  const uidInput = dialog.querySelector('input[name="uid"]');
+  const origInput = dialog.querySelector('input[name="orig_comm"]');
+  processSelect?.addEventListener('change', () => {
+    if (!current()) return;
+    const item = processes[Number(processSelect.value)];
+    if (!item) return;
+    uidInput.value = String(item.uid);
+    origInput.value = item.comm;
+    if (packageSelect) packageSelect.value = '';
+  });
+  packageSelect?.addEventListener('change', () => {
+    if (!current()) return;
+    const item = packages[Number(packageSelect.value)];
+    if (!item) return;
+    uidInput.value = String(item.uid);
+    origInput.value = defaultOriginalComm(processes, item.uid, item.package);
+    if (processSelect) processSelect.value = '';
+  });
+}
+
+function addEvasionPropertyRule() {
+  if (!configReady(state)) throw new Error(t('ui.saveBlocked'));
+  const body = `${textField('Property name', '', { name: 'name', placeholder: 'ro.debuggable', hint: 'At most 127 bytes.' })}
+    ${textField('Value', '', { name: 'value', placeholder: '0', required: false, hint: 'At most 91 bytes.' })}
+    <label class="radio-option"><span class="row-copy"><strong>Prefix match</strong><small>Match property names that start with this name (flags: 2)</small></span><input type="checkbox" name="prefix"></label>
+    <p class="supporting">The rule is saved in stealth.profile and applied to the kernel immediately. Adding a rule turns on Property spoof.</p>`;
+  showDialog({ logClass: 'evasion-property', title: 'Add property rule', body, submit(form) {
+    const name = String(form.get('name') ?? '').trim();
+    const value = String(form.get('value') ?? '');
+    const flags = form.has('prefix') ? 2 : 0;
+    const rule = validatePropertyRule({ name, value, flags });
+    return runMutation(`evasion:property:${rule.name}`, async () => {
+      await ensureEvasionFeature('enable_property_spoof');
+      await api.addPropertyRule(rule.name, rule.value, rule.flags);
+    }, { reload: ['evasion', 'config', 'system', 'featureDiagnostics'], success: 'ui.runtimeApplied' });
+  } });
+}
+
+function addEvasionWhiteoutRule() {
+  if (!configReady(state)) throw new Error(t('ui.saveBlocked'));
+  showDialog({ logClass: 'evasion-whiteout', title: 'Add whiteout rule', body: `${textField('Whiteout path', '', { name: 'path', placeholder: '/data/adb/modules/kagami_mount_lab/module.prop', hint: 'Absolute path; at most 255 bytes.' })}
+    <p class="supporting">The path ignores module files while Whiteout rules is on. Adding a rule turns on Whiteout rules.</p>`, submit(form) {
+    const path = validateWhiteoutPath(String(form.get('path') ?? '').trim());
+    return runMutation(`evasion:whiteout:${path}`, async () => {
+      await ensureEvasionFeature('enable_whiteout');
+      await api.addWhiteoutRule(path);
+    }, { reload: ['evasion', 'config', 'system', 'featureDiagnostics'], success: 'ui.runtimeApplied' });
+  } });
+}
+
 function addPartition() {
   if (!configReady(state)) return;
   showDialog({ logClass: 'partition-add', title: t('config.addPartition'), body: textField(t('config.addPartition'), '', { placeholder: 'vendor_dlkm' }), submit(form) {
@@ -1156,6 +1244,28 @@ async function handleAction(target) {
   if (action === 'clear-logs') {
     if (state.logType !== 'system') return;
     confirmAction('clear-logs', t('ui.clearLogs'), t('ui.clearLogsDesc'), 'logs:clear', () => api.clearLogs(), { reload: ['logs'] }); return;
+  }
+  if (action === 'evasion-camo-add') { await addEvasionCamoRule(); return; }
+  if (action === 'evasion-property-add') { addEvasionPropertyRule(); return; }
+  if (action === 'evasion-whiteout-add') { addEvasionWhiteoutRule(); return; }
+  if (action === 'evasion-camo-remove') {
+    const uid = Number(target.dataset.uid);
+    const origComm = target.dataset.orig || '';
+    confirmAction('evasion-camo-remove', 'Remove camouflage rule', `${origComm} · UID ${uid}`, `evasion:camo:${uid}:${origComm}`,
+      () => api.removeCamoRule(uid, origComm), { reload: ['evasion'] });
+    return;
+  }
+  if (action === 'evasion-property-remove') {
+    const name = target.dataset.name || '';
+    confirmAction('evasion-property-remove', 'Remove property rule', name, `evasion:property:${name}`,
+      () => api.removePropertyRule(name), { reload: ['evasion'] });
+    return;
+  }
+  if (action === 'evasion-whiteout-remove') {
+    const path = target.dataset.path || '';
+    confirmAction('evasion-whiteout-remove', 'Remove whiteout rule', path, `evasion:whiteout:${path}`,
+      () => api.removeWhiteoutRule(path), { reload: ['evasion'] });
+    return;
   }
   if (action === 'hide-add') { addHideRule(target.dataset.path); return; }
   if (action === 'hide-remove') {

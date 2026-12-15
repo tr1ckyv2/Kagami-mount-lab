@@ -50,6 +50,8 @@ jobs:
           /tmp/kagami-update-preview-test
           c++ -std=c++20 -Wall -Wextra -Werror -Iinclude -Isrc tests/native/diagnostic_log_test.cpp src/core/log.cpp src/core/runtime.cpp -o /tmp/kagami-diagnostic-log-test
           /tmp/kagami-diagnostic-log-test
+          c++ -std=c++17 -Wall -Wextra -Werror -Iinclude -Isrc tests/native/evasion_profile_test.cpp src/mount/kasumi_evasion_profile.cpp src/core/json_value.cpp -o /tmp/kagami-evasion-profile-test
+          /tmp/kagami-evasion-profile-test
       - name: Setup Android NDK
         uses: nttld/setup-ndk@v1
         id: setup-ndk
@@ -63,7 +65,7 @@ jobs:
             -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK/build/cmake/android.toolchain.cmake" \
             -DANDROID_ABI=x86_64 -DANDROID_PLATFORM=android-26 -DCMAKE_BUILD_TYPE=Debug \
             -DKAGAMI_BUILD_NATIVE_TESTS=ON -DKAGAMI_ENABLE_CLANG_TIDY=OFF -DKAGAMI_PACKAGE_WEBUI=OFF
-          cmake --build build/android-tests --target module_runtime_test magic_runtime_test kasumi_rules_test kasumi_runtime_test config_read_test loop_image_test module_list_test -j2
+          cmake --build build/android-tests --target module_runtime_test magic_runtime_test kasumi_rules_test kasumi_runtime_test config_read_test loop_image_test evasion_profile_test module_list_test -j2
 
   webui:
     name: WebUI source and bundle

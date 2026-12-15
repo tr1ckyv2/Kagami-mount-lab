@@ -33,4 +33,16 @@ bool has_evasion_features();
 bool apply_evasion_profile(const std::string& profile_path);
 bool clear_evasion_rules();
 
+// Persisted stealth.profile operations. Each mutation updates the profile file
+// and applies the changed rule to the kernel immediately.
+bool evasion_profile_json(std::string& out, std::string& error);
+bool evasion_add_camo_rule(std::int32_t uid, const std::string& orig_comm,
+                           const std::string& masked_comm, std::string& error);
+bool evasion_remove_camo_rule(std::int32_t uid, const std::string& orig_comm, std::string& error);
+bool evasion_add_property_rule(const std::string& name, const std::string& value,
+                               std::uint32_t flags, std::string& error);
+bool evasion_remove_property_rule(const std::string& name, std::string& error);
+bool evasion_add_whiteout_rule(const std::string& path, std::string& error);
+bool evasion_remove_whiteout_rule(const std::string& path, std::string& error);
+
 }  // namespace kagami::mount::kasumi

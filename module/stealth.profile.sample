@@ -1,6 +1,6 @@
 {
-    "_comment": "Kasumi Next 77d92f8 Stealth Profile for Kagami Mount Lab",
-    "_usage": "Place this at /data/adb/kagami_mount_lab/stealth.profile",
+    "_comment": "Kasumi Next 77d92f8 stealth.profile sample. Review every rule before copying; delete keys you do not need.",
+    "_usage": "Copy to /data/adb/kagami_mount_lab/stealth.profile, then run: kagamid evasion apply /data/adb/kagami_mount_lab/stealth.profile",
 
     "camo_rules": [
         {
@@ -43,5 +43,7 @@
         "release": "",
         "version": "",
         "machine": ""
-    }
+    },
+
+    "cmdline_override": ""
 }

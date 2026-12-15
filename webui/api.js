@@ -1,4 +1,5 @@
 import { validateBootHistory } from "./boot-history.js";
+import { normalizeEvasionProfile, parsePackageList, parseProcessList, validateCamoRule, validateComm, validatePropertyRule, validateUid, validateWhiteoutPath } from './evasion.js';
 import { dnsProfileArgs, parseDnsStatus } from './dns.js';
 import { protocolVersion, detectedKmi, androidVersion } from './kernel-diagnostics.js';
 import { rememberMountPreferences } from './mount-health.js';
@@ -321,6 +322,7 @@ const mockState = {
     percent: 23.8,
     mode: "tmpfs",
   },
+  evasion: { camo: [], property: [], whiteouts: [] },
   systemInfo: {
     kernel: "6.1.89-android14-gki",
     selinux: "Permissive",
@@ -595,6 +597,67 @@ const mockApi = {
           evidence: 'Preview feature check' };
       }),
     };
+  },
+
+  async getEvasionProfile() {
+    return clone(mockState.evasion);
+  },
+
+  async addCamoRule(uid, origComm, maskedComm) {
+    const rule = validateCamoRule({ uid, origComm, maskedComm });
+    const rules = mockState.evasion.camo;
+    const index = rules.findIndex((item) => item.uid === rule.uid && item.origComm === rule.origComm);
+    if (index === -1) rules.push(rule);
+    else rules[index] = rule;
+  },
+
+  async removeCamoRule(uid, origComm) {
+    const cleanUid = validateUid(uid);
+    const cleanOrig = validateComm(origComm, 'Original comm');
+    const index = mockState.evasion.camo.findIndex((item) => item.uid === cleanUid && item.origComm === cleanOrig);
+    if (index === -1) throw new Error('Camouflage rule not found');
+    mockState.evasion.camo.splice(index, 1);
+  },
+
+  async addPropertyRule(name, value, flags = 0) {
+    const rule = validatePropertyRule({ name, value, flags });
+    const rules = mockState.evasion.property;
+    const index = rules.findIndex((item) => item.name === rule.name);
+    if (index === -1) rules.push(rule);
+    else rules[index] = rule;
+  },
+
+  async removePropertyRule(name) {
+    const rules = mockState.evasion.property;
+    const index = rules.findIndex((item) => item.name === name);
+    if (index === -1) throw new Error('Property rule not found');
+    rules.splice(index, 1);
+  },
+
+  async addWhiteoutRule(path) {
+    const cleanPath = validateWhiteoutPath(path);
+    if (!mockState.evasion.whiteouts.includes(cleanPath)) mockState.evasion.whiteouts.push(cleanPath);
+  },
+
+  async removeWhiteoutRule(path) {
+    const cleanPath = validateWhiteoutPath(path);
+    const index = mockState.evasion.whiteouts.indexOf(cleanPath);
+    if (index === -1) throw new Error('Whiteout rule not found');
+    mockState.evasion.whiteouts.splice(index, 1);
+  },
+
+  async listRunningProcesses() {
+    return [
+      { pid: 1337, uid: 0, comm: "kagamid" },
+      { pid: 4242, uid: 10123, comm: "com.example.bro" },
+    ];
+  },
+
+  async listInstalledPackages() {
+    return [
+      { package: "com.example.browser", uid: 10123 },
+      { package: "com.example.music", uid: 10142 },
+    ];
   },
 
   async hotMount(moduleId) {
@@ -1167,6 +1230,52 @@ const realApi = {
       detectedPartitions: systemData.detectedPartitions,
       backends: systemData.backends,
     };
+  },
+
+  async getEvasionProfile() {
+    return normalizeEvasionProfile(objectResponse(await execJson(`${PATHS.BINARY} evasion show`)));
+  },
+
+  async addCamoRule(uid, origComm, maskedComm) {
+    const rule = validateCamoRule({ uid, origComm, maskedComm });
+    await checkedExec(`${PATHS.BINARY} evasion camo add ${rule.uid} '${shellEscape(rule.origComm)}' '${shellEscape(rule.maskedComm)}'`);
+  },
+
+  async removeCamoRule(uid, origComm) {
+    const cleanUid = validateUid(uid);
+    const cleanOrig = validateComm(origComm, 'Original comm');
+    await checkedExec(`${PATHS.BINARY} evasion camo del ${cleanUid} '${shellEscape(cleanOrig)}'`);
+  },
+
+  async addPropertyRule(name, value, flags = 0) {
+    const rule = validatePropertyRule({ name, value, flags });
+    await checkedExec(`${PATHS.BINARY} evasion property add '${shellEscape(rule.name)}' '${shellEscape(rule.value)}' ${rule.flags}`);
+  },
+
+  async removePropertyRule(name) {
+    const rule = validatePropertyRule({ name, value: '', flags: 0 });
+    await checkedExec(`${PATHS.BINARY} evasion property del '${shellEscape(rule.name)}'`);
+  },
+
+  async addWhiteoutRule(path) {
+    const cleanPath = validateWhiteoutPath(path);
+    await checkedExec(`${PATHS.BINARY} evasion whiteout add '${shellEscape(cleanPath)}'`);
+  },
+
+  async removeWhiteoutRule(path) {
+    const cleanPath = validateWhiteoutPath(path);
+    await checkedExec(`${PATHS.BINARY} evasion whiteout del '${shellEscape(cleanPath)}'`);
+  },
+
+  async listRunningProcesses() {
+    const command = `for p in /proc/[0-9]*; do pid=\${p#/proc/}; comm=$(cat "$p/comm" 2>/dev/null) || continue; uid=$(stat -c %u "$p" 2>/dev/null) || continue; printf '%s %s %s\\n' "$pid" "$uid" "$comm"; done`;
+    const result = await checkedExec(command, 10000);
+    return parseProcessList(result.stdout);
+  },
+
+  async listInstalledPackages() {
+    const result = await checkedExec('/system/bin/pm list packages -U', 10000);
+    return parsePackageList(result.stdout);
   },
 
   async hotMount(moduleId) {
