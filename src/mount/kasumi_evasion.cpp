@@ -25,10 +25,10 @@ namespace kagami::mount::kasumi {
 namespace {
 
 int get_control_fd() {
-    // Use the kasumi_client's internal connection mechanism.
-    // This assumes kasumi::is_available() has been called and the
-    // control fd is still open. Returns -1 if unavailable.
-    return -1;  // Placeholder - actual implementation uses kasumi_client internal state
+    // The client owns the connection: it opens the anonymous control fd on
+    // first use and keeps it for the persistent-connection case. Returns -1
+    // with errno set when the running kernel exposes no control plane.
+    return kagami::kasumi::control_fd();
 }
 
 bool invoke_ioctl(int request, void* arg = nullptr) {

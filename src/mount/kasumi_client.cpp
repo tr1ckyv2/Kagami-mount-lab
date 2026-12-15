@@ -548,6 +548,20 @@ int process_euid() {
 #endif
 }
 
+/*
+ * Control descriptor for the hiding and evasion ioctls. anon_fd() opens the
+ * connection on first use, so this only has to surface it and normalise the
+ * failure errno for callers that cannot see the static state.
+ */
+int control_fd() {
+#if defined(__linux__)
+    return anon_fd();
+#else
+    errno = ENOSYS;
+    return -1;
+#endif
+}
+
 bool is_available() {
     return version_info().status == Status::Available;
 }

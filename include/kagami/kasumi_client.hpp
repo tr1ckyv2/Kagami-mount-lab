@@ -230,6 +230,13 @@ int process_euid();
  * Kasumi Next 77d92f8 - Hiding & Evasion wrappers
  * ====================================================================== */
 
+/*
+ * Control file descriptor for the hiding and evasion ioctls. Opens the
+ * connection on demand and returns -1 with errno set when the running kernel
+ * exposes no Kasumi control plane.
+ */
+int control_fd();
+
 // Process Camouflage - mask process comm as kernel worker
 bool set_camo_rule(uid_t uid, const std::string& orig_comm, const std::string& mask_comm);
 bool del_camo_rule(uid_t uid, const std::string& orig_comm);
