@@ -268,6 +268,13 @@ int main() {
                                      KSM_FEATURE_OVERLAY_XATTR_HIDE);
     assert((names ==
             std::vector<std::string>{"safe_rule_retire", "managed_hide", "overlay_xattr_hide"}));
+    const auto evasion_names =
+        feature_names(KSM_FEATURE_PROCESS_CAMO | KSM_FEATURE_PROPERTY_SPOOF |
+                      KSM_FEATURE_UNAME_SPOOF | KSM_FEATURE_CMDLINE_SPOOF | KSM_FEATURE_WHITEOUT |
+                      KSM_FEATURE_STATX_OVERRIDE | KSM_FEATURE_DPATH_CLEAN);
+    assert((evasion_names == std::vector<std::string>{"process_camo", "property_spoof",
+                                                      "uname_spoof", "cmdline_spoof", "whiteout",
+                                                      "statx_override", "dpath_clean"}));
     const std::vector<PathRule> rules = {
         {PathOperation::Redirect, "/visible", "/source", KSM_RULE_BYPASS_POLICY},
         {PathOperation::Merge, "/directory", "/module", 0},

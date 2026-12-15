@@ -588,46 +588,37 @@ struct kasumi_transaction_configuration {
  * ====================================================================== */
 
 /* Feature flags for evasion subsystems */
+#define KSM_FEATURE_PROCESS_CAMO (1U << 17)
 #define KSM_FEATURE_PROPERTY_SPOOF (1U << 18)
 #define KSM_FEATURE_UNAME_SPOOF (1U << 19)
 #define KSM_FEATURE_CMDLINE_SPOOF (1U << 20)
-#define KSM_FEATURE_PROCESS_CAMO (1U << 17)
 #define KSM_FEATURE_WHITEOUT (1U << 21)
 #define KSM_FEATURE_STATX_OVERRIDE (1U << 22)
 #define KSM_FEATURE_DPATH_CLEAN (1U << 23)
 
-/* Process camouflage rule */
-#define KSM_CAMO_COMM_MAX 16
+/*
+ * Process camouflage rule. target_uid == -1 matches every non-root process;
+ * an empty original_comm matches any comm. An empty masked_comm makes the
+ * kernel substitute its default worker-style name.
+ */
 struct kasumi_camo_rule {
-    __u32 flags;
     __s32 target_uid;
-    char original_comm[KSM_CAMO_COMM_MAX];
-    char masked_comm[KSM_CAMO_COMM_MAX];
-    __u32 reserved[4];
-};
-
-/* Property spoofing rule */
-#define KSM_PROP_NAME_MAX 128
-#define KSM_PROP_VALUE_MAX 92
-#define KSM_PROP_FLAG_EXACT 0x01
-#define KSM_PROP_FLAG_PREFIX 0x02
-struct kasumi_property_rule {
     __u32 flags;
-    __u32 reserved;
-    char name[KSM_PROP_NAME_MAX];
-    char value[KSM_PROP_VALUE_MAX];
+    char original_comm[16];
+    char masked_comm[16];
 };
 
 /* uname override */
-#define KSM_UTS_FIELD_MAX 65
 #define KSM_UTS_SYSNAME (1U << 0)
 #define KSM_UTS_NODENAME (1U << 1)
 #define KSM_UTS_RELEASE (1U << 2)
 #define KSM_UTS_VERSION (1U << 3)
 #define KSM_UTS_MACHINE (1U << 4)
+
+#define KSM_UTS_FIELD_MAX 65
+
 struct kasumi_uname_override {
     __u32 flags;
-    __u32 reserved;
     char sysname[KSM_UTS_FIELD_MAX];
     char nodename[KSM_UTS_FIELD_MAX];
     char release[KSM_UTS_FIELD_MAX];
@@ -637,18 +628,29 @@ struct kasumi_uname_override {
 
 /* cmdline override */
 #define KSM_CMDLINE_MAX 2048
+
 struct kasumi_cmdline_override {
-    __u32 flags;
     __u32 length;
     char value[KSM_CMDLINE_MAX];
 };
 
-/* Whiteout rule type */
-#define KSM_RULE_TYPE_WHITEOUT 0x10
+/* Property spoof rule. KSM_PROP_FLAG_PREFIX matches by name prefix. */
+#define KSM_PROP_NAME_MAX 128
+#define KSM_PROP_VALUE_MAX 92
+#define KSM_PROP_FLAG_PREFIX 0x02
 
-/* statx policy flags */
-#define KSM_STATX_CLEAR_MOUNT_ROOT (1U << 0)
-#define KSM_STATX_CLEAR_MOUNT_POINT (1U << 1)
+struct kasumi_property_rule {
+    __u32 flags;
+    char name[KSM_PROP_NAME_MAX];
+    char value[KSM_PROP_VALUE_MAX];
+};
+
+/* Whiteout rule marker for kasumi_syscall_arg.type. */
+#define KSM_RULE_TYPE_WHITEOUT 3
+
+/* statx attribute bits the override can clear. */
+#define KSM_STATX_CLEAR_MOUNT_ROOT 0x00008000U
+#define KSM_STATX_CLEAR_MOUNT_POINT 0x00010000U
 
 /* Hiding & Evasion IOCTLs */
 #define KSM_IOC_SET_CAMO_RULE _IOW(KSM_IOC_MAGIC, 38, struct kasumi_camo_rule)

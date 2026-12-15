@@ -715,6 +715,20 @@ std::vector<std::string> feature_names(int bitmask) {
         names.emplace_back("selinux_fix");
     if (bitmask & KSM_FEATURE_QUIESCE)
         names.emplace_back("quiesce");
+    if (bitmask & KSM_FEATURE_PROCESS_CAMO)
+        names.emplace_back("process_camo");
+    if (bitmask & KSM_FEATURE_PROPERTY_SPOOF)
+        names.emplace_back("property_spoof");
+    if (bitmask & KSM_FEATURE_UNAME_SPOOF)
+        names.emplace_back("uname_spoof");
+    if (bitmask & KSM_FEATURE_CMDLINE_SPOOF)
+        names.emplace_back("cmdline_spoof");
+    if (bitmask & KSM_FEATURE_WHITEOUT)
+        names.emplace_back("whiteout");
+    if (bitmask & KSM_FEATURE_STATX_OVERRIDE)
+        names.emplace_back("statx_override");
+    if (bitmask & KSM_FEATURE_DPATH_CLEAN)
+        names.emplace_back("dpath_clean");
     return names;
 }
 

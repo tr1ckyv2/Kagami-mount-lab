@@ -50,15 +50,15 @@ void strscpy_safe(char* dest, const std::string& src, size_t max_len) {
 bool set_camo_rule(uid_t uid, const std::string& orig_comm, const std::string& mask_comm) {
     struct kasumi_camo_rule rule = {};
     rule.target_uid = static_cast<__s32>(uid);
-    strscpy_safe(rule.original_comm, orig_comm, KSM_CAMO_COMM_MAX);
-    strscpy_safe(rule.masked_comm, mask_comm, KSM_CAMO_COMM_MAX);
+    strscpy_safe(rule.original_comm, orig_comm, sizeof(rule.original_comm));
+    strscpy_safe(rule.masked_comm, mask_comm, sizeof(rule.masked_comm));
     return invoke_ioctl(KSM_IOC_SET_CAMO_RULE, &rule);
 }
 
 bool del_camo_rule(uid_t uid, const std::string& orig_comm) {
     struct kasumi_camo_rule rule = {};
     rule.target_uid = static_cast<__s32>(uid);
-    strscpy_safe(rule.original_comm, orig_comm, KSM_CAMO_COMM_MAX);
+    strscpy_safe(rule.original_comm, orig_comm, sizeof(rule.original_comm));
     return invoke_ioctl(KSM_IOC_DEL_CAMO_RULE, &rule);
 }
 
