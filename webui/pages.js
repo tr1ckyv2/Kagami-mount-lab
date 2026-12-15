@@ -13,6 +13,7 @@ export const TABS = [
   { id: 'status', label: 'nav.status', icon: 'activity' },
   { id: 'modules', label: 'nav.modules', icon: 'layers' },
   { id: 'kasumi', label: 'nav.kasumi', icon: 'cpu' },
+  { id: 'features', label: 'Features', icon: 'sliders-horizontal' },
   { id: 'hosts', label: 'Hosts', icon: 'shield' },
   { id: 'settings', label: 'nav.settings', icon: 'settings-2' },
 ];
@@ -24,6 +25,19 @@ export const FIELDS = {
   enable_maps_spoof: { title: 'config.enableMapsSpoof', description: 'config.enableMapsSpoofDesc', type: 'switch', icon: 'file-text' },
   enable_statfs_spoof: { title: 'config.enableStatfsSpoof', description: 'config.enableStatfsSpoofDesc', type: 'switch', icon: 'hard-drive' },
   enable_selinux_fix: { title: 'config.enableSelinuxFix', description: 'config.enableSelinuxFixDesc', type: 'switch', icon: 'shield-check' },
+  enable_kstat_spoof: { title: 'Kstat spoof', description: 'Apply configured kstat inode and path overrides', type: 'switch', icon: 'hard-drive' },
+  enable_merge_dir: { title: 'Merge directory', description: 'Inject module files into merged directory views', type: 'switch', icon: 'layers' },
+  enable_managed_hide: { title: 'Managed hide', description: 'Hide paths managed by Kasumi hide rules', type: 'switch', icon: 'eye-off' },
+  enable_rule_bypass: { title: 'Rule bypass policy', description: 'Allow bypass-marked rules to apply outside the view policy', type: 'switch', icon: 'git-branch' },
+  enable_safe_rule_retire: { title: 'Safe rule retirement', description: 'Remember replaced rules and restore them when the replacement is removed', type: 'switch', icon: 'history' },
+  enable_quiesce: { title: 'Unload quiesce', description: 'Run the pre-unload handshake before removing the Kasumi LKM', type: 'switch', icon: 'power' },
+  enable_process_camo: { title: 'Process camouflage', description: 'Mask process names in task comm views using camo rules', type: 'switch', icon: 'eye-off' },
+  enable_property_spoof: { title: 'Property spoof', description: 'Apply property spoof rules to system property reads', type: 'switch', icon: 'sliders-horizontal' },
+  enable_uname_spoof: { title: 'uname spoof', description: 'Apply uname overrides to the kernel release and machine fields', type: 'switch', icon: 'cpu' },
+  enable_cmdline_spoof: { title: 'Cmdline spoof', description: 'Apply the /proc/cmdline override', type: 'switch', icon: 'terminal' },
+  enable_whiteout: { title: 'Whiteout rules', description: 'Let selected paths ignore module files', type: 'switch', icon: 'eraser' },
+  enable_statx_override: { title: 'statx override', description: 'Clear mount attribute bits in statx results', type: 'switch', icon: 'file-search' },
+  enable_dpath_clean: { title: 'd_path cleanup', description: 'Show visible paths in proc maps and fd links', type: 'switch', icon: 'folder-tree' },
   enable_kernel_debug: { title: 'config.enableKernelDebug', type: 'switch', icon: 'terminal' },
   debug: { title: 'config.debug', type: 'switch', icon: 'logs' },
   verbose: { title: 'config.verbose', type: 'switch', icon: 'list' },
@@ -52,7 +66,18 @@ export function mutation(s, key) {
   const failed = ['error', 'applyFailed', 'unconfirmed', 'unknown'].includes(record.phase);
   return `<div class="save-status ${failed ? 'error' : ''}" data-key="save-${e(key)}" role="status">${icon(record.phase === 'saving' ? 'loader-circle' : failed ? 'circle-alert' : 'check', record.phase === 'saving' ? 'spinning' : '')}<span>${e(t(record.label))}${record.error ? `<small>${e(record.error)}</small>` : ''}</span>${failed ? button('retry-mutation', t('ui.retry'), { 'data-key': key }, 'text') : ''}</div>`;
 }
-const featureAvailability = { enable_mount_hide: 'mount_hide', enable_maps_spoof: 'maps_spoof' };
+const featureAvailability = {
+  enable_mount_hide: 'mount_hide', enable_maps_spoof: 'maps_spoof',
+  enable_statfs_spoof: 'statfs_spoof', enable_selinux_fix: 'selinux_fix',
+  enable_overlay_xattr_hide: 'overlay_xattr_hide', enable_kstat_spoof: 'kstat_spoof',
+  enable_merge_dir: 'merge_dir', enable_managed_hide: 'managed_hide',
+  enable_rule_bypass: 'rule_bypass', enable_safe_rule_retire: 'safe_rule_retire',
+  enable_process_camo: 'process_camo', enable_property_spoof: 'property_spoof',
+  enable_uname_spoof: 'uname_spoof', enable_cmdline_spoof: 'cmdline_spoof',
+  enable_whiteout: 'whiteout', enable_statx_override: 'statx_override',
+  enable_dpath_clean: 'dpath_clean',
+  enable_quiesce: 'quiesce',
+};
 function featureAvailabilityLabel(s, key) {
   const name = featureAvailability[key];
   if (!name) return '';
@@ -356,9 +381,7 @@ function kasumi(s) {
     ${model.protocol === 'mismatch' ? notice(t('status.kasumiMismatch'), '', 'danger') : ''}
     <div class="runtime-overview ${model.protocol === 'mismatch' ? 'danger' : ''}" data-key="kasumi-status"><span class="runtime-symbol">${icon('cpu')}</span><div><h2>Kasumi</h2><p>${e(t(linkKey[model.link]))}${model.availability === 'builtin' ? ` · ${e(t('ui.builtin'))}` : ''}</p></div></div>
     ${kernelCompatibility(s, model)}
-    ${section(t('ui.behavior'), settings(s, ['kasumi_enabled', 'enable_stealth']), { key: 'kasumi-behavior' })}
-    ${section(t('ui.protection'), settings(s, ['enable_mount_hide', 'enable_overlay_xattr_hide', 'enable_maps_spoof', 'enable_statfs_spoof', 'enable_selinux_fix']), { key: 'kasumi-visibility' })}
-    ${section(t('ui.features'), list(viewRow('lkm', '', lkm.builtin ? t('ui.builtin') : t('ui.external'), 'cpu') + viewRow('hide', '', t('hideRules.subtitle'), 'eye-off') + viewRow('rules', '', '', 'list') + viewRow('diagnostics', '', t('kasumi.hooks.title'), 'terminal')), { key: 'kasumi-links' })}`;
+    ${section(t('Links'), list(viewRow('lkm', '', lkm.builtin ? t('ui.builtin') : t('ui.external'), 'cpu') + viewRow('hide', '', t('hideRules.subtitle'), 'eye-off') + viewRow('rules', '', '', 'list') + viewRow('diagnostics', '', t('kasumi.hooks.title'), 'terminal')), { key: 'kasumi-links' })}`;
 }
 function dnsRouting(s) {
   const resource = s.resources.dns;
@@ -546,9 +569,46 @@ function rulesPage(s) {
   const rules = data(s, 'rules', []);
   return `${error(s, 'rules')}${rules.length ? `<div class="rule-details">${rules.map((rule, index) => `<details class="disclosure" data-key="rule-${index}-${e(rule.path)}"><summary><span><code dir="ltr">${e(rule.path)}</code><small>${e(rule.type)} · ${e(t(rule.isUserDefined ? 'ui.userRule' : 'ui.moduleRule'))}</small>${rule.bypass === true ? badge(t('bypass.global')) : ''}</span>${icon('chevron-down')}</summary>${info([[t('ui.type'), rule.type], [t('ui.target'), rule.target || '—', true], [t('ui.source'), rule.source || '—', true]])}</details>`).join('')}</div>` : s.resources.rules.ready ? empty(t('ui.noActiveRules'), 'list') : ''}`;
 }
+const FEATURE_NAMES = {
+  safe_rule_retire: 'Safe rule retirement', rule_bypass: 'Rule bypass', managed_hide: 'Managed hide',
+  mount_hide: 'Mount hide', maps_spoof: 'Maps spoof', statfs_spoof: 'Statfs spoof',
+  kstat_spoof: 'Kstat spoof', merge_dir: 'Merge directory', overlay_xattr_hide: 'OverlayFS xattr hide',
+  selinux_fix: 'SELinux Guard', quiesce: 'Unload quiesce', stealth: 'Stealth',
+  process_camo: 'Process camouflage', property_spoof: 'Property spoof',
+  uname_spoof: 'uname spoof', cmdline_spoof: 'Cmdline spoof', whiteout: 'Whiteout rules',
+  statx_override: 'statx override', dpath_clean: 'd_path cleanup',
+};
+const FEATURE_STATUS_TONE = { ok: 'success', disabled: 'muted', unsupported: 'danger', unknown: 'warning' };
+function featureDiagnosticRows(s) {
+  const resource = s.resources.featureDiagnostics;
+  if (!resource.ready || resource.error) return '';
+  return (resource.data?.features || []).map(item => {
+    const status = item.status || 'unknown';
+    const statusLabel = status === 'ok' ? 'Working' : status === 'disabled' ? 'Off' : status === 'unsupported' ? 'Unsupported' : 'Unverified';
+    return `<div class="list-row" data-key="feature-check-${e(item.id)}"><span class="row-symbol">${icon('activity')}</span><span class="row-copy"><strong>${e(FEATURE_NAMES[item.id] || item.id)}</strong><small dir="auto">${e(item.evidence || '')}</small></span>${badge(statusLabel, FEATURE_STATUS_TONE[status] || 'warning')}</div>`;
+  }).join('');
+}
+function featuresPage(s) {
+  const system = data(s, 'system');
+  const resource = s.resources.featureDiagnostics;
+  const rows = featureDiagnosticRows(s);
+  const diagnostic = resource?.loading ? `<p role="status">${e(t('Checking features…'))}</p>`
+    : resource?.error ? error(s, 'featureDiagnostics')
+    : rows ? list(rows)
+    : `<p class="supporting">${e(t('Run feature diagnostics to check the current kernel state.'))}</p>`;
+  return `${error(s, 'config')}${error(s, 'system')}
+    ${section(t('ui.behavior'), settings(s, ['kasumi_enabled', 'enable_stealth']), { key: 'feature-engine' })}
+    ${section(t('ui.protection'), settings(s, ['enable_mount_hide', 'enable_overlay_xattr_hide', 'enable_maps_spoof', 'enable_statfs_spoof', 'enable_selinux_fix']), { key: 'feature-visibility' })}
+    ${section(t('Rule engine'), settings(s, ['enable_kstat_spoof', 'enable_merge_dir', 'enable_managed_hide', 'enable_rule_bypass', 'enable_safe_rule_retire']), { key: 'feature-rules' })}
+    ${section(t('Evasion'), settings(s, ['enable_process_camo', 'enable_property_spoof', 'enable_uname_spoof', 'enable_cmdline_spoof', 'enable_whiteout', 'enable_statx_override', 'enable_dpath_clean']), { key: 'feature-evasion' })}
+    ${section(t('Lifecycle'), settings(s, ['enable_quiesce']), { key: 'feature-lifecycle' })}
+    ${section(t('Feature diagnostics'), `<p class="supporting">${e(t('Run a read-only check of each feature on the running kernel and show whether its control is applied.'))}</p><div class="toolbar">${button('features-diagnose', t('Run feature diagnostics'), { disabled: resource?.loading }, 'tonal', 'refresh-cw')}</div>${diagnostic}`, { key: 'feature-diagnostics' })}
+    ${section(t('ui.features'), `<div class="chips">${(system.features?.names || []).map(name => badge(name)).join('') || e(t('ui.empty'))}</div>`, { key: 'feature-list' })}
+    ${section(t('kasumi.hooks.title'), `<pre class="terminal" dir="ltr">${e(system.hooks || t('ui.noHooks'))}</pre>`, { key: 'hooks' })}`;
+}
 function diagnostics(s) {
   const system = data(s, 'system');
-  return `${error(s, 'system')}${info([[t('ui.logPath'), data(s, 'meta').log_file || data(s, 'config').logfile || '—', true]])}${section(t('ui.features'), `<div class="chips">${(system.features?.names || []).map(name => badge(name)).join('') || e(t('ui.empty'))}</div>`, { key: 'feature-list' })}${section(t('kasumi.hooks.title'), `<pre class="terminal" dir="ltr">${e(system.hooks || t('ui.noHooks'))}</pre>`, { key: 'hooks' })}`;
+  return `${error(s, 'system')}${info([[t('ui.logPath'), data(s, 'meta').log_file || data(s, 'config').logfile || '—', true]])}${section(t('kasumi.hooks.title'), `<pre class="terminal" dir="ltr">${e(system.hooks || t('ui.noHooks'))}</pre>`, { key: 'hooks' })}`;
 }
 function storagePage(s) {
   return `${error(s, 'config')}${notice(t('ui.nextBoot'))}${section(t('config.fsType'), settings(s, ['fs_type', 'overlay_writable']), { key: 'filesystems' })}${section(t('ui.storage'), settings(s, ['moduledir', 'work_dir', 'mirror_dir', 'mirror_img', 'mirror_img_size_mb', 'mountsource']), { key: 'paths' })}`;
@@ -827,7 +887,7 @@ function offlineReport(s) {
 }
 
 export function renderPage(s) {
-  const pages = { 'kernel-diagnostics': kernelDiagnosticPage, workspaces: workspacesPage, 'offline-report': offlineReport, status, modules, kasumi, hosts: hostsPage, settings: settingsPage, module: moduleDetail, lkm: lkmPage, hide: hidePage, rules: rulesPage, diagnostics, storage: storagePage, partitions: partitionsPage, logs: logsPage, conflicts: conflictsPage, 'mount-outcomes': mountOutcomesPage, about: aboutPage };
+  const pages = { 'kernel-diagnostics': kernelDiagnosticPage, workspaces: workspacesPage, 'offline-report': offlineReport, status, modules, kasumi, features: featuresPage, hosts: hostsPage, settings: settingsPage, module: moduleDetail, lkm: lkmPage, hide: hidePage, rules: rulesPage, diagnostics, storage: storagePage, partitions: partitionsPage, logs: logsPage, conflicts: conflictsPage, 'mount-outcomes': mountOutcomesPage, about: aboutPage };
   return pages[s.route.view || s.route.tab](s);
 }
 export function pageTitle(s) {
@@ -836,5 +896,5 @@ export function pageTitle(s) {
 }
 export function pageResources(route) {
   const byView = { 'kernel-diagnostics': ['system', 'lkm'], workspaces: ['workspaces', 'workspaceFixture'], 'offline-report': [], module: ['modules', 'system'], lkm: ['lkm'], hide: ['userRules', 'rules', 'system'], rules: ['rules'], diagnostics: ['system', 'meta', 'config'], storage: ['config', 'storage'], partitions: ['config', 'system'], logs: ['logs'], conflicts: ['conflicts', 'modules'], 'mount-outcomes': ['modules', 'lkm', 'system'], about: ['meta'] };
-  return byView[route.view] || ({ status: ['meta', 'system', 'modules', 'storage', 'lkm', 'recovery'], modules: ['modules'], hosts: ['hosts', 'dns', 'config', 'system', 'lkm'], kasumi: ['config', 'system', 'lkm'], settings: ['config', 'meta'] })[route.tab];
+  return byView[route.view] || ({ status: ['meta', 'system', 'modules', 'storage', 'lkm', 'recovery'], modules: ['modules'], hosts: ['hosts', 'dns', 'config', 'system', 'lkm'], kasumi: ['config', 'system', 'lkm'], features: ['config', 'system', 'featureDiagnostics'], settings: ['config', 'meta'] })[route.tab];
 }

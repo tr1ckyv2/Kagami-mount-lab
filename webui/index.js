@@ -396,7 +396,9 @@ async function runMutation(key, operation, options) {
 async function saveConfig(key, value) {
   if (!configReady(state)) throw new Error(t('ui.saveBlocked'));
   const nextBoot = ['moduledir', 'work_dir', 'mirror_dir', 'mirror_img', 'mirror_img_size_mb', 'mountsource', 'fs_type', 'mount_backend', 'overlay_writable', 'overlayfs_enabled', 'magic_mount_enabled', 'partitions', 'enable_overlay_xattr_hide'].includes(key);
-  return runMutation(`config:${key}`, () => api.saveConfig({ [key]: value }), { reload: ['config', 'system'], success: nextBoot ? 'ui.nextBoot' : result => result?.runtimeApplied ? 'ui.runtimeApplied' : 'ui.saved', pendingConfig: { [key]: value } });
+  const reload = ['config', 'system'];
+  if (state.route?.tab === 'features') reload.push('featureDiagnostics');
+  return runMutation(`config:${key}`, () => api.saveConfig({ [key]: value }), { reload, success: nextBoot ? 'ui.nextBoot' : result => result?.runtimeApplied ? 'ui.runtimeApplied' : 'ui.saved', pendingConfig: { [key]: value } });
 }
 function requirePath(value, optional = false) {
   const path = String(value || '').trim();
@@ -767,6 +769,11 @@ function importOfflineReport(text) {
 
 async function handleAction(target) {
   const action = target.dataset.action;
+  if (action === 'features-diagnose') {
+    await store.refresh(['featureDiagnostics']);
+    render();
+    return;
+  }
   if (action === 'workspace-create') {
     if (!state.resources.workspaces.ready || state.resources.workspaces.error) return;
     showDialog({ logClass: 'workspace-create', title: 'Create Android workspace',

@@ -22,6 +22,7 @@
 #include "mount/conflict_preview.hpp"
 #include "mount/diagnostics.hpp"
 #include "mount/kasumi.hpp"
+#include "mount/kasumi_evasion.hpp"
 #include "mount/magic_mount.hpp"
 #include "mount/module_inventory.hpp"
 #include "mount/module_runtime.hpp"
@@ -121,7 +122,7 @@ void print_usage(output::Context& destination) {
         "  kagamid config policy set <owner> <allow-csv|-> <deny-csv|-> <isolated:on|off>\n",
         "  kagamid daemon status|serve|call|ping|stop\n",
         "  kagamid api "
-        "system|storage|lkm|kasumi|features|hooks|policy|backends|meta|workspace-fixture\n",
+        "system|storage|lkm|kasumi|features|feature-diagnostics|hooks|policy|backends|meta|workspace-fixture\n",
         "  kagamid module "
         "list|add|delete|set-mode|set-bypass|add-rule|remove-rule|apply|hot-mount|hot-unmount|"
         "check-conflicts|"
@@ -131,7 +132,8 @@ void print_usage(output::Context& destination) {
         "  kagamid kasumi "
         "version|list|enable|disable|clear|fix-mounts|hide-overlay-xattrs|mount-hide "
         "off|on|normal|maps|policy|conflicts|ack-conflicts\n",
-        "  kagamid lkm load|unload|status|autoload|set-autoload|set-kmi|clear-kmi\n");
+        "  kagamid lkm load|unload|status|autoload|set-autoload|set-kmi|clear-kmi\n",
+        "  kagamid evasion apply <profile.json>|clear\n");
 }
 
 std::string arg_or_default(Arguments args, std::size_t index, const std::string& fallback) {
@@ -408,6 +410,162 @@ int print_features_json(output::Context& destination, int bitmask) {
     output::out(destination, "{\"bitmask\":", bitmask, ",\"names\":");
     print_string_array(destination, names);
     output::out(destination, "}");
+    return 0;
+}
+
+int print_feature_diagnostics_json(output::Context& destination) {
+    const auto version = kasumi::version_info();
+    const bool available = version.status == kasumi::Status::Available;
+    const int installed = available ? kasumi::features() : 0;
+    const auto rules = available ? kasumi::read_active_rules()
+                                 : kasumi::ActiveRulesSnapshot{};
+    const std::string hooks = available ? kasumi::hooks() : std::string{};
+    const auto config = current_config();
+
+    const auto trailing_flags = [](std::string_view line) {
+        const auto pos = line.find_last_of(' ');
+        if (pos == std::string_view::npos) return 0UL;
+        const auto text = line.substr(pos + 1);
+        unsigned long value = 0;
+        const auto parsed = std::from_chars(text.data(), text.data() + text.size(), value);
+        return parsed.ec == std::errc{} ? value : 0UL;
+    };
+    unsigned int enabled_mask = 0;
+    std::size_t hide_count = 0;
+    std::size_t merge_count = 0;
+    std::size_t bypass_count = 0;
+    std::size_t xattr_count = 0;
+    if (rules.ok) {
+        std::istringstream input(rules.text);
+        std::string line;
+        while (std::getline(input, line)) {
+            if (line.rfind("feature_mask ", 0) == 0) {
+                char* end = nullptr;  // NOLINT(misc-const-correctness)
+                const unsigned long value = std::strtoul(line.c_str() + 13, &end, 0);
+                if (end != line.c_str() + 13)
+                    enabled_mask = static_cast<unsigned int>(value);
+            } else if (line.rfind("add ", 0) == 0) {
+                if (trailing_flags(line) & KSM_RULE_BYPASS_POLICY) ++bypass_count;
+            } else if (line.rfind("hide ", 0) == 0) {
+                ++hide_count;
+                if (trailing_flags(line) & KSM_RULE_BYPASS_POLICY) ++bypass_count;
+            } else if (line.rfind("merge ", 0) == 0) {
+                ++merge_count;
+                if (trailing_flags(line) & KSM_RULE_BYPASS_POLICY) ++bypass_count;
+            } else if (line.rfind("hide_xattr_sb ", 0) == 0) {
+                ++xattr_count;
+            }
+        }
+    }
+    const auto hook_line = [&](std::string_view needle) {
+        const auto pos = hooks.find(needle);
+        if (pos == std::string::npos) return std::string{};
+        auto start = hooks.rfind('\n', pos);
+        start = start == std::string::npos ? 0 : start + 1;
+        auto end = hooks.find('\n', pos);
+        if (end == std::string::npos) end = hooks.size();
+        return hooks.substr(start, end - start);
+    };
+    struct Row {
+        const char* id;
+        bool supported;
+        bool configured;
+        bool enabled;
+        bool readable;
+        std::string evidence;
+    };
+    std::vector<Row> rows;
+    const auto details = [](const char* state, const std::string& detail) {
+        if (detail.empty()) return std::string(state);
+        return std::string(state) + "; " + detail;
+    };
+    const auto kernel_row = [&](const char* id, int bit, bool configured,
+                                const std::string& detail) {
+        const bool supported = available && (installed & bit) != 0;
+        const bool enabled = supported && (enabled_mask & bit) != 0;
+        std::string state;
+        if (!available) state = "Kasumi unavailable";
+        else if (!supported) state = "not advertised by kernel";
+        else if (!rules.ok) state = "runtime rule state unavailable";
+        else if (!configured) state = "switched off in config";
+        else if (!enabled) state = "kernel feature bit is off";
+        else state = "active";
+        rows.push_back({id, supported, configured, enabled, available && rules.ok,
+                        details(state.c_str(), detail)});
+    };
+
+    kernel_row("safe_rule_retire", KSM_FEATURE_SAFE_RULE_RETIRE,
+               config.enable_safe_rule_retire, {});
+    kernel_row("rule_bypass", KSM_FEATURE_RULE_BYPASS, config.enable_rule_bypass,
+               "bypass_rules=" + std::to_string(bypass_count));
+    kernel_row("managed_hide", KSM_FEATURE_MANAGED_HIDE, config.enable_managed_hide,
+               "hide_rules=" + std::to_string(hide_count));
+    kernel_row("mount_hide", KSM_FEATURE_MOUNT_HIDE, config.enable_mount_hide,
+               hook_line("mount projection:"));
+    kernel_row("maps_spoof", KSM_FEATURE_MAPS_SPOOF, config.enable_maps_spoof,
+               hook_line("maps/smaps:"));
+    kernel_row("statfs_spoof", KSM_FEATURE_STATFS_SPOOF, config.enable_statfs_spoof,
+               hook_line("statfs/fstatfs:"));
+    kernel_row("kstat_spoof", KSM_FEATURE_KSTAT_SPOOF, config.enable_kstat_spoof,
+               "kstat_rules=" + std::to_string(config.kasumi_kstat_rules.size()));
+    kernel_row("merge_dir", KSM_FEATURE_MERGE_DIR, config.enable_merge_dir,
+               "merge_rules=" + std::to_string(merge_count));
+    kernel_row("overlay_xattr_hide", KSM_FEATURE_OVERLAY_XATTR_HIDE,
+               config.enable_overlay_xattr_hide,
+               "xattr_superblocks=" + std::to_string(xattr_count));
+    kernel_row("selinux_fix", KSM_FEATURE_SELINUX_FIX, config.enable_selinux_fix,
+               hook_line("SELinux Guard:"));
+    kernel_row("process_camo", KSM_FEATURE_PROCESS_CAMO, config.enable_process_camo,
+               hook_line("camo"));
+    kernel_row("property_spoof", KSM_FEATURE_PROPERTY_SPOOF, config.enable_property_spoof,
+               hook_line("property"));
+    kernel_row("uname_spoof", KSM_FEATURE_UNAME_SPOOF, config.enable_uname_spoof,
+               hook_line("uname"));
+    kernel_row("cmdline_spoof", KSM_FEATURE_CMDLINE_SPOOF, config.enable_cmdline_spoof,
+               hook_line("cmdline"));
+    kernel_row("whiteout", KSM_FEATURE_WHITEOUT, config.enable_whiteout,
+               hook_line("whiteout"));
+    kernel_row("statx_override", KSM_FEATURE_STATX_OVERRIDE, config.enable_statx_override,
+               hook_line("statx"));
+    kernel_row("dpath_clean", KSM_FEATURE_DPATH_CLEAN, config.enable_dpath_clean,
+               hook_line("d_path"));
+
+    const bool quiesce_supported = available && (installed & KSM_FEATURE_QUIESCE) != 0;
+    rows.push_back({"quiesce", quiesce_supported, config.enable_quiesce,
+                    quiesce_supported && config.enable_quiesce, true,
+                    std::string("capability=") +
+                        (quiesce_supported ? "supported" : "missing") +
+                        "; unload_handshake=" +
+                        (config.enable_quiesce ? "on" : "off")});
+    const bool stealth_enabled = available && rules.ok &&
+                                 rules.text.find("stealth enabled") != std::string::npos;
+    rows.push_back({"stealth", available, config.enable_stealth, stealth_enabled,
+                    available && rules.ok,
+                    stealth_enabled ? "stealth enabled in kernel"
+                                    : "stealth line not reported"});
+
+    output::out(destination, "{\"available\":", (available ? "true" : "false"),
+                ",\"installed_mask\":", installed, ",\"enabled_mask\":", enabled_mask,
+                ",\"features\":[");
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        const auto& row = rows[i];
+        const bool ok = row.supported && row.configured && row.enabled;
+        const char* status = "disabled";
+        if (!row.supported) {
+            status = "unsupported";
+        } else if (!row.readable) {
+            status = "unknown";
+        } else if (ok) {
+            status = "ok";
+        }
+        output::out(destination, i ? "," : "", "{\"id\":", bounded::quoted(row.id),
+                    ",\"supported\":", (row.supported ? "true" : "false"),
+                    ",\"configured\":", (row.configured ? "true" : "false"),
+                    ",\"enabled\":", (row.enabled ? "true" : "false"),
+                    ",\"status\":", bounded::quoted(status),
+                    ",\"evidence\":", bounded::quoted(row.evidence), "}");
+    }
+    output::out(destination, "]}\n");
     return 0;
 }
 }  // namespace
@@ -1374,6 +1532,9 @@ int handle_api(output::Context& destination, Arguments args) {
         const auto version = kasumi::version_info();
         return print_features_json(
             destination, version.status == kasumi::Status::Available ? kasumi::features() : 0);
+    }
+    if (sub == "feature-diagnostics") {
+        return print_feature_diagnostics_json(destination);
     }
     if (sub == "hooks") {
         if (!kasumi::is_available()) {
@@ -2579,6 +2740,24 @@ int run_command_impl(output::Context& destination, Arguments args) {
     }
     if (args[0] == "recovery") {
         return handle_recovery(destination, args);
+    }
+    if (args[0] == "evasion") {
+        if (args.size() >= 3 && args[1] == "apply") {
+            if (!mount::kasumi::apply_evasion_profile(std::string(args[2]))) {
+                output::err(destination, "evasion apply failed\n");
+                return 1;
+            }
+            return 0;
+        }
+        if (args.size() >= 2 && args[1] == "clear") {
+            if (!mount::kasumi::clear_evasion_rules()) {
+                output::err(destination, "evasion clear failed\n");
+                return 1;
+            }
+            return 0;
+        }
+        output::err(destination, "usage: kagamid evasion apply <profile.json>|clear\n");
+        return 1;
     }
 
     print_usage(destination);

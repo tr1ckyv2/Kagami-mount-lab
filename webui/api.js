@@ -42,11 +42,19 @@ export const DEFAULT_CONFIG = {
   enable_maps_spoof: true,
   enable_statfs_spoof: false,
   enable_selinux_fix: true,
+  enable_kstat_spoof: true,
+  enable_merge_dir: true,
+  enable_managed_hide: true,
+  enable_rule_bypass: true,
+  enable_safe_rule_retire: true,
+  enable_quiesce: true,
   enable_process_camo: false,
   enable_whiteout: false,
   enable_statx_override: true,
   enable_dpath_clean: true,
   enable_property_spoof: true,
+  enable_uname_spoof: true,
+  enable_cmdline_spoof: true,
   kasumi_enabled: true,
   overlayfs_enabled: true,
   magic_mount_enabled: true,
@@ -270,6 +278,12 @@ const mockState = {
     enable_maps_spoof: true,
     enable_statfs_spoof: true,
     enable_selinux_fix: true,
+    enable_kstat_spoof: true,
+    enable_merge_dir: true,
+    enable_managed_hide: true,
+    enable_rule_bypass: true,
+    enable_safe_rule_retire: true,
+    enable_quiesce: true,
   },
   modules: [
     {
@@ -318,14 +332,19 @@ const mockState = {
     hooks:
       "GET_FD: tracepoint(sys_enter/sys_exit)\npath: tracepoint(sys_enter)\nvfs_getattr,d_path,iterate_dir,vfs_getxattr: ftrace+kretprobe",
     features: {
-      bitmask: 0x1e5,
+      bitmask: 0x1c1e5,
       names: [
+        "safe_rule_retire",
         "rule_bypass",
+        "managed_hide",
         "mount_hide",
         "maps_spoof",
         "statfs_spoof",
         "kstat_spoof",
         "merge_dir",
+        "overlay_xattr_hide",
+        "selinux_fix",
+        "quiesce",
       ],
     },
     mountStats: {
@@ -549,6 +568,33 @@ const mockApi = {
 
   async getSystemInfo() {
     return { ...clone(mockState.systemInfo), kasumiApiReachable: mockState.systemInfo.kasumiAvailable };
+  },
+
+  async featureDiagnostics() {
+    const defs = [
+      ['safe_rule_retire', 'enable_safe_rule_retire'], ['rule_bypass', 'enable_rule_bypass'],
+      ['managed_hide', 'enable_managed_hide'], ['mount_hide', 'enable_mount_hide'],
+      ['maps_spoof', 'enable_maps_spoof'], ['statfs_spoof', 'enable_statfs_spoof'],
+      ['kstat_spoof', 'enable_kstat_spoof'], ['merge_dir', 'enable_merge_dir'],
+      ['overlay_xattr_hide', 'enable_overlay_xattr_hide'], ['selinux_fix', 'enable_selinux_fix'],
+      ['process_camo', 'enable_process_camo'], ['property_spoof', 'enable_property_spoof'],
+      ['uname_spoof', 'enable_uname_spoof'], ['cmdline_spoof', 'enable_cmdline_spoof'],
+      ['whiteout', 'enable_whiteout'], ['statx_override', 'enable_statx_override'],
+      ['dpath_clean', 'enable_dpath_clean'],
+      ['quiesce', 'enable_quiesce'], ['stealth', 'enable_stealth'],
+    ];
+    const available = mockState.systemInfo.kasumiAvailable;
+    return {
+      available,
+      installed_mask: mockState.systemInfo.features.bitmask,
+      enabled_mask: mockState.systemInfo.features.bitmask,
+      features: defs.map(([id, key]) => {
+        const configured = mockState.config[key] !== false;
+        return { id, supported: available, configured, enabled: available && configured,
+          status: !available ? 'unsupported' : configured ? 'ok' : 'disabled',
+          evidence: 'Preview feature check' };
+      }),
+    };
   },
 
   async hotMount(moduleId) {
@@ -1070,6 +1116,25 @@ const realApi = {
       percent: typeof data.percent === "number" ? data.percent : null,
       mode: data.mode || null,
     };
+  },
+
+  async featureDiagnostics() {
+    const data = objectResponse(await execJson(`${PATHS.BINARY} api feature-diagnostics`));
+    if (typeof data.available !== 'boolean' || !Array.isArray(data.features)) {
+      throw new Error('Invalid feature diagnostics response');
+    }
+    const features = data.features.map(item => {
+      objectResponse(item);
+      if (typeof item.id !== 'string' || typeof item.supported !== 'boolean' ||
+          typeof item.configured !== 'boolean' || typeof item.enabled !== 'boolean' ||
+          typeof item.status !== 'string' || typeof item.evidence !== 'string' ||
+          !['ok', 'disabled', 'unsupported', 'unknown'].includes(item.status)) {
+        throw new Error('Invalid feature diagnostics response');
+      }
+      return { id: item.id, supported: item.supported, configured: item.configured,
+        enabled: item.enabled, status: item.status, evidence: item.evidence };
+    });
+    return { available: data.available, features };
   },
 
   async getSystemInfo() {

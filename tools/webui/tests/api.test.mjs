@@ -74,6 +74,10 @@ function fixture() {
       case "kasumi disable": return { stdout: "" };
       case "api meta": value = { module_id: "kagami_mount_lab", version: "v9.9-test", log_file: "/actual.log" }; break;
       case "api system": value = data.system; break;
+      case "api feature-diagnostics": value = { available: true, installed_mask: 0x1e5, enabled_mask: 0x1e5, features: [
+        { id: "safe_rule_retire", supported: true, configured: true, enabled: true, status: "ok", evidence: "active" },
+        { id: "statfs_spoof", supported: true, configured: false, enabled: false, status: "disabled", evidence: "switched off in config" },
+      ] }; break;
       case "api lkm": value = data.lkm; break;
       case "recovery status": value = data.recovery; break;
       case "recovery reset": data.recovery.boot_attempts = 0; data.recovery.mounting_disabled = false; value = { ok: true, action: "reset" }; break;
@@ -139,6 +143,18 @@ test("configuration reads migrate legacy features without replacing unrelated sa
   const merge = data.commands.find((command) => command.includes("config merge-json"));
   assert.deepEqual(JSON.parse(shellWords(merge)[3]), { debug: true });
   assert.deepEqual(data.config.custom, { keep: 1 });
+});
+
+test("feature diagnostics validate per-feature runtime rows", async () => {
+  const data = fixture();
+  const { api } = await loadApi(data.run);
+  const diagnostics = await api.featureDiagnostics();
+  assert.equal(diagnostics.available, true);
+  assert.equal(diagnostics.features.length, 2);
+  assert.deepEqual(diagnostics.features[0], { id: "safe_rule_retire", supported: true,
+    configured: true, enabled: true, status: "ok", evidence: "active" });
+  data.failures.set("api feature-diagnostics", { stdout: "{\"features\":[{\"id\":\"x\"}]}" });
+  await assert.rejects(api.featureDiagnostics(), /Invalid feature diagnostics response/);
 });
 
 test("configuration persistence and runtime apply failure remain distinct", async () => {

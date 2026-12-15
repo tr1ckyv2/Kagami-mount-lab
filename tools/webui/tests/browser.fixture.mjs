@@ -10,6 +10,11 @@ export function installHostFixture(options = {}) {
     enable_stealth: true, enable_overlay_xattr_hide: false, enable_mount_hide: false,
     enable_maps_spoof: false, enable_statfs_spoof: false,
     enable_selinux_fix: false, kasumi_feature_config_version: 3,
+    enable_kstat_spoof: true, enable_merge_dir: true, enable_managed_hide: true,
+    enable_rule_bypass: true, enable_safe_rule_retire: true, enable_quiesce: true,
+    enable_process_camo: false, enable_property_spoof: true, enable_uname_spoof: true,
+    enable_cmdline_spoof: true, enable_whiteout: false, enable_statx_override: true,
+    enable_dpath_clean: true,
     overlayfs_enabled: true, magic_mount_enabled: true, mount_backend: "auto",
     work_dir: "/dev/kagami_mount_lab", mirror_dir: "", mirror_img: "/data/adb/kagami_mount_lab/mirror.img",
     mirror_img_size_mb: 2048, overlay_writable: false, partitions: ["vendor_dlkm"],
@@ -37,7 +42,7 @@ export function installHostFixture(options = {}) {
     system: {
       kernel: "6.1.99-android14-fixture", selinux: "Enforcing", mount_base: "/dev/kagami_mount_lab/mirror",
       kasumi_available: true, kasumi_status: 0, hooks: "vfs_getattr: ready\niterate_dir: ready",
-      features: { names: ["STEALTH", "MOUNT_HIDE", "MAPS_SPOOF", ...(options.noBypass ? [] : ["rule_bypass"])], mask: 7 },
+      features: { names: ["STEALTH", "MOUNT_HIDE", "MAPS_SPOOF", "mount_hide", "maps_spoof", "statfs_spoof", "selinux_fix", "overlay_xattr_hide", "kstat_spoof", "merge_dir", "managed_hide", "safe_rule_retire", "process_camo", "property_spoof", "uname_spoof", "cmdline_spoof", "whiteout", "statx_override", "dpath_clean", "quiesce", ...(options.noBypass ? [] : ["rule_bypass"])], mask: 7 },
       mountStats: { total_mounts: 12, successful_mounts: 12, failed_mounts: 0, files_mounted: 0, dirs_mounted: 0, symlinks_created: 0, overlayfs_mounts: 8, success_rate: 100, ...options.mountStats },
       bootMount: options.bootMount,
       detectedPartitions: [{ name: "system", mount_point: "/system", fs_type: "ext4", is_read_only: true }, { name: "vendor_dlkm", mount_point: "/vendor_dlkm", fs_type: "erofs", is_read_only: true }],
@@ -155,6 +160,28 @@ export function installHostFixture(options = {}) {
       : ok("Added partition: vendor_dlkm\nAdded partition: odm_dlkm\n");
     if (verb === "api meta") return json({ selected_metamodule: "kagami_mount_lab", mount_stage_result: options.stageResult ?? "0", boot_timing_ms: options.bootTiming, module_id: "kagami_mount_lab", metamodule: true, version: "v9.8.7-fixture", data_dir: "/data/adb/kagami_mount_lab", modules_dir: config.moduledir, config_file: "/data/adb/kagami_mount_lab/config.json", log_file: config.logfile });
     if (verb === "api system") return json(fixture.system);
+    if (verb === "api feature-diagnostics") {
+      const defs = [
+        ["safe_rule_retire", "enable_safe_rule_retire"], ["rule_bypass", "enable_rule_bypass"],
+        ["managed_hide", "enable_managed_hide"], ["mount_hide", "enable_mount_hide"],
+        ["maps_spoof", "enable_maps_spoof"], ["statfs_spoof", "enable_statfs_spoof"],
+        ["kstat_spoof", "enable_kstat_spoof"], ["merge_dir", "enable_merge_dir"],
+        ["overlay_xattr_hide", "enable_overlay_xattr_hide"], ["selinux_fix", "enable_selinux_fix"],
+        ["process_camo", "enable_process_camo"], ["property_spoof", "enable_property_spoof"],
+        ["uname_spoof", "enable_uname_spoof"], ["cmdline_spoof", "enable_cmdline_spoof"],
+        ["whiteout", "enable_whiteout"], ["statx_override", "enable_statx_override"],
+        ["dpath_clean", "enable_dpath_clean"],
+        ["quiesce", "enable_quiesce"], ["stealth", "enable_stealth"],
+      ];
+      const features = defs.map(([id, key]) => {
+        const supported = fixture.system.kasumi_available;
+        const configured = config[key] !== false;
+        return { id, supported, configured, enabled: supported && configured,
+          status: !supported ? "unsupported" : configured ? "ok" : "disabled",
+          evidence: "Fixture feature check" };
+      });
+      return json({ available: fixture.system.kasumi_available, installed_mask: 0, enabled_mask: 0, features });
+    }
     if (verb === "api storage") return json({ size: "2.0G", used: "256M", avail: "1.7G", percent: 13, mode: "ext4" });
     if (verb === "api lkm") return json(fixture.lkm);
     if (verb === "recovery status") return json(fixture.recovery);
