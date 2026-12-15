@@ -91,13 +91,6 @@ jobs:
         run: |
           npm run test:logo
           npm run test:browser
-      - name: Upload WebUI browser results
-        if: always()
-        uses: actions/upload-artifact@v6
-        with:
-          name: kagami-webui-tests
-          path: build/webui-tests/
-          if-no-files-found: ignore
 
   clang-format:
     runs-on: ubuntu-latest
