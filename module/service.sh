@@ -15,7 +15,7 @@ fi
 # Kasumi Next 77d92f8 - Hiding & Evasion Stealth Profile
 # Only activate if the kernel supports the evasion features
 if [ -f "$BASE_DIR/stealth.profile" ]; then
-    "$MODDIR/kagamid" evasion apply "$BASE_DIR/stealth.profile" >/dev/null 2>&1 || true
+    "$MODDIR/kagamid" evasion apply "$BASE_DIR/stealth.profile" >/dev/null 2>&1 || echo "kagami: evasion apply failed" >&2
 fi
 
 exit 0

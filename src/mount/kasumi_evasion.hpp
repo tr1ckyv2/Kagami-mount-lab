@@ -29,4 +29,8 @@ bool set_statx_policy(bool clear_mount_root, bool clear_mount_point = false);
 // Feature detection
 bool has_evasion_features();
 
+// CLI profile application
+bool apply_evasion_profile(const std::string& profile_path);
+bool clear_evasion_rules();
+
 }  // namespace kagami::mount::kasumi

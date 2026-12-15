@@ -18,10 +18,10 @@ into Kagami Mount Lab.
 ## Feature Flags (UAPI)
 
 ```c
-KSM_FEATURE_PROPERTY_SPOOF (1U << 17)
-KSM_FEATURE_UNAME_SPOOF    (1U << 18)
-KSM_FEATURE_CMDLINE_SPOOF  (1U << 19)
-KSM_FEATURE_PROCESS_CAMO   (1U << 20)
+KSM_FEATURE_PROCESS_CAMO   (1U << 17)
+KSM_FEATURE_PROPERTY_SPOOF (1U << 18)
+KSM_FEATURE_UNAME_SPOOF    (1U << 19)
+KSM_FEATURE_CMDLINE_SPOOF  (1U << 20)
 KSM_FEATURE_WHITEOUT       (1U << 21)
 KSM_FEATURE_STATX_OVERRIDE (1U << 22)
 KSM_FEATURE_DPATH_CLEAN    (1U << 23)
@@ -31,15 +31,15 @@ KSM_FEATURE_DPATH_CLEAN    (1U << 23)
 
 | IOCTL | Nr | Description |
 |-------|----|-------------|
-| `KSM_IOC_SET_CAMO_RULE` | 60 | Add process camouflage rule |
-| `KSM_IOC_DEL_CAMO_RULE` | 61 | Delete process camouflage rule |
-| `KSM_IOC_SET_PROPERTY_RULE` | 63 | Add property spoof rule |
-| `KSM_IOC_DEL_PROPERTY_RULE` | 64 | Delete property spoof rule |
-| `KSM_IOC_SET_UNAME` | 65 | Set uname override |
-| `KSM_IOC_SET_CMDLINE` | 66 | Set /proc/cmdline override |
-| `KSM_IOC_ADD_WHITEOUT` | 67 | Add whiteout path |
-| `KSM_IOC_DEL_WHITEOUT` | 68 | Delete whiteout path |
-| `KSM_IOC_SET_STATX_POLICY` | 69 | statx bit clear mask |
+| `KSM_IOC_SET_CAMO_RULE` | 0x26 | Add process camouflage rule |
+| `KSM_IOC_DEL_CAMO_RULE` | 0x27 | Delete process camouflage rule |
+| `KSM_IOC_SET_PROPERTY_RULE` | 0x39 | Add property spoof rule |
+| `KSM_IOC_DEL_PROPERTY_RULE` | 0x3a | Delete property spoof rule |
+| `KSM_IOC_SET_UNAME` | 0x37 | Set uname override |
+| `KSM_IOC_SET_CMDLINE` | 0x38 | Set /proc/cmdline override |
+| `KSM_IOC_ADD_WHITEOUT` | 0x3b | Add whiteout path |
+| `KSM_IOC_DEL_WHITEOUT` | 0x3c | Delete whiteout path |
+| `KSM_IOC_SET_STATX_POLICY` | 0x3d | statx bit clear mask |
 
 ## Sample Stealth Profile
 
@@ -64,12 +64,12 @@ Place at `/data/adb/kagami_mount_lab/stealth.profile`:
         {
             "name": "ro.debuggable",
             "value": "0",
-            "flags": 1
+            "flags": 0
         },
         {
             "name": "ro.secure",
             "value": "1",
-            "flags": 1
+            "flags": 0
         }
     ],
     "whiteouts": [

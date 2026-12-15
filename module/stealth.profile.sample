@@ -19,12 +19,12 @@
         {
             "name": "ro.debuggable",
             "value": "0",
-            "flags": 1
+            "flags": 0
         },
         {
             "name": "ro.secure",
             "value": "1",
-            "flags": 1
+            "flags": 0
         }
     ],
 
