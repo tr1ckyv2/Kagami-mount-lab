@@ -8,6 +8,7 @@ import { LANGUAGE_OPTIONS } from './i18n.js';
 import { bootReport, bootTiming } from './boot-report.js';
 import { kernelDiagnostics, linkKey, moduleKey } from './kernel-diagnostics.js';
 import { e, t, getLanguage, icon, iconButton, button, row, section, info, badge, empty, notice, resourceState, modeLabel, search } from './ui.js';
+import { POLICY_OWNER_LABELS } from './policy.js';
 
 export const TABS = [
   { id: 'status', label: 'nav.status', icon: 'activity' },
@@ -640,10 +641,19 @@ function policySection(s) {
   const rows = (kind, uids) => uids.length
     ? list(uids.map(uid => `<div class="rule-row" data-key="policy-${kind}-${e(uid)}"><code class="rule-content" dir="ltr">${e(uid)}</code>${iconButton('policy-uid-remove', 'trash-2', 'Remove', { 'data-kind': kind, 'data-uid': uid, disabled, 'aria-label': `Remove UID ${uid} from ${kind} list` })}</div>`).join(''))
     : `<p class="supporting">${kind === 'allow' ? 'No concealed app UIDs.' : 'No excluded app UIDs.'}</p>`;
-  return section('App concealment policy', `<p class="supporting">Manual mode conceals only apps in the allow list. Deny entries win over allow entries. UID lists are stored in the config and applied with Kasumi Next.</p>
+  const owner = policy.owner || 'auto';
+  const ownerLabel = POLICY_OWNER_LABELS[owner] || owner;
+  const listWarning = owner === 'kernelsu' && (allow.length || deny.length)
+    ? notice('UID lists still apply to KernelSU policy', [
+        allow.length ? `Allow list (${allow.length}): only its UIDs can be concealed.` : '',
+        deny.length ? `Deny list (${deny.length}): its UIDs are always excluded.` : '',
+      ].filter(Boolean).join(' '), 'warning')
+    : '';
+  return section('App concealment policy', `<p class="supporting">KernelSU and APatch are queried live per UID; their lists are not copied into these fields. Allow and deny UID lists still apply: a non-empty allow list limits concealment to its UIDs; deny UIDs always win. Manual mode conceals only allow-listed UIDs.</p>
     ${error(s, 'policy')}
-    ${info([['Runtime policy', runtimeText], ['Configured owner', policy.owner || 'auto']])}
-    ${row({ title: 'Policy owner', subtitle: policy.owner || 'auto', symbol: 'shield', action: 'policy-owner', disabled })}
+    ${listWarning}
+    ${info([['Runtime policy', runtimeText], ['Configured owner', ownerLabel]])}
+    ${row({ title: 'Policy owner', subtitle: ownerLabel, symbol: 'shield', action: 'policy-owner', disabled })}
     <h3 class="evasion-group-title">Concealed apps (allow list) (${allow.length})</h3>
     ${rows('allow', allow)}
     <div class="toolbar">${button('policy-add-allow', 'Add app to allow list', { disabled }, 'tonal', 'plus')}${button('policy-add-detectors', 'Add root detector apps', { disabled }, 'text', 'search')}</div>

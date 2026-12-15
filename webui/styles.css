@@ -301,6 +301,7 @@ body { isolation: isolate; background-color: var(--sky); }
 }
 .metric, .mount-summary { border: 0; }
 [data-key="module-mode"] > .setting-row { margin-block-start: 12px; }
+[data-key="kasumi-policy"] > .info-list + .list-row { margin-block-start: 12px; }
 .metrics { gap: 14px; margin-block-start: 18px; }
 .metric { padding: 18px; }
 .metric > .icon { float: right; color: var(--md-sys-color-primary); margin-top: 6px; }

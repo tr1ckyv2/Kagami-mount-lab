@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: MIT
 // Kasumi Next policy helpers shared by the WebUI and its tests.
 export const POLICY_OWNERS = ['auto', 'kernelsu', 'apatch', 'manual', 'magisk', 'disabled'];
+export const POLICY_OWNER_LABELS = {
+  auto: 'Auto (KernelSU / APatch provider)',
+  kernelsu: 'KernelSU unmount policy',
+  apatch: 'APatch module-exclude policy',
+  manual: 'Manual (explicit UID lists)',
+  disabled: 'Disabled',
+};
 
 export function validatePolicyUid(value) {
   const text = typeof value === 'string' ? value.trim() : value;

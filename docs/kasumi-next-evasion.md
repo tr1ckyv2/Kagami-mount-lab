@@ -247,13 +247,17 @@ normalized before they reach the native command.
 **Features → App concealment policy** edits the Kasumi Next policy stored in
 `config.json` (`policy` object) and applies it with the rest of the config:
 
-- **Policy owner** — `auto`, `kernelsu`, `apatch`, `manual`, or `disabled`.
+- **Policy owner** — `auto`, `kernelsu` (KernelSU unmount policy), `apatch`
+  (APatch module-exclude policy), `manual`, or `disabled`. KernelSU and APatch
+  are queried live for each UID; their lists are not copied into these fields.
 - **Concealed apps (allow list)** — app UIDs that receive the concealed view.
-  In `manual` mode only these UIDs are concealed. **Add root detector apps**
-  matches installed packages against the NoMount-Suite detector preset and adds
-  their UIDs here.
-- **Excluded apps (deny list)** — app UIDs excluded from concealment. Deny
-  entries win over allow entries; isolated UIDs always receive concealment.
+  The allow list applies with every owner, including KernelSU and APatch: when
+  it is non-empty, only its UIDs can be concealed. In `manual` mode only these
+  UIDs are concealed. **Add root detector apps** matches installed packages
+  against the NoMount-Suite detector preset and adds their UIDs here.
+- **Excluded apps (deny list)** — app UIDs excluded from concealment. The deny
+  list applies with every owner. Deny entries win over allow entries; isolated
+  UIDs always receive concealment.
 
 Apps can be chosen from the installed package picker or entered as a numeric
 UID. The dialog list is refreshed from the running policy after each save.

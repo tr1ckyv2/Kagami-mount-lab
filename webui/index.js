@@ -23,7 +23,7 @@ import { backendPreviewModes, importedModuleResult, MAX_BOOT_REVIEW_BYTES, modul
 import { compareOfflineReports, MAX_REPORT_LENGTH, parseOfflineReport, redactOfflineComparison, redactOfflineReport } from './offline-report.js';
 import { TABS, FIELDS, configReady, configValue, hostsKasumiReady, hostsScheduleHours, renderPage, pageTitle, pageResources, moduleResults, logResults, clearLogSearchIndex } from './pages.js';
 import { defaultOriginalComm, normalizeRulePath, validateCamoRule, validatePropertyRule, validateWhiteoutPath } from './evasion.js';
-import { validatePolicyUid, updatePolicyUid } from './policy.js';
+import { validatePolicyUid, updatePolicyUid, POLICY_OWNER_LABELS } from './policy.js';
 import { isDetectorPackage } from './presets.js';
 import { e, t, getLanguage, setLanguage, icon, iconButton, button, notice, patchHtml, invalidatePatchedHtml, radioOptions, textField, modeLabel } from './ui.js';
 
@@ -686,16 +686,9 @@ function currentPolicy() {
 function editPolicyOwner() {
   if (!configReady(state)) throw new Error(t('ui.saveBlocked'));
   const current = currentPolicy();
-  const labels = {
-    auto: 'Auto (KernelSU / APatch provider)',
-    kernelsu: 'KernelSU DenyList',
-    apatch: 'APatch exclude list',
-    manual: 'Manual (explicit UID lists)',
-    disabled: 'Disabled',
-  };
-  const options = Object.entries(labels).map(([value, label]) => ({ value, label }));
+  const options = Object.entries(POLICY_OWNER_LABELS).map(([value, label]) => ({ value, label }));
   showDialog({ logClass: 'policy-owner', title: 'Policy owner', body: radioOptions(options, current.owner) +
-    `<p class="supporting">Auto follows the detected root provider. Manual conceals only the allow-listed app UIDs. Deny UIDs win over allow UIDs.</p>`, submit(form) {
+    `<p class="supporting">Auto follows the detected root provider. KernelSU and APatch are queried live; allow and deny UID lists still apply with them. A non-empty allow list limits concealment to its UIDs; deny UIDs always win. Manual conceals only allow-listed UIDs.</p>`, submit(form) {
     const owner = String(form.get('value') || '');
     if (!options.some(option => option.value === owner)) throw new Error(t('ui.required'));
     return saveConfig('policy', { ...current, owner, use_allow_uids: (current.allow_uids || []).length > 0, use_deny_uids: (current.deny_uids || []).length > 0 });

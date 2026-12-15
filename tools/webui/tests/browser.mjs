@@ -2305,9 +2305,12 @@ try {
     await runCase(project, "policy-and-root-trace-presets", async (page) => {
       const policySection = page.locator('[data-key="kasumi-policy"]');
       await policySection.getByText("App concealment policy", { exact: true }).waitFor();
+      await policySection.getByText("Allow and deny UID lists still apply", { exact: false }).waitFor();
       await policySection.getByText("Concealed apps (allow list) (1)", { exact: true }).waitFor();
       await policySection.getByText("10234", { exact: true }).waitFor();
       await policySection.locator('[data-action="policy-owner"]').click();
+      await page.locator('#editor').getByText("KernelSU unmount policy", { exact: true }).waitFor();
+      await page.locator('#editor').getByText("allow and deny UID lists still apply with them", { exact: false }).waitFor();
       await page.locator('#editor input[name="value"][value="auto"]').check();
       await page.locator(selector("dialog-save")).click();
       await page.locator("#editor").waitFor({ state: "hidden" });
