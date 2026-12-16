@@ -922,6 +922,7 @@ try {
 
     await runCase(project, "hosts-editor", async (page) => {
       await navigate(page, "hosts");
+      await reveal(page, "hosts-advanced");
       await page.getByRole("button", { name: "Magic Mount", exact: true }).click();
       await page.locator('.hosts-note').filter({ hasText: 'Magic Mount' }).waitFor();
       assert.ok(await page.getByRole("button", { name: "Kasumi Next (Recommended)" }).isVisible());
@@ -1116,6 +1117,7 @@ try {
       await page.locator(selector("dialog-cancel")).click();
       await page.locator("#editor").waitFor({ state: "hidden" });
       await navigate(page, "modules");
+      await reveal(page, "apk-management");
       await stage.click();
       await page.locator("#editor").waitFor({ state: "visible" });
       await page.locator(selector("dialog-cancel")).click();
@@ -1976,6 +1978,8 @@ try {
     }, { query: "?tab=settings&view=partitions", fixture: { partitions: ["system", "vendor_dlkm", "my_product", "zygisk", "lkm", "webroot"], invalidPartitions: ["zygisk", "lkm", "webroot"] } });
 
     await runCase(project, "config-write-failure-retry", async (page) => {
+      await reveal(page, "settings-advanced");
+      await reveal(page, "logging-settings");
       const toggle = page.locator('md-switch[data-field="debug"]');
       await toggle.click();
       await page.getByText(/Fixture failure: config merge-json/).first().waitFor();
@@ -1989,6 +1993,8 @@ try {
     }, { query: "?tab=settings", fixture: { failures: { "config merge-json": 1 } } });
 
     await runCase(project, "config-apply-failure-retry", async (page) => {
+      await reveal(page, "settings-advanced");
+      await reveal(page, "logging-settings");
       await page.locator('md-switch[data-field="debug"]').click();
       await page.getByText(/Saved, but runtime application failed/).first().waitFor();
       assert.equal(await page.evaluate(() => window.__kagamiFixture.config.debug), true);
@@ -1999,6 +2005,8 @@ try {
     }, { query: "?tab=settings", fixture: { failures: { "config apply": 1 } } });
 
     await runCase(project, "saved-readback-retry", async (page) => {
+      await reveal(page, "settings-advanced");
+      await reveal(page, "logging-settings");
       await page.locator('md-switch[data-field="debug"]').waitFor();
       await page.waitForFunction(() => !document.querySelector('md-switch[data-field="debug"]').disabled);
       await page.evaluate(() => { window.__kagamiFixture.failures["config show"] = 1; });
@@ -2011,10 +2019,14 @@ try {
     }, { query: "?tab=settings" });
 
     await runCase(project, "slow-save-navigation-refresh", async (page) => {
+      await reveal(page, "settings-advanced");
+      await reveal(page, "logging-settings");
       await page.locator('md-switch[data-field="debug"]').click();
       await navigate(page, "modules");
       await page.locator(selector("refresh")).click();
       await navigate(page, "settings");
+      await reveal(page, "settings-advanced");
+      await reveal(page, "logging-settings");
       await page.locator('[data-key="save-config:debug"]').getByText("Saved and applied", { exact: true }).waitFor();
       assert.equal(await page.locator('md-switch[data-field="debug"]').evaluate((element) => element.selected), true);
       assert.equal(await page.evaluate(() => window.__kagamiFixture.config.debug), true);
