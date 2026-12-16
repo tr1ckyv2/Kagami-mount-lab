@@ -544,7 +544,6 @@ function settingsPage(s) {
   const preferences = row({ title: t('ui.theme'), subtitle: t(`ui.theme.${s.theme}`), symbol: 'moon', action: 'preference', data: { 'data-key': 'theme' } })
     + blur + row({ title: t('newUx.accessibility'), symbol: 'monitor', action: 'accessibility-appearance' }) + row({ title: t('ui.language'), subtitle: LANGUAGE_OPTIONS.find(option => option.value === s.language)?.label, symbol: 'languages', action: 'preference', data: { 'data-key': 'language' } });
   return `${section(t('ui.preferences'), list(preferences + background), { key: 'preferences' })}
-    ${section(t('info.title'), list(viewRow('about', 'Kagami Mount Lab', data(s, 'meta').version || '—', 'info')), { key: 'about-link' })}
     ${section(t('ui.diagnostics'), `<p class="supporting">${e(t('diag.description'))}</p>${list(diagnosticPause + row({
       title: t('diag.export'), subtitle: t(s.diagnosticExport ? 'diag.exporting' : s.diagnosticOptIn ? 'diag.downloads' : 'diag.loggingPaused'),
       symbol: 'download', action: 'export-diagnostics', key: 'export-diagnostics',
@@ -555,7 +554,8 @@ function settingsPage(s) {
 
     ${section(t('ui.checkpoint'), `<p class="supporting">${e(t('ui.checkpointScope'))}</p>${list(row({ title: t('ui.checkpointCreate'), symbol: 'save', action: 'checkpoint-create', disabled: !configReady(s) }) + row({ title: t('ui.checkpointRestore'), symbol: 'history', action: 'checkpoint-restore', disabled: !configReady(s) }))}${mutation(s, 'config:checkpoint')}${mutation(s, 'config:restore-checkpoint')}`, { key: 'checkpoint' })}
     ${section('QA workspaces', list(viewRow('workspaces', 'Android workspaces', 'Separate app data for testing', 'layers')), { key: 'workspaces-link' })}
-    <details class="section disclosure" data-key="logging-settings"><summary>${e(t('ui.advancedLogging'))}${icon('chevron-down')}</summary>${settings(s, ['debug', 'verbose', 'enable_kernel_debug'])}</details>`)}`;
+    <details class="section disclosure" data-key="logging-settings"><summary>${e(t('ui.advancedLogging'))}${icon('chevron-down')}</summary>${settings(s, ['debug', 'verbose', 'enable_kernel_debug'])}</details>`)}
+    ${section(t('info.title'), list(viewRow('about', 'Kagami Mount Lab', data(s, 'meta').version || '—', 'info')), { key: 'about-link' })}`;
 }
 function lkmPage(s) {
   const lkm = data(s, 'lkm');

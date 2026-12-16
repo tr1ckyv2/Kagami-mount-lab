@@ -265,9 +265,9 @@ try {
       }
       await page.locator('[data-key="overview"]').waitFor();
       await swipe(260, 46, -140, 2);
-      assert.equal(await tab(), "modules");
+      await page.waitForFunction(() => new URL(location.href).searchParams.get("tab") === "modules");
       await swipe(126, 46, 140, 2);
-      assert.equal(await tab(), "status");
+      await page.waitForFunction(() => new URL(location.href).searchParams.get("tab") === "status");
       await swipe(260, 46, -40, 2);
       await swipe(235, 254, -10, -110);
       await swipe(374, 46, -140, 2);
@@ -291,6 +291,62 @@ try {
       assert.match(page.url(), /view=workspaces/);
     }, { touch: true });
 
+    await runCase(project, "card-swipes-slide-between-tabs-without-activating-the-card", async page => {
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await page.evaluate(() => {
+        const content = document.querySelector("#page-content");
+        const original = content.animate.bind(content);
+        window.swipeAnimations = [];
+        content.animate = (frames, options) => {
+          window.swipeAnimations.push([frames[0].transform, options.duration]);
+          return original(frames, options);
+        };
+        window.cardTaps = 0;
+        content.addEventListener("click", event => {
+          if (!event.target.closest('[data-action="boot-inventory"]')) return;
+          window.cardTaps++;
+          // Check input dispatch without calling the boot-history backend.
+          event.stopPropagation();
+        });
+      });
+      const card = page.locator(selector("boot-inventory"));
+      const cdp = await page.context().newCDPSession(page);
+      async function swipeCard() {
+        await card.scrollIntoViewIfNeeded();
+        const box = await card.boundingBox();
+        assert.ok(box);
+        const x = box.x + box.width * .76, y = box.y + box.height / 2;
+        assert.ok(await card.evaluate((el, [x, y]) => el.contains(document.elementFromPoint(x, y)), [x, y]));
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+        for (let n = 1; n <= 6; n++) {
+          await cdp.send("Input.dispatchTouchEvent", { type: "touchMove",
+            touchPoints: [{ x: x - 20 * n, y }] });
+        }
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        await page.waitForFunction(() => new URL(location.href).searchParams.get("tab") === "modules");
+        assert.equal(await page.evaluate(() => window.cardTaps), 0);
+      }
+      await swipeCard();
+      assert.deepEqual(await page.evaluate(() => window.swipeAnimations), [["translateX(28px)", 180]]);
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await navigate(page, "status");
+      await swipeCard();
+      assert.equal(await page.evaluate(() => window.swipeAnimations.length), 1);
+      await navigate(page, "status");
+      await card.click();
+      await page.waitForFunction(() => window.cardTaps === 1);
+      assert.equal(new URL(page.url()).searchParams.get("tab"), "status");
+    }, { touch: true });
+
+    await runCase(project, "touch-taps-still-open-a-card-after-swipe-support", async page => {
+      const panel = page.locator('details[data-key="status-technical"]');
+      const summary = panel.locator(":scope > summary");
+      assert.equal(await panel.evaluate(el => el.open), false);
+      await summary.tap();
+      await page.waitForFunction(() => document.querySelector('details[data-key="status-technical"]').open);
+      assert.equal(new URL(page.url()).searchParams.get("tab"), "status");
+    }, { touch: true });
+
     await runCase(project, "daily-actions-come-before-advanced-settings", async page => {
       const above = async (first, second) => assert.ok(await page.locator(first).evaluate(
         (el, selector) => Boolean(el.compareDocumentPosition(document.querySelector(selector)) & Node.DOCUMENT_POSITION_FOLLOWING), second));
@@ -309,15 +365,19 @@ try {
       const wallpaper = page.locator("#wallpaper");
       const background = () => wallpaper.evaluate(node => getComputedStyle(node).backgroundImage);
       await reveal(page, "background");
+      const artworks = new Set();
       await page.context().setOffline(true);
       for (const name of ["Tide", "Iris", "Jade", "Ember"]) {
         const choice = page.getByRole("button", { name, exact: true });
         await choice.tap();
         await page.locator(`html[data-wallpaper-preset="${name}"]`).waitFor();
         await page.getByRole("button", { name, exact: true, pressed: true }).waitFor();
-        assert.match(await background(), /gradient/);
-        assert.doesNotMatch(await background(), /url\(/);
+        const rendered = await background();
+        assert.match(rendered, /gradient/);
+        assert.match(rendered, /(?:data:image\/svg\+xml|\/wallpapers\/[^"]+\.svg)/);
+        artworks.add(rendered);
       }
+      assert.equal(artworks.size, 4, "each preset needs its own illustration");
       await page.context().setOffline(false);
       await page.reload({ waitUntil: "networkidle" });
       await page.locator('html[data-wallpaper-preset="Ember"]').waitFor();
@@ -356,6 +416,23 @@ try {
         await details.locator(":scope > summary").click();
         assert.equal(await details.evaluate(el => el.open), false, tab);
       }
+    }, { touch: true });
+
+    await runCase(project, "settings-layering-is-readable-at-mobile-widths", async page => {
+      await navigate(page, "settings");
+      const preferences = page.locator('[data-key="preferences"] > .row-list');
+      const appearance = page.locator('[data-key="preferences"] [data-key="theme"]');
+      for (const width of [320, 390, 600]) {
+        await page.setViewportSize({width, height: 820});
+        await assertNoOverflow(page);
+        assert.equal(await preferences.evaluate(el => getComputedStyle(el).borderRadius), "16px");
+        assert.equal(await appearance.locator(".row-symbol").evaluate(el => getComputedStyle(el).backgroundColor), "rgba(0, 0, 0, 0)");
+        assert.ok(await appearance.evaluate(el => el.getBoundingClientRect().height >= 48));
+      }
+      await page.evaluate(() => { document.documentElement.dataset.contrast = "high"; });
+      assert.equal(await preferences.evaluate(el => getComputedStyle(el).backdropFilter), "none");
+      await appearance.tap();
+      await page.locator("#editor").waitFor();
     }, { touch: true });
 
     await runCase(project, "local-background", async (page) => {
@@ -473,7 +550,7 @@ try {
     });
 
     await runCase(project, "rendered-glass-surfaces", async (page) => {
-      async function checkGlass(selector, min = 0.19, max = 0.23) {
+      async function checkGlass(selector, min = 0.19, max = 0.23, insetRim = true) {
         const style = await page.locator(selector).first().evaluate(el => {
           const css = getComputedStyle(el);
           // Resolve either rgba() or color() serialization to a pixel.
@@ -485,7 +562,8 @@ try {
         });
         assert.ok(style.alpha >= min && style.alpha <= max, selector + " alpha " + style.alpha);
         assert.match(style.filter, /blur\(.+\) saturate\(/, selector);
-        assert.match(style.shadow, /inset/, selector);
+        if (insetRim) assert.match(style.shadow, /inset/, selector);
+        else assert.equal(style.shadow, "none", selector);
       }
       for (const colorScheme of ["light", "dark"]) {
         await page.emulateMedia({ colorScheme });
@@ -496,8 +574,8 @@ try {
         await checkGlass(".module-row");
         assert.equal(await page.locator("#module-results .row-list").evaluate(el => getComputedStyle(el).backdropFilter), "none");
         await navigate(page, "settings");
-        await checkGlass('[data-key="settings-advanced"]');
-        await checkGlass('[data-key="preferences"] .row-list');
+        await checkGlass('[data-key="settings-advanced"]', 0.92, 0.96, false);
+        await checkGlass('[data-key="preferences"] .row-list', 0.92, 0.96, false);
         await page.locator('[data-action="preference"][data-key="theme"]').click();
         await checkGlass("#editor[open]", 0.81, 0.85);
         await page.keyboard.press("Escape");

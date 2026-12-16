@@ -817,23 +817,28 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 /* Local matte presets. Swatches and the live backdrop share the same palette. */
 :root, .gallery button {
   --matte-art:
+    var(--matte-illustration, none),
     radial-gradient(ellipse at 78% 7%, var(--matte-top) 0%, transparent 67%),
     radial-gradient(ellipse at 0% 90%, var(--matte-bottom) 0%, transparent 70%),
     linear-gradient(152deg, var(--matte-base) 43%, var(--matte-floor) 100%);
 }
 :is([data-wallpaper-preset=Tide], .gallery [data-name=Tide]) {
+  --matte-illustration: url("./wallpapers/tide.svg");
   --matte-top: light-dark(#c9d4e0, #3a4a60); --matte-bottom: light-dark(#a3b7cb, #222d42);
   --matte-base: light-dark(#dbe0e6, #303a49); --matte-floor: light-dark(#b1bfce, #19232e);
 }
 :is([data-wallpaper-preset=Iris], .gallery [data-name=Iris]) {
+  --matte-illustration: url("./wallpapers/iris.svg");
   --matte-top: light-dark(#d6cbdc, #524560); --matte-bottom: light-dark(#b1a6c7, #2e293d);
   --matte-base: light-dark(#ded8e3, #403748); --matte-floor: light-dark(#bbb1c7, #231e2c);
 }
 :is([data-wallpaper-preset=Jade], .gallery [data-name=Jade]) {
+  --matte-illustration: url("./wallpapers/jade.svg");
   --matte-top: light-dark(#c4d1c7, #46574d); --matte-bottom: light-dark(#9fb4a7, #233a36);
   --matte-base: light-dark(#d8ded7, #35423d); --matte-floor: light-dark(#adbbad, #202d29);
 }
 :is([data-wallpaper-preset=Ember], .gallery [data-name=Ember]) {
+  --matte-illustration: url("./wallpapers/ember.svg");
   --matte-top: light-dark(#dfc6b9, #5a493f); --matte-bottom: light-dark(#c4a99b, #41302c);
   --matte-base: light-dark(#e3d6ca, #473b35); --matte-floor: light-dark(#c4b5a8, #302723);
 }
@@ -869,4 +874,93 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
   box-shadow: none;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
+}
+
+/* Cards accept horizontal swipes without giving up native scroll or zoom. */
+.workspace :is(.list-row, .setting-row, .disclosure > summary) {
+  touch-action: pan-y pinch-zoom;
+}
+
+/* Matte art provides character; the UI above it should stay calm. */
+:root[data-wallpaper-preset]:not([data-contrast=high]) {
+  --shell-surface: color-mix(in srgb, var(--md-sys-color-surface-container) 83%, var(--matte-base));
+}
+:root[data-wallpaper-preset]:not([data-contrast=high]) .page-heading h1 {
+  background: none;
+  box-shadow: none;
+  padding-inline: 0;
+}
+:root[data-wallpaper-preset]:not([data-contrast=high]) .runtime-overview:not(.danger) {
+  background: color-mix(in srgb, var(--shell-surface) 88%, transparent);
+  color: var(--md-sys-color-on-surface);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--glass-rim);
+}
+:root[data-wallpaper-preset] .runtime-overview:not(.danger)::after { display: none; }
+:root[data-wallpaper-preset] .runtime-overview:not(.danger) .runtime-symbol {
+  color: var(--md-sys-color-primary);
+  background: var(--md-sys-color-secondary-container);
+  border-color: transparent;
+  box-shadow: none;
+}
+
+/* Mobile settings: an inset panel per group, unboxed icons and a common grid. */
+#page-content:has(> [data-key="preferences"]) {
+  --settings-panel: var(--shell-surface);
+  --settings-line: color-mix(in srgb, var(--md-sys-color-outline-variant) 66%, transparent);
+}
+#page-content:has(> [data-key="preferences"]) > .section { margin-block-start: 18px; }
+#page-content:has(> [data-key="preferences"]) > .section:first-child { margin-block-start: 0; }
+#page-content:has(> [data-key="preferences"]) > .section > .section-heading {
+  min-height: 28px;
+  margin-block-end: 8px;
+  padding-inline: 2px;
+}
+:root:not([data-contrast=high]) #page-content:has(> [data-key="preferences"]) > .section > .section-heading h2 {
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: 16px;
+  font-weight: 650;
+}
+#page-content:has(> [data-key="preferences"]) > .section > :is(.row-list, .info-list),
+#page-content > [data-key="settings-advanced"] {
+  border-radius: 16px;
+  border: 1px solid var(--settings-line);
+  box-shadow: none;
+  background: var(--settings-panel);
+  background: color-mix(in srgb, var(--settings-panel) 94%, transparent);
+}
+#page-content:has(> [data-key="preferences"]) > .section > .row-list > .list-row {
+  min-block-size: 60px;
+  padding: 12px clamp(11px, 3.2vw, 18px);
+  gap: clamp(8px, 2.7vw, 14px);
+  border-radius: 0;
+}
+#page-content:has(> [data-key="preferences"]) > .section > .row-list > .list-row > .row-symbol {
+  inline-size: 30px;
+  block-size: 32px;
+  flex-basis: 30px;
+  color: var(--md-sys-color-primary);
+  background: transparent;
+}
+#page-content:has(> [data-key="preferences"]) > .section > .row-list > .list-row .row-copy strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+#page-content:has(> [data-key="preferences"]) > .section > .row-list > .list-row .row-copy small {
+  line-height: 1.4;
+  color: var(--md-sys-color-on-surface-variant);
+}
+#page-content:has(> [data-key="preferences"]) .background-swatch { border-radius: 8px; }
+#page-content:has(> [data-key="preferences"]) .background-options { padding: 12px 14px; }
+#page-content:has(> [data-key="preferences"]) .background-copy { gap: 10px; }
+:root[data-contrast=high] #page-content:has(> [data-key="preferences"]) > .section > .row-list > .list-row .row-copy small {
+  color: var(--md-sys-color-on-surface);
+}
+:root:not([data-contrast=high]) #page-content > [data-key="diagnose-export"] > .supporting {
+  margin: 0 0 8px;
+  padding: 0 2px;
+  background: transparent;
+  box-shadow: none;
 }

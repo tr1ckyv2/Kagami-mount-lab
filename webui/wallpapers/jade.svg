@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 900" preserveAspectRatio="xMidYMid slice">
+ <defs><pattern id="paper" width="44" height="44" patternUnits="userSpaceOnUse"><circle cx="6" cy="5" r="0.85" fill="#514b49"/><circle cx="22" cy="19" r="0.45" fill="#514b49"/><circle cx="33" cy="5" r="0.45" fill="#e4d9ca"/><circle cx="2" cy="4" r="0.65" fill="#e4d9ca"/><circle cx="37" cy="40" r="0.45" fill="#e4d9ca"/><circle cx="0" cy="28" r="0.45" fill="#e4d9ca"/><circle cx="41" cy="41" r="0.85" fill="#514b49"/><circle cx="26" cy="24" r="0.45" fill="#514b49"/><circle cx="6" cy="38" r="0.65" fill="#888079"/><circle cx="25" cy="19" r="0.65" fill="#e4d9ca"/><circle cx="18" cy="34" r="0.45" fill="#888079"/><circle cx="18" cy="40" r="0.45" fill="#888079"/><circle cx="15" cy="4" r="0.45" fill="#888079"/><circle cx="14" cy="43" r="0.65" fill="#888079"/><circle cx="25" cy="43" r="0.65" fill="#e4d9ca"/><circle cx="4" cy="14" r="0.85" fill="#e4d9ca"/><circle cx="3" cy="0" r="0.65" fill="#e4d9ca"/><circle cx="11" cy="0" r="0.65" fill="#514b49"/><circle cx="34" cy="20" r="0.85" fill="#514b49"/><circle cx="35" cy="18" r="0.65" fill="#514b49"/><circle cx="9" cy="25" r="0.65" fill="#e4d9ca"/><circle cx="29" cy="30" r="0.85" fill="#514b49"/><circle cx="41" cy="23" r="0.45" fill="#888079"/><circle cx="9" cy="21" r="0.85" fill="#888079"/><circle cx="16" cy="12" r="0.85" fill="#514b49"/><circle cx="14" cy="39" r="0.45" fill="#514b49"/><circle cx="27" cy="6" r="0.85" fill="#888079"/><circle cx="36" cy="23" r="0.45" fill="#888079"/><circle cx="36" cy="34" r="0.45" fill="#888079"/><circle cx="30" cy="23" r="0.45" fill="#514b49"/><circle cx="26" cy="42" r="0.45" fill="#e4d9ca"/><circle cx="3" cy="22" r="0.65" fill="#888079"/><circle cx="33" cy="6" r="0.45" fill="#e4d9ca"/><circle cx="33" cy="33" r="0.45" fill="#888079"/></pattern></defs>
+ <circle cx="108" cy="278" r="58" fill="#a1ad96" opacity=".35"/>
+<path d="M-40 548L77 404 135 452 239 264 285 333 378 381 461 493V926H-40Z" fill="#728c7b" opacity=".52"/>
+<path d="M-40 620L107 473 165 526 222 411 294 448 377 358 462 513V926H-40Z" fill="#577865" opacity=".53"/>
+<path d="M-40 670Q87 454 198 597T457 547V936H-40Z" fill="#405f50" opacity=".64"/>
+<path d="M-37 762Q90 555 224 722T493 671V933H-37Z" fill="#345348" opacity=".64"/>
+<path d="M149 925Q209 824 325 799Q382 788 402 756Q321 781 268 774Q200 761 132 799Q66 837 39 930Z" fill="#8da29a" opacity=".4"/>
+<g stroke="#a6b6a5" opacity=".38" stroke-width="1.4" fill="none">
+ <path d="M-24 680Q88 496 204 622T448 579"/><path d="M-25 704Q92 522 208 653T448 601"/><path d="M-25 742Q87 554 217 686T448 631"/>
+</g>
+ <path d="M0 0H420V900H0Z" fill="url(#paper)" opacity=".28"/>
+</svg>

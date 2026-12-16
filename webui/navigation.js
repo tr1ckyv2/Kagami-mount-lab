@@ -104,11 +104,15 @@ export function createNavigation({ onRoute, onDialogBack }) {
 
 // Touch navigation uses the same route and scroll restoration as the dock.
 export function installTabSwipe(scroller, navigation, blocked) {
-  const reserved = 'a, button, input, textarea, select, label, summary, pre, [contenteditable], [role="button"], [role="switch"], md-switch, md-icon-button, md-filled-button, md-filled-tonal-button, md-text-button';
-  let gesture;
+  // Cards and disclosure summaries are valid swipe surfaces. Leave real
+  // editors, switches, sliders and selectable terminal text to the browser.
+  const reserved = 'input, textarea, select, pre, [contenteditable], [role="switch"], [role="slider"], md-switch';
+  let gesture, transition, swipeClickUntil = 0;
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const clear = () => { gesture = undefined; };
   scroller.addEventListener('touchstart', event => {
     clear();
+    swipeClickUntil = 0;
     if (event.touches.length !== 1 || navigation.route.view || blocked() || event.target.closest(reserved)) return;
     const { identifier, clientX, clientY } = event.touches[0];
     // Leave the system Back gesture alone at either physical edge.
@@ -137,8 +141,27 @@ export function installTabSwipe(scroller, navigation, blocked) {
     const direction = scroller.ownerDocument.documentElement.dir === 'rtl' ? -1 : 1;
     const index = TABS.findIndex(tab => tab.id === start.route.tab);
     const next = TABS[index + (dx < 0 ? direction : -direction)];
-    if (next) navigation.tab(next.id);
+    if (!next) return;
+    // Only suppress a compatibility click from this gesture. The next
+    // touch is independent, and keyboard and mouse clicks still work.
+    swipeClickUntil = performance.now() + 450;
+    navigation.tab(next.id);
+    if (navigation.route.tab !== next.id) return;
+    transition?.cancel();
+    if (reducedMotion.matches || scroller.ownerDocument.documentElement.dataset.motion === 'reduced') return;
+    const content = scroller.querySelector('#page-content');
+    const offset = dx < 0 ? 28 : -28;
+    transition = content?.animate?.([
+      { transform: `translateX(${offset}px)`, opacity: .78 },
+      { transform: 'translateX(0)', opacity: 1 },
+    ], { duration: 180, easing: 'cubic-bezier(.2,.75,.25,1)' });
   }, { passive: true });
+  scroller.addEventListener('click', event => {
+    if (performance.now() >= swipeClickUntil || event.detail === 0 ||
+      event.sourceCapabilities?.firesTouchEvents === false) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }, { capture: true });
 }
 
 // Native scrolling stays in the workspace. Only the page stretches at its edges.
