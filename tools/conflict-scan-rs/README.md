@@ -133,3 +133,10 @@ c++ -std=c++17 -DKAGAMI_RUST_STORAGE_SUMMARY=1 -Isrc \
   -pthread -ldl -lm -o /tmp/kagami-storage-fixture
 /tmp/kagami-storage-fixture
 ```
+
+The same opt-in archive uses Rust for the existing full-allocation block
+estimate, preserving the native verdicts for unknown block size, exact
+capacity and rounded-up requests. This arithmetic is still used only by the
+existing full-allocation fallback; it is not a space reservation and does
+not change the sparse or image creation commands. The storage fixture
+compares native and Rust decisions over 1,331 integer input combinations.

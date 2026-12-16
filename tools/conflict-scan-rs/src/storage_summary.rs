@@ -29,6 +29,25 @@ fn wide(value: impl Into<u64>) -> u64 {
     value.into()
 }
 
+#[no_mangle]
+pub extern "C" fn kagami_full_allocation_capacity(
+    bytes: u64,
+    block_size: u64,
+    free_blocks: u64,
+) -> u32 {
+    let Some(whole) = bytes.checked_div(block_size) else {
+        return 0; // Unknown.
+    };
+    // For size 1 the remainder is zero; otherwise the quotient has
+    // room for the round-up. No block count or capacity multiplication.
+    let required = whole + u64::from(bytes % block_size != 0);
+    if required <= free_blocks {
+        1
+    } else {
+        2
+    }
+}
+
 /// Query only the path already selected by the C++ storage command.
 ///
 /// # Safety
@@ -56,6 +75,18 @@ pub unsafe extern "C" fn kagami_read_storage_numbers(target: *const c_char) -> S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn allocation_estimate_preserves_unknown_exact_and_round_up() {
+        let estimate = kagami_full_allocation_capacity;
+        assert_eq!(estimate(1, 0, 0), 0);
+        assert_eq!(estimate(0, 1, 0), 1);
+        assert_eq!(estimate(8192, 4096, 2), 1);
+        assert_eq!(estimate(8193, 4096, 2), 2);
+        assert_eq!(estimate(u64::MAX, 2, u64::MAX / 2), 2);
+        assert_eq!(estimate(u64::MAX, 1, u64::MAX), 1);
+        assert_eq!(estimate(u64::MAX, u64::MAX, 1), 1);
+    }
 
     #[test]
     fn expected_unsigned_math_for_empty_reserved_and_wrapped_capacity() {

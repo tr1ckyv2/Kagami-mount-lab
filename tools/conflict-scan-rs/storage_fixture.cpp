@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "core/storage_summary.hpp"
+#include "mount/storage_capacity.hpp"
 
 #include <cassert>
 #include <cstddef>
@@ -25,6 +26,20 @@ int main() {
             const auto used = total > avail ? total - avail : 0;
             assert(actual.total == total && actual.avail == avail && actual.used == used);
             assert(actual.percent == (total ? (used * 100ULL) / total : 0));
+        }
+    }
+    using kagami::mount::storage::check_full_allocation_capacity;
+    using kagami::mount::storage::full_allocation_capacity;
+    // Pure integer inputs: no image is opened or allocated for this test.
+    constexpr std::uint64_t values[] = {
+        0, 1, 2, 4095, 4096, 4097, 8192, 8193, UINT64_MAX / 2, UINT64_MAX - 1, UINT64_MAX,
+    };
+    for (auto bytes : values) {
+        for (auto block : values) {
+            for (auto free : values) {
+                assert(check_full_allocation_capacity(bytes, block, free) ==
+                       full_allocation_capacity(bytes, block, free));
+            }
         }
     }
 }

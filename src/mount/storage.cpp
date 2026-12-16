@@ -92,9 +92,9 @@ bool make_ext4_image(const std::string& img, int size_mb) {
         const auto parent = fs::path(img).parent_path();
         struct statvfs capacity{};
         if (size_mb > 0 && statvfs(parent.empty() ? "." : parent.c_str(), &capacity) == 0 &&
-            full_allocation_capacity(static_cast<std::uint64_t>(size_mb) * 1024 * 1024,
-                                     capacity.f_frsize,
-                                     capacity.f_bfree) == Capacity::Insufficient) {
+            check_full_allocation_capacity(static_cast<std::uint64_t>(size_mb) * 1024 * 1024,
+                                           capacity.f_frsize,
+                                           capacity.f_bfree) == Capacity::Insufficient) {
             mlog("storage: insufficient free blocks for full ext4 image allocation (" + size + ")",
                  logging::Level::Error);
             return false;
