@@ -145,3 +145,11 @@ prototype lowered median per-process peak RSS from 13,912 to 11,264 KiB
 but raised median runtime from 80.3 to 96.9 ms. The compact index was not
 adopted; production and the offline sort strategy are unchanged. These
 are host measurements, not Android results.
+
+### Standalone Android Hosts linker helper
+
+The Hosts CLI has a [separate Android build command](../tools/hosts-normalize/README.md#standalone-android-arm64-build)
+at API 26. Its tests cover accepting the intended ELF shape, rejecting
+a host/wrong-loader binary, and not publishing on failure. They use a
+controlled Cargo fixture and real ELF inspection. An actual NDK link,
+physical-device run and comparison with Android Awk/sort are still open.

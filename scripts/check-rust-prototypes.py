@@ -41,6 +41,7 @@ def main():
 
         release = target / "release"
         hosts = release / "kagami-hosts-normalize"
+        compare("hosts-normalize", "test_build_android.py")
         compare("hosts-normalize", "compare.py", hosts, "--trials", "1")
         compare("hosts-normalize", "compare.py", hosts, "--sorted", "--trials", "1")
         compare("hosts-normalize", "compare-merge.py", hosts, "--trials", "1")
@@ -56,7 +57,7 @@ def main():
                 release / "kagami-mountinfo-audit", "--trials", "1")
         compare("mountinfo-audit", "compare_children.py", release / "kagami-mount-children")
 
-    print("All five offline Rust prototypes and eight parity checks passed.")
+    print("All five offline Rust prototypes, Android build helper fixtures and eight parity checks passed.")
 
 
 if __name__ == "__main__":

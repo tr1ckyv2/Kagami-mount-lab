@@ -81,3 +81,27 @@ python3 tools/hosts-normalize/compare-merge.py \
 
 The comparison uses the `LC_ALL=C sort -m -u` fast path and synthetic saved
 inputs, not a feed refresh, Android run or module startup.
+
+## Standalone Android ARM64 build
+
+On a machine with the Rust ARM64 Android target installed and a working
+[Android NDK](https://developer.android.com/ndk/guides/other_build_systems),
+build only this CLI (not the Kagami module):
+
+```sh
+python3 tools/hosts-normalize/build-android.py \
+  --ndk "$ANDROID_NDK" --output /tmp/kagami-hosts-normalize-arm64
+```
+
+The helper uses the NDK linker at Android API 26 (the module's native
+API floor) and runs Cargo offline with the lockfile. It checks the
+resulting ELF is ARM64 PIE with the Android loader before writing the
+new output file. It never replaces an existing output. The regression
+suite checks the helper's failure and publication paths with controlled
+Cargo and real ELF inspection; that is not an NDK build or a device run.
+
+The executable reads a saved snapshot on standard input and writes only
+to standard output. For first device measurements, use saved feed copies
+and temporary files rather than the active module's cache. Compare exact
+bytes and exit status against the device's Awk/sort, and discard the entire
+candidate output on an error. The module does not invoke this executable.
