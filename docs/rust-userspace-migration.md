@@ -221,3 +221,13 @@ parity oracle; there is no runtime Python fallback or wrapper. The benchmark
 uses the Rust-reported scan time and optionally records full CLI process time.
 Old Python benchmark baselines are intentionally rejected by schema 2. This
 replaces the offline tool only, not the Android controller's live module scan.
+
+### Direct Hosts settings parser cutover
+
+The optional Rust engine now owns the manual entry format and the exact
+allow/deny format in the existing save paths. It also parses saved manual
+entries when preparing the ordinary Hosts payload. Rootless end-to-end tests
+compare case folding, order, deduplication, address validation, both distinct
+grammars and rejection behavior with the actual previous Awk transforms.
+Failure never replaces a saved rules file. Android linking/device tests and
+the final priority merge remain separate work; the normal package is unchanged.

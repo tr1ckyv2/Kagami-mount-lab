@@ -191,6 +191,19 @@ stage_feed_rows() {
     fi
     return 0
 }
+exact_domains() (
+    helper=${0%/*}/bin/kagami-hosts-normalize
+    if [ "${KAGAMI_HOSTS_ENGINE:-legacy}" = rust ] &&
+        [ -f "$helper" ] && [ -x "$helper" ] && [ ! -L "$helper" ] &&
+        command -v timeout >/dev/null 2>&1; then
+        exec timeout -k 1 3 "$helper" --exact-domains-v1
+    fi
+    LC_ALL=C awk 'NF {
+            h=tolower($0); if(length(h)>253 || h !~ /[.]/ || h ~ /^[0-9.]+$/) exit 1
+            n=split(h,a,"[.]"); for(i=1;i<=n;i++) if(length(a[i])>63 || a[i]!~/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/) exit 1
+            if(!seen[h]++) print h
+        }'
+)
 refresh_source() {
     reason=disk
     source_url=$1; cached=$2; work=$3
@@ -330,11 +343,8 @@ case "${1:-}" in
         mkdir -p "$base"
         tmp=$(mktemp "$base/.domains.XXXXXX")
         trap 'rm -f "$tmp"' EXIT
-        printf '%s\n' "$2" | LC_ALL=C awk 'NF {
-            h=tolower($0); if(length(h)>253 || h !~ /[.]/ || h ~ /^[0-9.]+$/) exit 1
-            n=split(h,a,"[.]"); for(i=1;i<=n;i++) if(length(a[i])>63 || a[i]!~/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/) exit 1
-            if(!seen[h]++) print h
-        }' > "$tmp" || { echo "Enter one exact domain per line." >&2; exit 1; }
+        printf '%s\n' "$2" | exact_domains > "$tmp" ||
+            { echo "Enter one exact domain per line." >&2; exit 1; }
         mv "$tmp" "$file" ;;
     list) sources ;;
     save)

@@ -159,3 +159,18 @@ runs. No more Rust attempts are made in that refresh. The default remains
 legacy, and the optional comparison mode is ignored while Rust-first is
 selected. Neither an Android-linked helper nor the new path is enabled by
 the normal package. Set the engine back to legacy to bypass it entirely.
+
+### Rust-first manual Hosts rules
+
+The same branch-only engine choice, `KAGAMI_HOSTS_ENGINE=rust`, routes
+manual Hosts entries and exact allow/deny lists through Rust when the module's
+test helper and timeout command are available. The parser retains insertion
+order, removes duplicate rows, and keeps the existing distinct input
+grammars: manual entries may map a domain to IPv4/loopback, while allow and
+deny require one exact domain per line.
+
+It validates the whole input before writing rows. If the helper is absent,
+the legacy parser is selected before reading input. If a selected helper
+fails or rejects a list, the existing saved settings remain unchanged. This
+does not change DNS, precedence between rules, payload publication or mount
+handling. The Android helper is not included or enabled by default.

@@ -64,6 +64,28 @@ fn main() -> ExitCode {
         Some(flag) if (flag == "--sorted" || flag == "--feed-sort-v1") && args.next().is_none() => {
             normalize_sorted(io::stdin().lock(), BufWriter::new(io::stdout().lock()))
         }
+        Some(flag)
+            if (flag == "--manual-entries-v1" || flag == "--exact-domains-v1")
+                && args.next().is_none() =>
+        {
+            use kagami_hosts_normalize::manual::{normalize_rules, Kind};
+            let kind = if flag == "--manual-entries-v1" {
+                Kind::ManualEntries
+            } else {
+                Kind::ExactDomains
+            };
+            return match normalize_rules(
+                io::stdin().lock(),
+                BufWriter::new(io::stdout().lock()),
+                kind,
+            ) {
+                Ok(_) => ExitCode::SUCCESS,
+                Err(_) => {
+                    eprintln!("Invalid Hosts rules or output failure.");
+                    ExitCode::from(1)
+                }
+            };
+        }
         Some(flag) if flag == "--merge-sorted" => merge_files(args),
         #[cfg(unix)]
         Some(flag) if flag == "--stage-sorted" => stage_files(args),

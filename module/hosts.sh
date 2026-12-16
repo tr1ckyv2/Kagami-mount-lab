@@ -56,7 +56,13 @@ conflict() {
     return 0
 }
 # A bare domain blocks ads. An explicit IPv4 address or ::1 maps a hostname.
-entries() {
+entries() (
+    helper=${0%/*}/bin/kagami-hosts-normalize
+    if [ "${KAGAMI_HOSTS_ENGINE:-legacy}" = rust ] &&
+        [ -f "$helper" ] && [ -x "$helper" ] && [ ! -L "$helper" ] &&
+        command -v timeout >/dev/null 2>&1; then
+        exec timeout -k 1 3 "$helper" --manual-entries-v1
+    fi
     LC_ALL=C awk '
         { sub(/\r$/, ""); if (!NF) next
           host=tolower($NF)
@@ -70,7 +76,7 @@ entries() {
           }
           if (!seen[ip " " host]++) print ip,host
         }'
-}
+)
 case "${1:-}" in
     inspect-domain|inspect-domain-why)
         [ "$#" -eq 2 ] || fail 'Enter a single domain.'
