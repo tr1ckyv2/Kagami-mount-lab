@@ -89,3 +89,28 @@ python3 "$p/test_partition_discovery.py" /tmp/kagami-partition-legacy /tmp/kagam
 With 1,400 synthetic modules, both engines agreed and the host medians were
 40.1 ms (C++) and 21.9 ms (Rust), five measured runs with one warmup per engine.
 That does not establish an Android-device speedup.
+
+## Optional diagnostic log rotation
+
+With the same archive, `KAGAMI_RUST_LOG_ROTATION` uses Rust for the durable
+`P`/ `R` boot journal and file rotation. The existing C++ caller still owns
+the diagnostics opt-in, private-directory preparation, advisory lock and
+line formatting; default builds still use the C++ rotation. Rust returns an
+append-only file descriptor to the existing writer. The journal preserves
+the old inode across recovery from an interrupted rotation; symlinks,
+hardlinks and nonregular files cannot serve as the active log or marker.
+No logging rule, mount behavior, or privacy default changes.
+
+```sh
+p=tools/conflict-scan-rs
+cargo build --locked --release --manifest-path "$p/Cargo.toml"
+sources="src/core/log.cpp src/core/runtime.cpp src/core/config.cpp src/core/flat_json.cpp src/core/json_value.cpp"
+c++ -O2 -std=c++17 -Isrc -Iinclude "$p/log_rotation_fixture.cpp" $sources -o /tmp/log-cpp
+c++ -O2 -std=c++17 -DKAGAMI_RUST_LOG_ROTATION=1 -Isrc -Iinclude \
+  "$p/log_rotation_fixture.cpp" $sources "$p/target/release/libkagami_conflict_scan.a" \
+  -ldl -lm -pthread -o /tmp/log-rust
+python3 "$p/test_log_rotation.py" /tmp/log-cpp /tmp/log-rust
+```
+
+The rootless fixture covers same-boot idempotence, simulated interruptions on
+both sides of the rename, opt-in, and rejected hardlinked or nonregular files.

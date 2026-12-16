@@ -1,6 +1,9 @@
 #include "core/log.hpp"
 #include "core/directory.hpp"
 #include "core/runtime.hpp"
+#if defined(KAGAMI_RUST_LOG_ROTATION)
+#include "core/rust_log_rotation.hpp"
+#endif
 
 #include <fcntl.h>
 #include <sys/file.h>
@@ -37,11 +40,13 @@ bool diagnostics_enabled() noexcept {
     struct stat st{};
     return lstat(marker.c_str(), &st) == 0 && S_ISREG(st.st_mode) && st.st_nlink == 1;
 }
+#if !defined(KAGAMI_RUST_LOG_ROTATION)
 struct Rotation {
     std::string boot;
     char phase = 'R';
     unsigned long long device = 0, inode = 0;
 };
+#endif
 bool write_all(int fd, const std::string& text) {
     size_t offset = 0;
     while (offset < text.size()) {
@@ -67,6 +72,25 @@ bool regular(int fd) {
     }
     return true;
 }
+#if defined(KAGAMI_RUST_LOG_ROTATION)
+bool prepare_locked(const std::string& path, const std::string& boot, std::string& error,
+                    Fd& ready) {
+    if (boot.empty() || boot.find_first_of(" \r\n\t") != std::string::npos) {
+        error = "boot identity unavailable";
+        errno = EINVAL;
+        return false;
+    }
+    int fd = -1;
+    const int result = kagami_prepare_diagnostic_log(mount::conflict_bytes(path),
+                                                       mount::conflict_bytes(boot), &fd);
+    if (result != 0) {
+        errno = result;
+        return false;
+    }
+    ready = Fd(fd);
+    return true;
+}
+#else
 bool save_rotation(const std::string& path, const Rotation& state) {
     std::string temporary = path + ".tmp.XXXXXX";
     const Fd file{mkostemp(temporary.data(), O_CLOEXEC)};
@@ -138,6 +162,7 @@ bool prepare_locked(const std::string& path, const std::string& boot, std::strin
     ready = std::move(file);
     return true;
 }
+#endif
 const char* name(Level level) {
     switch (level) {
     case Level::Debug:
