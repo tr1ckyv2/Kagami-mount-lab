@@ -701,12 +701,12 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
   margin-block-start: 16px;
 }
 :root:not([data-contrast=high])[data-blur=on] #page-content:has(> [data-key="feature-diagnostics"]) > .section {
-  background: color-mix(in srgb, var(--feature-color) 72%, transparent);
+  background: color-mix(in srgb, var(--feature-color) 70%, transparent);
   border-color: var(--glass-edge);
   box-shadow: var(--glass-rim);
 }
 :root:not([data-contrast=high])[data-blur=on] [data-key="feature-advanced"] > .disclosure-body > .section {
-  background: color-mix(in srgb, var(--md-sys-color-surface-container) 40%, transparent);
+  background: color-mix(in srgb, var(--md-sys-color-surface-container) 38%, transparent);
   border: 1px solid var(--glass-edge);
   box-shadow: var(--glass-rim);
   border-radius: 18px;
