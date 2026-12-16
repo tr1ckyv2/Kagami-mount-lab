@@ -37,7 +37,7 @@ A KernelSU metamodule powered by **Kasumi Next’s kernel-level VFS engine** for
 
 ### Theme and wallpaper attribution
 
-- **Liquid Glass V2:** Design inspiration credit to [LyraVoid / FinaSU](https://github.com/LyraVoid/FinaSU). Kagami adapted the glass surfaces, blur and navigation for its WebUI. See [FinaSU’s source-code license](https://github.com/LyraVoid/FinaSU#license) for the scope of the upstream code terms.
+- **WebUI history:** Early versions referenced the Night Sky Glass theme shared by [LyraVoid / FinaSU](https://github.com/LyraVoid/FinaSU). The current Dusk Basin default uses its own palette, glass surface treatments and wallpaper. Third-party library notices remain separate.
 - **Dusk Basin wallpaper** ([SVG source](./webui/wallpapers/dusk-basin.svg)): Original Kagami Mount Lab illustration, covered by [Apache-2.0](./LICENSE). It replaces the previously bundled Night Sky image. User-supplied wallpaper support is unchanged.
 
 ## License
