@@ -44,7 +44,7 @@ std::string g_last_error;
 UnloadStatus g_unload_status;
 std::string g_ready_unload_instance;
 
-constexpr const char* kModuleName = "kasumi_lkm";
+constexpr const char* kModuleName = "kasumi_next_lkm";
 
 fs::path legacy_autoload_file() {
     return runtime_data_dir() / "lkm_autoload";
@@ -143,7 +143,7 @@ std::string module_instance_token() {
 #if defined(__linux__)
     // Older modules expose the token through sysfs, including after READY.
     const std::string legacy_nonce =
-        read_first_line("/sys/module/kasumi_lkm/parameters/kasumi_owner_nonce");
+        read_first_line("/sys/module/kasumi_next_lkm/parameters/kasumi_owner_nonce");
     if (!legacy_nonce.empty()) {
         return owner_token_for_nonce(legacy_nonce);
     }
@@ -325,7 +325,7 @@ bool finit_module_load(const std::string& path, const char* params) {
         return true;
     }
     if (saved_errno == EEXIST) {
-        set_error("kasumi_lkm was loaded concurrently; ownership was not acquired");
+        set_error("kasumi_next_lkm was loaded concurrently; ownership was not acquired");
         return false;
     }
     const std::string finit_error = "finit_module " + path + ": " + std::strerror(saved_errno);
@@ -374,7 +374,7 @@ bool finit_module_load(const std::string& path, const char* params) {
         return true;
     }
     if (init_errno == EEXIST) {
-        set_error("kasumi_lkm was loaded concurrently; ownership was not acquired");
+        set_error("kasumi_next_lkm was loaded concurrently; ownership was not acquired");
         return false;
     }
     const std::string init_error = "init_module " + path + ": " + std::strerror(init_errno);
@@ -529,10 +529,10 @@ std::string find_asset(const std::string& requested_kmi) {
     const std::string kmi = requested_kmi.empty() ? current_kmi() : requested_kmi;
     std::vector<std::string> names;
     if (valid_kmi(kmi)) {
-        names.push_back(kmi + arch_suffix() + "_kasumi_lkm.ko");
+        names.push_back(kmi + arch_suffix() + "_kasumi_next_lkm.ko");
     }
-    names.push_back(arch_suffix() + "_kasumi_lkm.ko");
-    names.push_back("kasumi_lkm.ko");
+    names.push_back(arch_suffix() + "_kasumi_next_lkm.ko");
+    names.push_back("kasumi_next_lkm.ko");
     for (const auto& dir : asset_directories()) {
         for (const auto& name : names) {
             const fs::path candidate = dir / name;
@@ -548,13 +548,17 @@ std::string find_asset(const std::string& requested_kmi) {
 namespace {
 bool load_impl() {
     g_last_error.clear();
+    if (kasumi::legacy_module_loaded()) {
+        set_error("upstream kasumi_lkm is loaded; unload it before loading kasumi_next_lkm");
+        return false;
+    }
     if (kasumi::is_available()) {
         logging::write(logging::Level::Info, "lkm",
                        "Kasumi Next already available; skip module loading");
         return true;  // Kasumi may be kernel-built-in rather than an LKM.
     }
     if (is_loaded()) {
-        set_error("kasumi_lkm is present but its protocol is unavailable or incompatible");
+        set_error("kasumi_next_lkm is present but its protocol is unavailable or incompatible");
         return false;
     }
     const std::string kmi = get_kmi_override().empty() ? current_kmi() : get_kmi_override();
@@ -589,7 +593,7 @@ bool load_impl() {
     const std::string instance = module_instance_token();
     if (expected_instance.empty() || instance != expected_instance) {
         kasumi::set_connection_persistent(false);
-        set_error("loaded kasumi_lkm instance changed before ownership was acquired");
+        set_error("loaded kasumi_next_lkm instance changed before ownership was acquired");
         return false;
     }
     if (!write_file(ownership_file(), instance)) {
@@ -632,6 +636,11 @@ bool unload_impl(bool require_ownership) {
     const std::string previous_ready_instance = g_ready_unload_instance;
     g_unload_status = {};
     g_unload_status.attempted = true;
+    if (kasumi::legacy_module_loaded()) {
+        set_error("upstream kasumi_lkm is loaded; Kagami does not manage it and will not mix it "
+                  "with Kasumi Next");
+        return false;
+    }
     if (!is_loaded()) {
         g_ready_unload_instance.clear();
         kasumi::set_connection_persistent(false);
@@ -639,8 +648,8 @@ bool unload_impl(bool require_ownership) {
         fs::remove(ownership_file(), stale_ec);
         if (kasumi::is_available()) {
             (void)retain_owned_connection();
-            set_error(
-                "Kasumi Next is available without kasumi_lkm; it cannot be unloaded by Kagami");
+            set_error("Kasumi Next is available without kasumi_next_lkm; it cannot be unloaded by "
+                      "Kagami");
             return false;
         }
         return true;
@@ -682,7 +691,8 @@ bool unload_impl(bool require_ownership) {
         }
         if (require_ownership && !owns_loaded_module()) {
             kasumi::set_connection_persistent(false);
-            set_error("loaded kasumi_lkm instance changed before unload capability was acquired");
+            set_error(
+                "loaded kasumi_next_lkm instance changed before unload capability was acquired");
             errno = ESTALE;
             return false;
         }

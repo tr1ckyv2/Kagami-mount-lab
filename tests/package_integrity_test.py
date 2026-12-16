@@ -38,11 +38,11 @@ class PackageIntegrityTest(unittest.TestCase):
                 check.validate(path, release=True)
             release = {**files, "kasumi/KASUMI-NOTICE": b"notice", "kasumi/KASUMI-LICENSE-GPL-2.0": b"license"}
             for kmi in check.KMIS:
-                release[f"kasumi/{kmi}_arm64_kasumi_lkm.ko"] = b"fixture"
+                release[f"kasumi/{kmi}_arm64_kasumi_next_lkm.ko"] = b"fixture"
                 release[f"kasumi/{kmi}.revision"] = b"a" * 40
             write(release)
             check.validate(path, release=True)
-            for missing in ("dns.sh", "kasumi/KASUMI-NOTICE", "kasumi/android14-6.1_arm64_kasumi_lkm.ko"):
+            for missing in ("dns.sh", "kasumi/KASUMI-NOTICE", "kasumi/android14-6.1_arm64_kasumi_next_lkm.ko"):
                 write({name: data for name, data in release.items() if name != missing})
                 with self.assertRaises(ValueError):
                     check.validate(path, release=True)

@@ -434,7 +434,7 @@ const mockState = {
     autoload: true,
     kmi_override: "",
     detected_kmi: "android14-6.1",
-    asset: "/data/adb/modules/kagami_mount_lab/kasumi/android14-6.1_arm64_kasumi_lkm.ko",
+    asset: "/data/adb/modules/kagami_mount_lab/kasumi/android14-6.1_arm64_kasumi_next_lkm.ko",
     last_error: "",
     unload: { attempted: false, quiesce_supported: true },
   },

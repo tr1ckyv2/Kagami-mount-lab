@@ -764,7 +764,7 @@ void test_atomic_rebuild() {
     const auto payload = fixture.payload("module", "entry");
     file(target);
     file(payload);
-    require(fixture.mount({"module"}), "publish initial API 19 mapping");
+    require(fixture.mount({"module"}), "publish initial API 20 mapping");
     bool atomic = true;
     std::string error;
     require(backend::prepare_rebuild(fixture.config, error, atomic) && atomic,

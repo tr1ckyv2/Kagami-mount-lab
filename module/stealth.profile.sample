@@ -10,7 +10,7 @@
         },
         {
             "uid": 0,
-            "orig_comm": "kasumi_lkm",
+            "orig_comm": "kasumi_next_lkm",
             "masked_comm": "kworker/u8:2"
         }
     ],

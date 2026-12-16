@@ -199,6 +199,7 @@ struct PolicyUidCheck {
 VersionInfo version_info();
 bool is_available();
 bool module_loaded();
+bool legacy_module_loaded();
 void set_connection_persistent(bool persistent);
 void release_connection();
 std::string active_rules();

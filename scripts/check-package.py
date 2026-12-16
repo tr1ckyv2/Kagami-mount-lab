@@ -57,7 +57,7 @@ def validate(archive, release=False):
         if release:
             required = {"kasumi/KASUMI-NOTICE", "kasumi/KASUMI-LICENSE-GPL-2.0"}
             for kmi in KMIS:
-                required.add(f"kasumi/{kmi}_arm64_kasumi_lkm.ko")
+                required.add(f"kasumi/{kmi}_arm64_kasumi_next_lkm.ko")
                 revision = f"kasumi/{kmi}.revision"
                 if (revision not in files or names[revision].file_size > 41
                         or not re.fullmatch(rb"[0-9a-f]{40}\n?", package.read(names[revision]))):

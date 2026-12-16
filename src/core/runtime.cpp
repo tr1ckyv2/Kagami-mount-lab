@@ -73,9 +73,9 @@ fs::path runtime_daemon_lock_file() {
 }
 fs::path runtime_lkm_owner_file() {
 #if defined(KAGAMI_EMBEDDED)
-    return runtime_data_dir() / "run" / "kasumi_lkm.owner";
+    return runtime_data_dir() / "run" / "kasumi_next_lkm.owner";
 #else
-    return "/data/adb/kagami_mount_lab/run/kasumi_lkm.owner";
+    return "/data/adb/kagami_mount_lab/run/kasumi_next_lkm.owner";
 #endif
 }
 

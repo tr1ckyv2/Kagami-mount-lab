@@ -4,7 +4,7 @@ import { createStore } from '../../../webui/state.js';
 import { kernelDiagnostics as diagnose, kernelDiagnosticSummary, kernelDiagnosticExport, observeKernelCheck, protocolVersion } from '../../../webui/kernel-diagnostics.js';
 
 const online = { kasumiAvailable: true, kasumiApiReachable: true, kasumiMismatch: false,
-  kasumiExpectedApi: 19, kasumiKernelApi: 19 };
+  kasumiExpectedApi: 20, kasumiKernelApi: 20 };
 const loaded = { builtin: false, loaded: true, autoload: true, detected_kmi: 'android16-6.12' };
 const observed = data => ({ ready: true, data, error: '' });
 const pair = (system = online, lkm = loaded) => ({ system: observed(system), lkm: observed(lkm) });
@@ -16,7 +16,7 @@ test('compatibility and link require evidence; module state stays independent', 
   assert.equal(diagnose(pair(online, { builtin: true })).availability, 'builtin');
   assert.equal(diagnose(pair({ ...online, kasumiKernelApi: 18 })).link, 'mismatch');
   assert.equal(diagnose(pair({ ...online, kasumiKernelApi: undefined })).protocol, 'unknown');
-  assert.equal(diagnose(pair({ ...online, kasumiKernelApi: '19' })).protocol, 'unknown');
+  assert.equal(diagnose(pair({ ...online, kasumiKernelApi: '20' })).protocol, 'unknown');
   assert.equal(protocolVersion(65536), null);
   const unavailable = { kasumiAvailable: false, kasumiApiReachable: false };
   assert.equal(diagnose(pair(unavailable, { loaded: false, last_error: 'load error' })).link, 'load-failed');
@@ -27,7 +27,7 @@ test('compatibility and link require evidence; module state stays independent', 
 
 test('status query distinguishes unsupported protocol, reachability and missing evidence', () => {
   assert.equal(diagnose(pair()).statusQuery, 'observed');
-  assert.equal(diagnose(pair({ ...online, kasumiKernelApi: 20 })).statusQuery, 'incompatible');
+  assert.equal(diagnose(pair({ ...online, kasumiKernelApi: 21 })).statusQuery, 'incompatible');
   assert.equal(diagnose(pair({ ...online, kasumiApiReachable: false })).statusQuery, 'unavailable');
   assert.equal(diagnose(pair({ ...online, kasumiKernelApi: null })).statusQuery, 'unmeasured');
   const inputs = pair();

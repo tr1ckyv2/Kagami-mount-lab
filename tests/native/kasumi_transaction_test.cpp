@@ -27,7 +27,7 @@ struct Transaction {
     std::vector<kasumi_transaction_kstat_rule> kstat;
 };
 struct Kernel {
-    int protocol = 19;
+    int protocol = 20;
     std::uint32_t max_operations = 8;
     std::uint64_t max_bytes = 65536;
     std::uint64_t capabilities = KSM_CAP_ATOMIC_PATH_RULES | KSM_CAP_ATOMIC_SETTINGS |
@@ -73,7 +73,7 @@ int request(int fd, unsigned long command, void* argument) {
     if (command == KSM_IOC_SET_ENABLED)
         return 0;
     if (command == KSM_IOC_GET_CAPABILITIES) {
-        assert(kernel.protocol == 19);
+        assert(kernel.protocol == 20);
         if (kernel.capability_error) {
             errno = kernel.capability_error;
             return -1;
@@ -282,7 +282,7 @@ int main() {
         {PathOperation::HideXattrs, "/overlay", "", 0},
         {PathOperation::Delete, "/retired", "", 0},
     };
-    for (int version : {17, 18, 19, 20}) {
+    for (int version : {17, 18, 19, 20, 21}) {
         reset();
         kernel.protocol = version;
         const auto capabilities = control_capabilities();

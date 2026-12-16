@@ -102,8 +102,8 @@ if number "$failed" && [ "$failed" -gt 0 ]; then note WARN BOOT_BACKEND_REPORTED
 json_fields KernelModule 'loaded|builtin|available|autoload|detected_kmi' api lkm
 # This is the running module's advertised version, not the Android release or KMI.
 lkm_version=''
-if [ "$(value "$raw" loaded)" = true ] && [ -r /sys/module/kasumi_lkm/version ]; then
-  IFS= read -r lkm_version < /sys/module/kasumi_lkm/version || :
+if [ "$(value "$raw" loaded)" = true ] && [ -r /sys/module/kasumi_next_lkm/version ]; then
+  IFS= read -r lkm_version < /sys/module/kasumi_next_lkm/version || :
 fi
 case "$lkm_version" in
   ''|*[!a-zA-Z0-9._+-]*) echo 'Kernel module version=not reported' ;;

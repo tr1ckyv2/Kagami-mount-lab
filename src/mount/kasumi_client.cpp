@@ -35,24 +35,31 @@ static_assert(static_cast<std::uint32_t>(QuiesceState::Failed) == KSM_QUIESCE_ST
 static_assert(sizeof(kasumi_conflict) == 80);
 static_assert(sizeof(kasumi_conflicts_arg) == 1288);
 static_assert(sizeof(kasumi_conflict_ack_arg) == 8);
-static_assert(KSM_IOC_GET_CONFLICTS == 0x8508532eU);
-static_assert(KSM_IOC_ACK_CONFLICTS == 0x4008532fU);
+static_assert(KSM_IOC_GET_CONFLICTS == 0x8508A72eU);
+static_assert(KSM_IOC_ACK_CONFLICTS == 0x4008A72fU);
 static_assert(sizeof(kasumi_quiesce_arg) == 64);
 static_assert(sizeof(kasumi_instance_arg) == 64);
 static_assert(sizeof(kasumi_policy_check_arg) == 64);
 
 namespace {
-bool lkm_in_proc_modules() {
+bool proc_modules_contains(const char* name) {
 #if defined(__linux__) && !defined(KAGAMI_EMBEDDED)
     std::ifstream modules("/proc/modules");
     std::string line;
+    const std::size_t length = std::strlen(name);
     while (std::getline(modules, line)) {
-        if (line.compare(0, 11, "kasumi_lkm ") == 0 || line.compare(0, 11, "kasumi_lkm\t") == 0) {
+        if (line.compare(0, length, name) == 0 && (line[length] == ' ' || line[length] == '\t')) {
             return true;
         }
     }
+#else
+    (void)name;
 #endif
     return false;
+}
+
+bool lkm_in_proc_modules() {
+    return proc_modules_contains("kasumi_next_lkm");
 }
 }  // namespace
 
@@ -569,6 +576,14 @@ bool is_available() {
 
 bool module_loaded() {
     return lkm_in_proc_modules();
+}
+
+bool legacy_module_loaded() {
+#if defined(__linux__) && !defined(KAGAMI_EMBEDDED)
+    return proc_modules_contains("kasumi_lkm");
+#else
+    return false;
+#endif
 }
 
 std::string watch_instance(int event_fd) {

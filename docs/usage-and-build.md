@@ -31,7 +31,7 @@ Uninstalling and rebooting removes cached lists, staged APKs and runtime data. A
 
 ## Kasumi Next compatibility
 
-The 0.1.9 controller expects **Kasumi Next API 19**. Use a current module package and a Kasumi Next asset compatible with your device's kernel module interface (KMI). See [supported KMI targets and packaged asset details](../module/kasumi/README.md). Kasumi Next is optional; OverlayFS and Magic Mount are available where supported.
+The 0.1.9 controller expects **Kasumi Next API 20**. Use a current module package and a Kasumi Next asset compatible with your device's kernel module interface (KMI). See [supported KMI targets and packaged asset details](../module/kasumi/README.md). Kasumi Next is optional; OverlayFS and Magic Mount are available where supported.
 
 If a feature is shown as unavailable for this boot, its saved switch does not mean the feature is active. Use the Status and Kasumi Next screens to check what the running backend actually reports.
 

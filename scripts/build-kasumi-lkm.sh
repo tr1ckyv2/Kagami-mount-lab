@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Build a Kasumi API 19 LKM without writing generated files into the Kasumi
+# Build a Kasumi API 20 LKM without writing generated files into the Kasumi
 # checkout. The source is copied into Kagami's ignored build directory first.
 set -euo pipefail
 
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 EXPECTED_REF="${KASUMI_REF:-main}"
-EXPECTED_PROTOCOL=19
+EXPECTED_PROTOCOL=20
 KASUMI_SOURCE="${KASUMI_DIR:-}"
 KMI="${KASUMI_KMI:-}"
 ARCH="arm64"
@@ -138,9 +138,9 @@ else
         "CFLAGS_MODULE=-DKASUMI_VERSION=\\\"${version}\\\"" modules
 fi
 
-KO_SOURCE="$WORK_DIR/src/kasumi_lkm.ko"
-[[ -s "$KO_SOURCE" ]] || die "Kasumi build completed without kasumi_lkm.ko"
-KO_NAME="${KMI}_${ARCH}_kasumi_lkm.ko"
+KO_SOURCE="$WORK_DIR/src/kasumi_next_lkm.ko"
+[[ -s "$KO_SOURCE" ]] || die "Kasumi build completed without kasumi_next_lkm.ko"
+KO_NAME="${KMI}_${ARCH}_kasumi_next_lkm.ko"
 KO_DEST="${OUT_DIR}/${KO_NAME}"
 cp "$KO_SOURCE" "$KO_DEST"
 if command -v llvm-strip >/dev/null 2>&1; then

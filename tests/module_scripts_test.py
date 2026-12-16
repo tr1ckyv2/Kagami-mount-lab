@@ -146,7 +146,7 @@ def check_diagnostic_opt_in(source, root):
     assert run("--set-logging", "enabled").stdout.strip() == "enabled"
     assert marker.is_file()
     assert run("--logging-state").stdout.strip() == "enabled"
-    safe = "KDIAG1|connected|loaded|compatible|current|none|true|19|19|true|false|true|android16-6.12|unknown|2026-12-14T18:42:08.000Z|2026-12-14T18:42:08.000Z|38|0|0|0|0"
+    safe = "KDIAG1|connected|loaded|compatible|current|none|true|20|20|true|false|true|android16-6.12|unknown|2026-12-14T18:42:08.000Z|2026-12-14T18:42:08.000Z|38|0|0|0|0"
     report = run("", "", "", safe)
     assert report.returncode == 0, report.stderr
     content = Path(report.stdout.strip()).read_text()

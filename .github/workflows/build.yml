@@ -107,7 +107,7 @@ jobs:
         run: bash scripts/check-format.sh
 
   build-kasumi-lkm:
-    name: Kasumi API 19 (${{ matrix.kmi }})
+    name: Kasumi API 20 (${{ matrix.kmi }})
     runs-on: ubuntu-latest
     if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[skip ci]')
     container:
@@ -131,7 +131,7 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Checkout Kasumi API 19 source
+      - name: Checkout Kasumi API 20 source
         uses: actions/checkout@v5
         with:
           repository: tr1ckyv2/kasumi-next
@@ -172,14 +172,14 @@ jobs:
       - name: Compare Android 14 6.1 imports with reference GKI symbol lists
         if: matrix.kmi == 'android14-6.1'
         run: |
-          python3 scripts/report-kmi.py gki-reference lkm/android14-6.1_arm64_kasumi_lkm.ko >> "$GITHUB_STEP_SUMMARY"
+          python3 scripts/report-kmi.py gki-reference lkm/android14-6.1_arm64_kasumi_next_lkm.ko >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Kasumi LKM
         uses: actions/upload-artifact@v6
         with:
           name: kasumi-lkm-${{ matrix.kmi }}
           path: |
-            lkm/${{ matrix.kmi }}_arm64_kasumi_lkm.ko
+            lkm/${{ matrix.kmi }}_arm64_kasumi_next_lkm.ko
             lkm/${{ matrix.kmi }}.revision
             lkm/KASUMI-NOTICE
             lkm/KASUMI-LICENSE-GPL-2.0
@@ -199,7 +199,7 @@ jobs:
           fetch-depth: 0
           submodules: recursive
 
-      - name: Download Kasumi API 19 LKM matrix
+      - name: Download Kasumi API 20 LKM matrix
         uses: actions/download-artifact@v5
         with:
           pattern: kasumi-lkm-*
@@ -213,12 +213,12 @@ jobs:
           for kmi in \
             android12-5.10 android13-5.10 android13-5.15 android14-5.15 \
             android14-6.1 android15-6.6 android16-6.12 android17-6.18; do
-            asset="lkm/${kmi}_arm64_kasumi_lkm.ko"
+            asset="lkm/${kmi}_arm64_kasumi_next_lkm.ko"
             test -s "$asset"
             cp "$asset" "lkm/$kmi.revision" module/kasumi/
           done
           cp lkm/KASUMI-NOTICE lkm/KASUMI-LICENSE-GPL-2.0 module/kasumi/
-          find module/kasumi -maxdepth 1 -type f -name '*_arm64_kasumi_lkm.ko' -print | sort
+          find module/kasumi -maxdepth 1 -type f -name '*_arm64_kasumi_next_lkm.ko' -print | sort
 
       - name: Setup Android NDK
         uses: nttld/setup-ndk@v1

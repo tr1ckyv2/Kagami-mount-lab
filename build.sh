@@ -110,7 +110,7 @@ build_webui() {
     print_success "WebUI bundled into build/webui"
 }
 
-# Build and stage a KMI-tagged Kasumi API 17 asset. The helper copies the
+# Build and stage a KMI-tagged Kasumi API 20 asset. The helper copies the
 # Kasumi source into build/ first, so an external checkout stays untouched.
 build_kasumi_lkm() {
     check_lkm_deps
@@ -121,7 +121,7 @@ build_kasumi_lkm() {
     local args=(--kmi "${KASUMI_KMI}" --out "${PROJECT_ROOT}/module/kasumi")
     [ -n "${KASUMI_SOURCE}" ] && args+=(--source "${KASUMI_SOURCE}")
     [ "$USE_DDK" -eq 1 ] && args+=(--ddk)
-    print_info "Building Kasumi API 17 LKM for ${KASUMI_KMI}..."
+    print_info "Building Kasumi API 20 LKM for ${KASUMI_KMI}..."
     "${PROJECT_ROOT}/scripts/build-kasumi-lkm.sh" "${args[@]}"
 }
 

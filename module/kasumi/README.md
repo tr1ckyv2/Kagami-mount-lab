@@ -25,13 +25,17 @@ The helper copies the Kasumi source into Kagami's ignored `build/` directory,
 so it never creates generated objects in your Kasumi checkout. Kagami discovers
 the following packaged filenames, in order:
 
-- `<kmi>_<arch>_kasumi_lkm.ko`, for example `android15-6.6_arm64_kasumi_lkm.ko`
-- `<arch>_kasumi_lkm.ko`
-- `kasumi_lkm.ko`
+- `<kmi>_<arch>_kasumi_next_lkm.ko`, for example `android15-6.6_arm64_kasumi_next_lkm.ko`
+- `<arch>_kasumi_next_lkm.ko`
+- `kasumi_next_lkm.ko`
+
+Legacy files named `kasumi_lkm.ko` are ignored. The daemon also refuses to load
+Kasumi Next while the upstream `kasumi_lkm` module is loaded, and the Kasumi
+Next kernel module refuses to initialize with `kasumi_lkm` present.
 
 ## Protocol baseline
 
-The daemon requires an exact Kasumi API 19 match. It uses per-file atomic
+The daemon requires an exact Kasumi API 20 match. It uses per-file atomic
 transactions for complete rule and configuration updates. Both older and newer
 versions are rejected before configuration; there is no legacy update path.
 Operational ioctl commands are specific to the protocol version. Only version
@@ -99,7 +103,7 @@ nanoseconds must be below 1,000,000,000.
 A rule requires an absolute `target_path` or a nonzero `target_ino`. The optional
 uint32 integer `match_flags` defaults to zero for exact device matching, including
 device zero. Setting it to 1 selects `KSM_MATCH_ANY_DEVICE`. A resolvable pathname
-captures its current inode and device according to the kernel UAPI. API 19 requires
+captures its current inode and device according to the kernel UAPI. API 20 requires
 `KSM_CAP_ATOMIC_KSTAT` and enforces its advertised count and byte budgets.
 
 ## License
