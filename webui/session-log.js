@@ -3,7 +3,7 @@
 import { surfaceClass } from './diagnostic-classes.js';
 const events = [];
 let recording = false;
-const topics = new Set('start status modules kasumi hosts settings render config system storage lkm recovery userRules rules meta logs conflicts kasumiConflicts dns write performance script promise export'.split(' '));
+const topics = new Set('start status modules kasumi features hosts settings render config system storage lkm recovery userRules rules meta logs conflicts kasumiConflicts dns write performance script promise export'.split(' '));
 const results = new Set('open ok error saved unknown applyFailed unconfirmed on off started failed unverified'.split(' '));
 
 export function trace(topic, result, start) {
@@ -19,7 +19,7 @@ export function sessionLog() {
 
 // Sample only during interactions. rAF cadence is a WebView proxy, not GPU timing.
 const limit = 30;
-const tabs = new Set(['status', 'modules', 'kasumi', 'hosts', 'settings']);
+const tabs = new Set(['status', 'modules', 'kasumi', 'features', 'hosts', 'settings']);
 const actions = new Set(['scroll', 'tab', 'dialog-open', 'dialog-close', 'card-click', 'card-change']);
 const reads = new Set('config system modules storage lkm recovery userRules rules meta logs conflicts kasumiConflicts hosts dns'.split(' '));
 const hitches = [], longFrames = [], completions = new Map();

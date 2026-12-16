@@ -98,6 +98,27 @@ test('log search narrows prefixes and rescans on deletion, replacement, or a new
 });
 
 
+test('unfiltered log rendering preserves all lines and expires on replacement or navigation', () => {
+  const data = Array.from({ length: 210 }, (_, i) => `line ${i} <old>`).join('\n');
+  const resources = { logs: { ready: true, data } };
+  const state = { resources, logSearch: '' };
+  clearLogSearchIndex();
+  const original = logResults(state);
+  assert.equal((original.match(/class="log-lines"/g) || []).length, 3);
+  assert.equal((original.match(/&lt;old&gt;/g) || []).length, 210);
+  state.logSearch = 'line 209';
+  assert.match(logResults(state), />line 209 &lt;old&gt;<\/pre>/);
+  state.logSearch = '';
+  assert.equal(logResults(state), original);
+  resources.logs.ready = false;
+  assert.equal(logResults(state), '');
+  resources.logs.ready = true;
+  resources.logs.data = 'A replacement & detail';
+  assert.doesNotMatch(logResults(state), /&lt;old&gt;/);
+  assert.match(logResults(state), /A replacement &amp; detail/);
+  clearLogSearchIndex();
+});
+
 test('independent config mutations retain each pending field and merge sequentially', async () => {
   const gate = deferred(), started = deferred();
   const saved = { debug: false, verbose: false };
@@ -808,6 +829,11 @@ test('slow-frame trace is opt-in, bounded, visibility-aware and only exports fix
   const rows = log.hitchSummary().split('|');
   assert.equal(rows.length, 30);
   assert.match(rows.at(-1), /52 hosts scroll - - - -$/);
+  log.trace('features', 'open');
+  assert.match(log.sessionLog(), / features open /);
+  log.noteInteraction('tab', 'features');
+  tick(now + 57);
+  assert.match(log.hitchSummary().split('|').at(-1), /57 features tab - - - -$/);
   document.hidden = true;
   log.suspendTrace();
   log.noteInteraction('tab', 'modules');
@@ -831,6 +857,10 @@ test('diagnostic classes never emit user data and mirror the export allowlist', 
   const script = await readFile(new URL('../../../module/diagnostics.sh', import.meta.url), 'utf8');
   const allow = new RegExp(script.match(/NF == 8 && \$8 !~ \/([^/]+)\//)[1]);
   for (const label of DIALOG_CLASSES) assert.ok(allow.test('dialog.' + label));
+  const hitchTab = new RegExp(script.match(/\$3 ~ \/(\^\(status[^/]+)\//)[1]);
+  const eventTopic = new RegExp(script.match(/\$2 ~ \/(\^\(start[^/]+)\//)[1]);
+  assert.ok(hitchTab.test('features') && eventTopic.test('features'));
+  assert.ok(!hitchTab.test('com.private.app') && !eventTopic.test('com.private.app'));
   for (const [attr, expected] of [
     [{ action: 'preference', key: 'theme' }, 'card.theme'],
     [{ action: 'module-detail', id: 'com.private.package' }, 'card.module-detail'],

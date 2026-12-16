@@ -747,15 +747,30 @@ function logTerminal(escaped) {
   }
   return `<pre class="terminal" dir="ltr">${chunks.length ? chunks.join('') : escaped}</pre>`;
 }
+const MAX_CACHED_LOG_TEXT = 128 * 1024;
 let logIndex;
-export function clearLogSearchIndex() { logIndex = undefined; }
+let fullLog;
+export function clearLogSearchIndex() {
+  logIndex = undefined;
+  fullLog = undefined;
+}
 export function logResults(s) {
-  if (!s.resources.logs.ready) return '';
+  if (!s.resources.logs.ready) {
+    clearLogSearchIndex();
+    return '';
+  }
   const text = data(s, 'logs', '');
+  if (fullLog?.text !== text) fullLog = undefined;
   const needle = s.logSearch.toLocaleLowerCase();
   if (!needle) {
-    clearLogSearchIndex();
-    return /[^\n]/.test(text) ? logTerminal(e(text)) : empty(t('logs.noLogs'), 'logs');
+    logIndex = undefined;
+    if (fullLog) return fullLog.markup;
+    if (!/[^\n]/.test(text)) return empty(t('logs.noLogs'), 'logs');
+    const markup = logTerminal(e(text));
+    // A single bounded snapshot avoids escaping and chunking an unchanged
+    // log again on refresh or when the search field is cleared.
+    if (text.length <= MAX_CACHED_LOG_TEXT) fullLog = { text, markup };
+    return markup;
   }
   if (logIndex?.text !== text) {
     const lines = text.split('\n');
