@@ -1,31 +1,74 @@
 // SPDX-License-Identifier: MIT
 #![forbid(unsafe_code)]
 
-use kagami_hosts_normalize::{normalize, normalize_sorted};
-use std::{env, io, io::BufWriter, process::ExitCode};
+use kagami_hosts_normalize::{
+    merge::{merge_sorted, MAX_MERGE_SOURCES},
+    normalize, normalize_sorted,
+};
+use std::{
+    env,
+    ffi::OsString,
+    fs::{self, File},
+    io::{self, BufReader, BufWriter},
+    path::Path,
+    process::ExitCode,
+};
+
+fn merge_files(mut paths: impl Iterator<Item = OsString>) -> io::Result<usize> {
+    let paths: Vec<_> = paths.by_ref().take(MAX_MERGE_SOURCES + 1).collect();
+    if paths.is_empty() || paths.len() > MAX_MERGE_SOURCES {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "expected 1 to 32 sorted snapshots",
+        ));
+    }
+    let mut sources = Vec::with_capacity(paths.len());
+    for path in &paths {
+        let path = Path::new(path);
+        if !fs::metadata(path)?.is_file() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "expected a regular snapshot file",
+            ));
+        }
+        let file = File::open(path)?;
+        if !file.metadata()?.is_file() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "expected a regular snapshot file",
+            ));
+        }
+        sources.push(BufReader::new(file));
+    }
+    merge_sorted(sources, BufWriter::new(io::stdout().lock()))
+}
 
 fn main() -> ExitCode {
     let mut args = env::args_os().skip(1);
-    let sorted = match (args.next(), args.next()) {
-        (None, None) => false,
-        (Some(flag), None) if flag == "--sorted" => true,
+    let mode = args.next();
+    let result = match mode.as_deref() {
+        None => normalize(io::stdin().lock(), BufWriter::new(io::stdout().lock())),
+        Some(flag) if flag == "--sorted" && args.next().is_none() => {
+            normalize_sorted(io::stdin().lock(), BufWriter::new(io::stdout().lock()))
+        }
+        Some(flag) if flag == "--merge-sorted" => merge_files(args),
         _ => {
-            eprintln!("Usage: kagami-hosts-normalize [--sorted] < snapshot.txt");
+            eprintln!("Usage: kagami-hosts-normalize [--sorted] < snapshot.txt\n       kagami-hosts-normalize --merge-sorted sorted-file ...");
             return ExitCode::from(2);
         }
     };
-    let input = io::stdin().lock();
-    let output = BufWriter::new(io::stdout().lock());
-    let result = if sorted {
-        normalize_sorted(input, output)
-    } else {
-        normalize(input, output)
-    };
     match result {
-        Ok(0) => ExitCode::from(42),
+        Ok(0)
+            if mode
+                .as_deref()
+                .map(|f| f != "--merge-sorted")
+                .unwrap_or(true) =>
+        {
+            ExitCode::from(42)
+        }
         Ok(_) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("Hosts normalization failed: {error}");
+            eprintln!("Hosts processing failed: {error}");
             ExitCode::from(2)
         }
     }

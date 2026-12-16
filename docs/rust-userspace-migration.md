@@ -29,7 +29,7 @@ A host prototype is not a shipped port. Before enabling a Rust path:
 | Offline mountinfo counts | Inherited prototype | Real Linux count parity, different malformed-row policy. Not a substitute for native mount observation. |
 | Normalize Hosts feed | Inherited prototype | 90,754 identical rows on saved public feed; no device measurement. |
 | Normalize and sort individual Hosts snapshots | Implemented offline | Adds bounded Rust bytewise ordering and deduplication; native Awk and sort unchanged. |
-| Merge several already-sorted ordinary Hosts snapshots | Next review | Determine whether current external/native merge is a bottleneck. If useful, implement and compare a streaming, bounded shadow helper that rejects order violations. |
+| Merge several already-sorted ordinary Hosts snapshots | Implemented offline | Bounded streaming Rust helper compares with the GNU sort fast path; an error requires discarding partial stdout. No cache or boot wiring. |
 | Read-only userspace metadata | Next review | Consider bounded compatibility evidence or ordinary inventories as independent units; do not migrate privileged dispatch or state transitions. |
 
 Run the isolated crate tests and comparison from the repository root:
@@ -55,3 +55,15 @@ writes.
 
 Six Rust tests, Clippy, and the Android arm64 type check passed. No module
 build, physical-device run, or Android memory measurement was performed.
+
+### Sorted multi-source merge
+
+Eight synthetic sorted sources produced 240,000 input rows (6,960,000
+bytes), and both implementations returned the same 100,000 unique rows in
+11 alternating runs. In this host process test, the Rust merge including
+canonical-row validation took **58.9 ms p50** versus **45.1 ms** for GNU
+`sort -m -u`. This iteration does not justify replacement: GNU sort does
+not perform the Rust helper's format validation and remains the fast path.
+Bad ordering, truncated lines, noncanonical rows and source limits were
+also checked. The Hosts crate now has nine passing tests, plus Clippy and
+the arm64 target check. Android link, memory and runtime remain unmeasured.

@@ -62,3 +62,22 @@ Pass `--sorted` to `compare.py` to compare this mode against the real Awk
 normalizer followed by `LC_ALL=C sort -u`. This host comparison times the
 two processes through pipes (not the actual on-device temporary-file
 pipeline). Six Rust tests, Clippy and the Android arm64 target check passed.
+
+## Offline streaming merge
+
+`--merge-sorted` accepts 1–32 stable, already-normalized regular snapshot
+files and emits unique rows in byte order. Each source must have
+newline-terminated canonical rows in nondecreasing order. The merge rejects
+out-of-order rows, oversized rows, noncanonical domains and input beyond
+128 MiB total; the output cap is 64 MiB. Empty sources are allowed and an
+empty merge succeeds, like `sort -m -u`. On any error, discard **all**
+stdout; this streaming mode can emit some rows before discovering an error.
+It never stages, rewrites or publishes a live Hosts cache.
+
+```sh
+python3 tools/hosts-normalize/compare-merge.py \
+  tools/hosts-normalize/target/release/kagami-hosts-normalize
+```
+
+The comparison uses the `LC_ALL=C sort -m -u` fast path and synthetic saved
+inputs, not a feed refresh, Android run or module startup.

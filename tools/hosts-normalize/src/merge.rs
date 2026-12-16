@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: MIT
+use crate::{invalid, valid_domain, MAX_OUTPUT_BYTES, PREFIX};
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
+use std::io::{self, BufRead, Read, Write};
+
+pub const MAX_MERGE_SOURCES: usize = 32;
+const MAX_MERGE_INPUT_BYTES: usize = 128 * 1024 * 1024;
+const MAX_ROW: usize = PREFIX.len() + 253 + 1;
+
+fn read_row(input: &mut impl BufRead, row: &mut Vec<u8>, total: &mut usize) -> io::Result<bool> {
+    row.clear();
+    let len = input.take((MAX_ROW + 1) as u64).read_until(b'\n', row)?;
+    if len == 0 {
+        return Ok(false);
+    }
+    *total += len;
+    if *total > MAX_MERGE_INPUT_BYTES || len > MAX_ROW {
+        return Err(invalid("sorted snapshot exceeds the merge input limit"));
+    }
+    let domain = row
+        .strip_prefix(PREFIX)
+        .and_then(|rest| rest.strip_suffix(b"\n"))
+        .ok_or_else(|| invalid("noncanonical sorted Hosts row"))?;
+    if domain.iter().any(u8::is_ascii_uppercase) || !valid_domain(domain) {
+        return Err(invalid("noncanonical sorted Hosts domain"));
+    }
+    Ok(true)
+}
+
+/// Merge already sorted, canonical Hosts snapshots using one row per input.
+/// On any error, discard the output; a partial stream may have been written.
+/// Does not publish to a cache, open files, or run external commands.
+pub fn merge_sorted<R: BufRead>(mut sources: Vec<R>, mut output: impl Write) -> io::Result<usize> {
+    if sources.is_empty() || sources.len() > MAX_MERGE_SOURCES {
+        return Err(invalid("invalid number of sorted snapshot inputs"));
+    }
+    let mut pending = BinaryHeap::with_capacity(sources.len());
+    let mut total = 0;
+    for (id, input) in sources.iter_mut().enumerate() {
+        let mut row = Vec::with_capacity(MAX_ROW);
+        if read_row(input, &mut row, &mut total)? {
+            pending.push(Reverse((row, id)));
+        }
+    }
+
+    let mut next = Vec::with_capacity(MAX_ROW);
+    let mut last = Vec::with_capacity(MAX_ROW);
+    let mut written = 0;
+    let mut unique_rows = 0;
+    while let Some(Reverse((mut row, id))) = pending.pop() {
+        let advanced = read_row(&mut sources[id], &mut next, &mut total)?;
+        if advanced && next < row {
+            return Err(invalid("source rows are not sorted"));
+        }
+        if last != row {
+            written += row.len();
+            if written > MAX_OUTPUT_BYTES {
+                return Err(invalid("merged Hosts snapshot exceeds output limit"));
+            }
+            output.write_all(&row)?;
+            unique_rows += 1;
+            last.clear();
+            last.extend_from_slice(&row);
+        }
+        if advanced {
+            std::mem::swap(&mut row, &mut next);
+            pending.push(Reverse((row, id)));
+        }
+    }
+    output.flush()?;
+    Ok(unique_rows)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+
+    #[test]
+    fn merge_is_order_independent_and_collapses_duplicate_runs() {
+        let a: &[u8] = b"0.0.0.0 a.test\n0.0.0.0 a.test\n0.0.0.0 x.test\n";
+        let b: &[u8] = b"0.0.0.0 a.test\n0.0.0.0 a.test.long\n0.0.0.0 x.test\n";
+        for inputs in [[a, b, b""], [b"", b, a]] {
+            let mut result = Vec::new();
+            let sources = inputs.into_iter().map(Cursor::new).collect();
+            assert_eq!(merge_sorted(sources, &mut result).unwrap(), 3);
+            assert_eq!(
+                result,
+                b"0.0.0.0 a.test\n0.0.0.0 a.test.long\n0.0.0.0 x.test\n"
+            );
+        }
+    }
+
+    #[test]
+    fn empty_inputs_are_valid_but_the_source_count_is_bounded() {
+        assert_eq!(merge_sorted(vec![Cursor::new(b"")], io::sink()).unwrap(), 0);
+        assert!(merge_sorted::<Cursor<&[u8]>>(vec![], io::sink()).is_err());
+        assert!(merge_sorted(vec![Cursor::new(b""); MAX_MERGE_SOURCES + 1], io::sink()).is_err());
+    }
+
+    #[test]
+    fn rejects_unsorted_truncated_or_nonnormalized_rows() {
+        for data in [
+            &b"0.0.0.0 z.test\n0.0.0.0 a.test\n"[..],
+            b"0.0.0.0 a.test",
+            b"0.0.0.0 A.test\n",
+            b"127.0.0.1 a.test\n",
+            b"0.0.0.0 a.test b.test\n",
+            b"\n",
+        ] {
+            assert!(merge_sorted(vec![Cursor::new(data)], io::sink()).is_err());
+        }
+        assert!(merge_sorted(vec![Cursor::new(vec![b'a'; MAX_ROW + 1])], io::sink()).is_err());
+    }
+}
