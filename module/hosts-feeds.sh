@@ -258,14 +258,16 @@ case "${1:-}" in
     worker)
         while [ -d "$base" ] && [ -d "${0%/*}" ] && [ ! -e "${0%/*}/disable" ] && [ ! -e "${0%/*}/remove" ]; do
             hours=$(cat "$base/hosts.hours" 2>/dev/null || echo 24)
-            mode=$(head -n 1 "$base/hosts.settings" 2>/dev/null || echo off)
-            last=$(cat "$base/hosts.attempt" 2>/dev/null || echo 0)
-            now=$(date +%s)
             case "$hours" in 6|12|24|48|168)
-                if [ "$mode" != off ] && { [ "$now" -lt "$last" ] || [ $((now-last)) -ge $((hours*3600)) ]; }; then
-                    if ! sh "$0" refresh >/dev/null 2>&1 &&
-                       [ -f "$base/diagnostic-logging.enabled" ]; then
-                        echo 'Scheduled Hosts refresh failed.' >>"$base/daemon.log"
+                mode=$(head -n 1 "$base/hosts.settings" 2>/dev/null || echo off)
+                if [ "$mode" != off ]; then
+                    last=$(cat "$base/hosts.attempt" 2>/dev/null || echo 0)
+                    now=$(date +%s)
+                    if [ "$now" -lt "$last" ] || [ $((now-last)) -ge $((hours*3600)) ]; then
+                        if ! sh "$0" refresh >/dev/null 2>&1 &&
+                           [ -f "$base/diagnostic-logging.enabled" ]; then
+                            echo 'Scheduled Hosts refresh failed.' >>"$base/daemon.log"
+                        fi
                     fi
                 fi ;;
             esac
