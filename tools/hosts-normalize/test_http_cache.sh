@@ -111,3 +111,32 @@ if "$health_helper" record-health "$cache" "$cached_generation" "$hash" "${bad_w
     exit 1
 fi
 [ "$(status | cut -d ' ' -f4-5)" = 'failed timeout' ]
+
+# The default and all three health layouts remain byte-identical with one
+# batch invocation. Uncached sources and configured order are preserved.
+mv "$health_helper" "$health_helper.real"
+cat > "$health_helper" <<'GEN'
+#!/bin/sh
+printf 'generation %s\n' "$1" >> "$TRACE"
+exec "$0.real" "$@"
+GEN
+chmod 700 "$health_helper"
+printf '%s\n' 'https://fixture.invalid/hosts' 'https://other.invalid/untested' > "$root/module/hosts-sources.txt"
+for view in '' health-v1 health-v2 health-v3; do
+    : > "$TRACE"
+    sh "$feed" status "$view" > "$root/rust-status"
+    KAGAMI_HOSTS_ENGINE=legacy sh "$feed" status "$view" > "$root/legacy-status"
+    cmp "$root/rust-status" "$root/legacy-status"
+    [ "$(cat "$TRACE")" = 'generation read-health-batch' ]
+done
+: > "$TRACE"
+i=0
+while [ "$i" -lt 15 ]; do
+    printf '%s\n' 'https://other.invalid/untested' >> "$root/module/hosts-sources.txt"
+    i=$((i + 1))
+done
+# An oversized hand-edited list uses the existing row-by-row fallback.
+sh "$feed" status health-v3 > "$root/rust-status"
+KAGAMI_HOSTS_ENGINE=legacy sh "$feed" status health-v3 > "$root/legacy-status"
+cmp "$root/rust-status" "$root/legacy-status"
+[ "$(grep -c '^generation read-health$' "$TRACE")" -eq 17 ]

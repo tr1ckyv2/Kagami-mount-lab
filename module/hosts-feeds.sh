@@ -365,6 +365,20 @@ case "${1:-}" in
         open_snapshot || exit 1
         cat "$base/hosts.count" 2>/dev/null || echo unknown
         cat "$base/hosts.hours" 2>/dev/null || echo 24
+        if hosts_generation_available && [ -d "$cache_root" ]; then
+            case "$cache" in
+                "$cache_root") health_generation=legacy ;;
+                *) health_generation=${cache##*/} ;;
+            esac
+            if health_rows=$(
+                sources | while IFS= read -r url; do
+                    printf '%s %s\n' "$(key "$url")" "$url"
+                done | timeout -k 1 3 "${0%/*}/bin/kagami-hosts-generation" read-health-batch "$cache_root" "$health_generation" "${2:-}" 2>/dev/null
+            ); then
+                [ -z "$health_rows" ] || printf '%s\n' "$health_rows"
+                exit 0
+            fi
+        fi
         sources | while IFS= read -r url; do
             file=$cache/$(key "$url")
             read_source_health "$file"

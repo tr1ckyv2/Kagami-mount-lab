@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-use super::{generation, invalid, open, pinned};
+use super::{generation, invalid, open, pinned, MAX_SOURCES};
 use std::{
     ffi::OsString,
     fs::{self, OpenOptions},
@@ -76,15 +76,67 @@ fn next_times(previous: u64, now: u64, result: &str) -> (u64, u64) {
     (now, if result == "failed" { previous } else { now })
 }
 
+type Health = (i64, u64, u64, &'static str, &'static str);
+
+fn source_health(dir: &Path, source: &str) -> Health {
+    let stamp = open(&dir.join(source), false)
+        .and_then(|file| file.metadata())
+        .ok()
+        .filter(|metadata| metadata.len() != 0)
+        .map_or(0, |metadata| metadata.mtime());
+    let (checked, succeeded) =
+        times(&first_line(dir, &format!("{source}.times")).unwrap_or_default());
+    let line = first_line(dir, &format!("{source}.outcome")).unwrap_or_default();
+    let (value, reason) = fields(&line);
+    let (value, reason) = outcome(value, reason);
+    (stamp, checked, succeeded, value, reason)
+}
+
+const MAX_BATCH: usize = 40 * 1024;
+
+fn batch_rows(dir: &Path, view: &str, input: impl Read, mut output: impl Write) -> io::Result<()> {
+    let mut requests = Vec::new();
+    input
+        .take((MAX_BATCH + 1) as u64)
+        .read_to_end(&mut requests)?;
+    if requests.len() > MAX_BATCH {
+        return Err(invalid());
+    }
+    if requests.is_empty() {
+        return Ok(());
+    }
+    if requests.pop() != Some(b'\n') {
+        return Err(invalid());
+    }
+    // Buffer the small response so an invalid request prints no partial rows.
+    let mut rows = Vec::new();
+    for (row, bytes) in requests.split(|&b| b == b'\n').enumerate() {
+        let (hash, url) = bytes.split_at(bytes.len().min(64));
+        let hash = std::str::from_utf8(hash).map_err(|_| invalid())?;
+        let url = url.strip_prefix(b" ").ok_or_else(invalid)?;
+        if row >= MAX_SOURCES || !hash_ok(hash) || url.len() > 2048 || url.contains(&0) {
+            return Err(invalid());
+        }
+        let (stamp, checked, succeeded, value, reason) = source_health(dir, hash);
+        match view {
+            "health-v3" => write!(rows, "{stamp} {checked} {succeeded} {value} {reason} ")?,
+            "health-v2" => write!(rows, "{stamp} {value} {reason} ")?,
+            "health-v1" => write!(rows, "{stamp} {value} ")?,
+            _ => write!(rows, "{stamp} ")?,
+        }
+        rows.extend_from_slice(url);
+        rows.push(b'\n');
+    }
+    output.write_all(&rows)
+}
+
 pub fn dispatch(
     mode: &str,
     root: &Path,
     mut args: impl Iterator<Item = OsString>,
 ) -> io::Result<()> {
     let generation_name = name(&mut args)?;
-    let source = name(&mut args)?;
-    if !hash_ok(&source) || (generation_name != "legacy" && !generation(generation_name.as_bytes()))
-    {
+    if generation_name != "legacy" && !generation(generation_name.as_bytes()) {
         return Err(invalid());
     }
     let handle = open(
@@ -96,21 +148,25 @@ pub fn dispatch(
         true,
     )?;
     let dir = pinned(&handle);
-    let times_name = format!("{source}.times");
-    let outcome_name = format!("{source}.outcome");
-    let (checked, succeeded) = times(&first_line(&dir, &times_name).unwrap_or_default());
+    if mode == "read-health-batch" {
+        let view = name(&mut args)?;
+        if args.next().is_some() {
+            return Err(invalid());
+        }
+        return batch_rows(&dir, &view, io::stdin().lock(), io::stdout().lock());
+    }
+    let source = name(&mut args)?;
+    if !hash_ok(&source) {
+        return Err(invalid());
+    }
     if mode == "read-health" && args.next().is_none() {
-        let stamp = open(&dir.join(&source), false)
-            .and_then(|f| f.metadata())
-            .ok()
-            .filter(|m| m.len() != 0)
-            .map_or(0, |m| m.mtime());
-        let line = first_line(&dir, &outcome_name).unwrap_or_default();
-        let (value, reason) = fields(&line);
-        let (value, reason) = outcome(value, reason);
+        let (stamp, checked, succeeded, value, reason) = source_health(&dir, &source);
         println!("{stamp} {checked} {succeeded} {value} {reason}");
         return Ok(());
     }
+    let times_name = format!("{source}.times");
+    let outcome_name = format!("{source}.outcome");
+    let (_, succeeded) = times(&first_line(&dir, &times_name).unwrap_or_default());
     if mode != "record-health" || generation_name == "legacy" {
         return Err(invalid());
     }
@@ -175,5 +231,29 @@ mod tests {
         assert_eq!(times("18446744073709551616 12"), (0, 12));
         assert_eq!(outcome("updated", "timeout"), ("updated", "unknown"));
         assert_eq!(outcome("failed", "timeout"), ("failed", "timeout"));
+    }
+
+    #[test]
+    fn oversized_or_invalid_batches_never_emit_some_rows() {
+        let normal = format!("{} https://fixture.invalid/hosts\n", "a".repeat(64));
+        for invalid in [
+            normal.repeat(MAX_SOURCES + 1),
+            format!("{normal}not-a-hash https://fixture.invalid/hosts\n"),
+            format!("{normal}{} {}", "a".repeat(64), "x".repeat(MAX_BATCH)),
+            format!(
+                "{normal}{} https://fixture.invalid/no-newline",
+                "a".repeat(64)
+            ),
+        ] {
+            let mut out = Vec::new();
+            assert!(batch_rows(
+                Path::new("nonexistent"),
+                "health-v3",
+                invalid.as_bytes(),
+                &mut out
+            )
+            .is_err());
+            assert!(out.is_empty());
+        }
     }
 }

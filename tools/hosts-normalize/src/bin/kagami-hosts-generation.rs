@@ -249,7 +249,10 @@ fn run() -> io::Result<()> {
     }
     let root_fd = open(Path::new(&cache), true)?;
     let root = pinned(&root_fd);
-    if matches!(mode.to_str(), Some("read-health" | "record-health")) {
+    if matches!(
+        mode.to_str(),
+        Some("read-health" | "record-health" | "read-health-batch")
+    ) {
         return health::dispatch(mode.to_str().ok_or_else(invalid)?, &root, args);
     }
     if mode == "collect" && args.next().is_none() {

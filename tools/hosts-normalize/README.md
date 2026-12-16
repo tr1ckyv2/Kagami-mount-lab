@@ -304,3 +304,10 @@ payload inode and its modification time. A changed payload still follows
 the existing generation publication path. The shell compares with its
 original command if the helper cannot complete, and the legacy default
 is unchanged. This does not change the final boot payload assembly.
+
+Hosts status reads the selected generation once in the Rust path and
+formats the existing source rows in one bounded helper invocation. The
+plain and health v1/v2/v3 output, count/interval header lines and source
+order stay unchanged. Inputs outside the batch bounds retain the original
+row-by-row path. Source URLs remain in the existing local status output;
+this change does not add them to support summaries or logging.
