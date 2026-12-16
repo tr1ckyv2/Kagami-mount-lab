@@ -22,7 +22,7 @@ A KernelSU metamodule powered by **Kasumi Next’s kernel-level VFS engine** for
 - **Recovery and diagnostics:** Bootloop protection, conflict checks, configuration checkpoints, and opt-in TXT reports.
 - **Experimental QA workspaces:** Separate app data through Android’s own user isolation.
 
-[What’s new in v0.1.9](./release-notes/v0.1.9.md)
+[v0.2.0 release notes](./release-notes/v0.2.0.md) · [Published releases](https://github.com/tr1ckyv2/Kagami-mount-lab/releases)
 
 ## Documentation
 
