@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: MIT
+#![forbid(unsafe_code)]
+
+use std::io::{self, BufRead, Read, Write};
+
+const MAX_INPUT_BYTES: usize = 32 * 1024 * 1024;
+const MAX_LINE_BYTES: usize = 256 * 1024;
+const MAX_OUTPUT_BYTES: usize = 64 * 1024 * 1024;
+const PREFIX: &[u8] = b"0.0.0.0 ";
+
+fn invalid(reason: &'static str) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, reason)
+}
+
+fn fields(row: &[u8]) -> impl Iterator<Item = &[u8]> + Clone {
+    row.split(|byte| matches!(byte, b' ' | b'\t'))
+        .filter(|field| !field.is_empty())
+}
+
+fn rpz_owner<'a>(owner: &'a [u8], mut rest: impl Iterator<Item = &'a [u8]>) -> Option<&'a [u8]> {
+    if !owner
+        .iter()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-'))
+    {
+        return None;
+    }
+    let mut token = rest.next()?;
+    if token.iter().all(u8::is_ascii_digit) {
+        token = rest.next()?;
+    }
+    if token.eq_ignore_ascii_case(b"IN") {
+        token = rest.next()?;
+    }
+    if !token.eq_ignore_ascii_case(b"CNAME") || rest.next()? != b"." || rest.next().is_some() {
+        return None;
+    }
+    Some(owner.strip_suffix(b".").unwrap_or(owner))
+}
+
+fn valid_domain(domain: &[u8]) -> bool {
+    if domain.len() > 253 || domain.iter().all(|b| *b == b'.' || b.is_ascii_digit()) {
+        return false;
+    }
+    let mut labels = domain.rsplit(|b| *b == b'.');
+    let last = labels.next().unwrap_or_default();
+    let label_ok = |label: &[u8]| {
+        !label.is_empty()
+            && label.len() <= 63
+            && label[0].is_ascii_alphanumeric()
+            && label[label.len() - 1].is_ascii_alphanumeric()
+            && label
+                .iter()
+                .all(|b| b.is_ascii_alphanumeric() || *b == b'-')
+    };
+    !last.eq_ignore_ascii_case(b"localhost")
+        && label_ok(last)
+        && labels.next().map(label_ok).unwrap_or(false)
+        && labels.all(label_ok)
+}
+
+/// Converts a downloaded Hosts/domain/RPZ text snapshot to newline-terminated
+/// Hosts rows. Keeps original order and duplicates; sorting is a separate
+/// caller operation. On error, callers must discard any partial stdout.
+pub fn normalize(mut input: impl BufRead, mut output: impl Write) -> io::Result<usize> {
+    let mut row = Vec::with_capacity(256);
+    let mut canonical = [0; 253];
+    let mut read_bytes = 0;
+    let mut written = 0;
+    let mut count = 0;
+    loop {
+        row.clear();
+        let size = (&mut input)
+            .take((MAX_LINE_BYTES + 1) as u64)
+            .read_until(b'\n', &mut row)?;
+        if size == 0 {
+            output.flush()?;
+            return Ok(count);
+        }
+        read_bytes += size;
+        if size > MAX_LINE_BYTES || read_bytes > MAX_INPUT_BYTES {
+            return Err(invalid("host snapshot exceeds input limits"));
+        }
+        let row = row.strip_suffix(b"\n").unwrap_or(&row);
+        let row = row.strip_suffix(b"\r").unwrap_or(row);
+        if row.iter().any(|&b| b < 0x20 && b != b'\t') {
+            return Err(invalid("unsupported control byte in host snapshot"));
+        }
+        let comment = row.iter().enumerate().find_map(|(i, &byte)| {
+            (byte == b'#' && (i == 0 || matches!(row[i - 1], b' ' | b'\t'))).then_some(i)
+        });
+        let mut fields = fields(&row[..comment.unwrap_or(row.len())]);
+        let Some(first) = fields.next() else {
+            continue;
+        };
+        let mut emit = |domain: &[u8]| {
+            if valid_domain(domain) {
+                written += PREFIX.len() + domain.len() + 1;
+                if written > MAX_OUTPUT_BYTES {
+                    return Err(invalid("host snapshot exceeds output limit"));
+                }
+                let canonical = &mut canonical[..domain.len()];
+                canonical.copy_from_slice(domain);
+                canonical.make_ascii_lowercase();
+                output.write_all(PREFIX)?;
+                output.write_all(canonical)?;
+                output.write_all(b"\n")?;
+                count += 1;
+            }
+            Ok(())
+        };
+        if matches!(first, b"0.0.0.0" | b"127.0.0.1" | b"::" | b"::1") {
+            for domain in fields {
+                emit(domain)?;
+            }
+        } else if fields.clone().next().is_none() {
+            emit(first)?;
+        } else if let Some(domain) = rpz_owner(first, fields) {
+            emit(domain)?;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+
+    #[test]
+    fn valid_forms_preserve_order_duplicates_and_ascii_case() {
+        let input = b"# feed\r\nSimple.TEST\n0.0.0.0 one.test\tTWO.test # inline\r\n\
+            example.test. 300 IN CnAmE .\n::1 one.test\nlast.test";
+        let mut out = Vec::new();
+        assert_eq!(normalize(Cursor::new(input), &mut out).unwrap(), 6);
+        assert_eq!(out, b"0.0.0.0 simple.test\n0.0.0.0 one.test\n0.0.0.0 two.test\n0.0.0.0 example.test\n0.0.0.0 one.test\n0.0.0.0 last.test\n");
+    }
+
+    #[test]
+    fn invalid_forms_are_not_interpreted_as_bare_domains() {
+        let mut out = Vec::new();
+        let input = b"##Hello\ninvalid.test##banner\n*.wild.test\nA..B\n-x.test\n\
+            http://url.test\n1.2.3.4\nx.localhost\n1.2.3.4 foo.test\n\
+            v.test. CNAME allowed.test.\nowner.test. IN 1 CNAME .\n";
+        assert_eq!(normalize(Cursor::new(input), &mut out).unwrap(), 0);
+        assert!(out.is_empty());
+    }
+
+    #[test]
+    fn bounds_pathological_rows_and_rejects_ambiguous_control_bytes() {
+        assert!(normalize(Cursor::new(vec![b'x'; MAX_LINE_BYTES + 1]), io::sink()).is_err());
+        assert!(normalize(Cursor::new(b"broken\0row.test\n"), io::sink()).is_err());
+        assert!(normalize(Cursor::new(b"a.test\x0bb.test\n"), io::sink()).is_err());
+    }
+
+    #[test]
+    fn label_limits_apply_to_the_whole_name() {
+        let mut out = Vec::new();
+        let a = "a".repeat(63);
+        let supported = format!("{a}.{a}.{a}.{}", "z".repeat(61));
+        let unsupported = format!("{supported}z\n{}x.test\n", a);
+        assert_eq!(
+            normalize(Cursor::new(supported.as_bytes()), &mut out).unwrap(),
+            1
+        );
+        assert_eq!(normalize(Cursor::new(unsupported), &mut out).unwrap(), 0);
+    }
+}

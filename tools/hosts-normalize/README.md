@@ -1,0 +1,50 @@
+# Hosts feed normalization in Rust
+
+This is the first migrated Hosts processing stage, run separately for parity
+checks. It converts a **saved** text feed to ordinary Hosts rows and performs
+no downloads, root operations, DNS changes, or mounts. It is not yet called
+by the Android module. The shipped Awk normalizer is unchanged.
+
+The Rust path supports bare domains, the existing four sink IPs, exact-owner
+RPZ `CNAME .` rows, whitespace-delimited comments and CRLF. Output order and
+duplicates match the existing transform. Sorting, cache publication and
+scheduled refresh still belong to the existing pipeline. Rust 1.65+ is
+declared; this pass used 1.85.1.
+
+```sh
+cargo test --offline --manifest-path tools/hosts-normalize/Cargo.toml
+cargo build --offline --release --manifest-path tools/hosts-normalize/Cargo.toml
+python3 tools/hosts-normalize/compare.py \
+  tools/hosts-normalize/target/release/kagami-hosts-normalize
+```
+
+The comparison executes only the current Awk normalization function, not the
+rest of the module script. It compares output bytes and exit status. Use
+`--snapshot /path/to/saved/hosts` to add one local feed; only counts, sizes and
+timings are printed. The Rust CLI limits input to 32 MiB, lines to 256 KiB
+(including the newline) and output to 64 MiB. It deliberately rejects
+ambiguous control bytes. Exit 42 means the input yielded no domains; exit 2
+means an error. An error can leave partial stdout, which must be discarded.
+
+## Host results
+
+Linux x86-64, Rust 1.85.1 release binary and system Awk, nine alternating
+runs. Timing includes startup and pipe I/O, but not download or sort:
+
+| Input | Output | Awk p50 | Rust p50 |
+| --- | ---: | ---: | ---: |
+| 150,000 generated mixed rows | 112,608 rows | 228.7 ms | 35.5 ms |
+| [StevenBlack Hosts snapshot](https://github.com/StevenBlack/hosts) | 90,754 rows | 139.8 ms | 26.1 ms |
+
+The saved list was 2,739,162 bytes, SHA-256
+`72e830823b948cc113c1d76fbc88f20c64319e9c0573cd0d9267f38aa365fa27`.
+Both outputs matched byte-for-byte. Tests, Clippy and
+`cargo check --target aarch64-linux-android` passed. The Android target check
+does not link or run an Android binary.
+
+Before any on-device rollout, compare against the device's actual Awk with
+saved copies of its configured lists. Then measure the normalizer and
+normalizer-plus-sort, check linked binary size and peak memory, and keep Awk
+as an independent fallback. A parser error must never replace the active
+cache. Do not change mount, DNS, refresh cadence, or boot behavior as part of
+this migration.
