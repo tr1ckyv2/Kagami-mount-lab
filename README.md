@@ -33,6 +33,13 @@ A KernelSU metamodule powered by **Kasumi Next’s kernel-level VFS engine** for
 
 ## Credits
 
-[tr1ckyv2](https://github.com/tr1ckyv2) maintains Kagami Mount Lab. Based on [Kagami](https://github.com/Rouyashiki/Kagami) by [Anatdx](https://git.anatdx.com/Anatdx/kagami), with original WebUI work by [KOWX712](https://github.com/KOWX712) and YukiZygisk. Thanks to the Kasumi, YukiSU, and KernelSU contributors. Night Sky Glass was inspired by [FinaSU](https://github.com/LyraVoid/FinaSU).
+[tr1ckyv2](https://github.com/tr1ckyv2) maintains Kagami Mount Lab. Based on [Kagami](https://github.com/Rouyashiki/Kagami) by [Anatdx](https://git.anatdx.com/Anatdx/kagami), with original WebUI work by [KOWX712](https://github.com/KOWX712) and YukiZygisk. Thanks to the Kasumi, YukiSU, and KernelSU contributors.
 
-[License](./LICENSE)
+### Theme and wallpaper attribution
+
+- **Liquid Glass V2 / Night Sky Glass:** Design credit to [LyraVoid / FinaSU](https://github.com/LyraVoid/FinaSU). Kagami adapted the glass surfaces, blur and navigation for its WebUI. See [FinaSU’s source-code license](https://github.com/LyraVoid/FinaSU#license) for the scope of the upstream code terms.
+- **Night Sky wallpaper** ([`webui/night-sky.webp`](./webui/night-sky.webp)): Source credit to LyraVoid / FinaSU for the theme distribution. The original artwork author and the license for this specific image have not been verified. The [FinaSU documentation’s CC BY 4.0 notice](https://fina.mysqil.com/en/guide/intro/#copyright) is not evidence of a license for this artwork.
+
+## License
+
+Kagami Mount Lab’s [Apache-2.0 license](./LICENSE) is unchanged. Third-party material retains its own terms; attribution does not grant permission to reuse or redistribute it.
