@@ -31,7 +31,8 @@ A host prototype is not a shipped port. Before enabling a Rust path:
 | Normalize and sort individual Hosts snapshots | Implemented offline | Adds bounded Rust bytewise ordering and deduplication; native Awk and sort unchanged. |
 | Merge several already-sorted ordinary Hosts snapshots | Implemented offline | Bounded streaming Rust helper compares with the GNU sort fast path; an error requires discarding partial stdout. No cache or boot wiring. |
 | Aggregate module inventory | Implemented offline | Rust matched the standard Python report on complete fixtures. Detailed path output and partial-traversal policy remain Python-only. |
-| Read-only package/config metadata | Next review | Consider bounded metadata parsing without touching privileged dispatch or state transitions. |
+| Module display metadata | Implemented offline | Byte-preserving Rust parser matched native scanner on 70 fixtures; no filesystem or production integration. |
+| Read-only configuration summaries | Next review | Start with isolated non-privileged data and use the actual legacy reader for parity. |
 
 Run the isolated crate tests and comparison from the repository root:
 
@@ -80,3 +81,12 @@ and 15,000 files, process p50 was **80.8 ms Python / 21.6 ms Rust**, with
 7,250 overlapping targets. Rust tests (2), legacy Python tests (4), Clippy,
 and Rust arm64 type-check passed; Android linking, runtime and the detailed
 report were not migrated in this pass.
+
+### Module display metadata
+
+The [Rust parser](../tools/module-props-rs/README.md) matched the original C++
+scanner's output and size-limit behavior on 70 host fixtures, including the
+repository's own module properties. It preserves raw field bytes and the
+missing-vs-empty distinction for the name. Five Rust tests, Clippy and the
+Android arm64 type check passed. No timing claim: this only isolates parsing,
+and production also handles directory scanning and filesystem errors.
