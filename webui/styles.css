@@ -690,16 +690,35 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
   -webkit-backdrop-filter: none !important;
 }
 
-/* Features: one readable surface per section, including on bright wallpapers. */
+/* Features: use the same frosted surfaces in both the summary and detail view. */
 #page-content:has(> [data-key="feature-diagnostics"]) > .section {
   --feature-inset: clamp(12px, 4vw, 18px);
-  background: var(--md-sys-color-surface-container);
-  background: color-mix(in srgb, var(--md-sys-color-surface-container) 90%, transparent);
+  --feature-color: var(--md-sys-color-surface-container);
+  background: var(--feature-color);
   border: 1px solid var(--md-sys-color-outline-variant);
   border-radius: 26px;
   padding: 14px var(--feature-inset);
   margin-block-start: 16px;
 }
+:root:not([data-contrast=high])[data-blur=on] #page-content:has(> [data-key="feature-diagnostics"]) > .section {
+  background: color-mix(in srgb, var(--feature-color) 72%, transparent);
+  border-color: var(--glass-edge);
+  box-shadow: var(--glass-rim);
+}
+:root:not([data-contrast=high])[data-blur=on] [data-key="feature-advanced"] > .disclosure-body > .section {
+  background: color-mix(in srgb, var(--md-sys-color-surface-container) 40%, transparent);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--glass-rim);
+  border-radius: 18px;
+  padding: 12px;
+}
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  :root:not([data-contrast=high])[data-blur=on] #page-content > [data-key="feature-diagnostics"] {
+    -webkit-backdrop-filter: blur(var(--card-blur, 14px)) saturate(115%);
+    backdrop-filter: blur(var(--card-blur, 14px)) saturate(115%);
+  }
+}
+/* The expanded group samples the backdrop once, not again under every row. */
 #page-content:has(> [data-key="feature-diagnostics"]) > .section:first-child { margin-block-start: 0; }
 #page-content:has(> [data-key="feature-diagnostics"]) :is(.section-heading, .section-heading h2, .supporting) {
   padding-inline: 0;
@@ -761,9 +780,6 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
   #page-content [data-key="feature-diagnostics"] .row-symbol { grid-row: span 2; align-self: start; }
   #page-content [data-key="feature-diagnostics"] .badge { grid-column: 2; justify-self: start; }
 }
-:root .bottom-nav:has([data-tab="features"][aria-current="page"]) {
-  background: var(--md-sys-color-surface-container);
-}
 
 /* Shared shell: gallery wallpaper, quiet surfaces and a clear active tab. */
 :root { --shell-surface: var(--md-sys-color-surface-container); }
@@ -824,28 +840,28 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 }
 :is([data-wallpaper-preset=Tide], .gallery [data-name=Tide]) {
   --matte-illustration: url("./wallpapers/tide.svg");
-  --matte-top: light-dark(#c9d4e0, #3a4a60); --matte-bottom: light-dark(#a3b7cb, #222d42);
-  --matte-base: light-dark(#dbe0e6, #303a49); --matte-floor: light-dark(#b1bfce, #19232e);
+  --matte-top: light-dark(#d9e3eb, #7189a0); --matte-bottom: light-dark(#bfceda, #52687f);
+  --matte-base: light-dark(#e4eaf0, #617589); --matte-floor: light-dark(#cbd8e2, #45576a);
 }
 :is([data-wallpaper-preset=Iris], .gallery [data-name=Iris]) {
   --matte-illustration: url("./wallpapers/iris.svg");
-  --matte-top: light-dark(#d6cbdc, #524560); --matte-bottom: light-dark(#b1a6c7, #2e293d);
-  --matte-base: light-dark(#ded8e3, #403748); --matte-floor: light-dark(#bbb1c7, #231e2c);
+  --matte-top: light-dark(#e6dce9, #887796); --matte-bottom: light-dark(#cbbcd9, #65566f);
+  --matte-base: light-dark(#e9e2ed, #786786); --matte-floor: light-dark(#d3c6de, #514456);
 }
 :is([data-wallpaper-preset=Jade], .gallery [data-name=Jade]) {
   --matte-illustration: url("./wallpapers/jade.svg");
-  --matte-top: light-dark(#c4d1c7, #46574d); --matte-bottom: light-dark(#9fb4a7, #233a36);
-  --matte-base: light-dark(#d8ded7, #35423d); --matte-floor: light-dark(#adbbad, #202d29);
+  --matte-top: light-dark(#d6e1d8, #728b79); --matte-bottom: light-dark(#bacdbf, #506e61);
+  --matte-base: light-dark(#e2e9df, #627b6a); --matte-floor: light-dark(#c6d4c5, #445d52);
 }
 :is([data-wallpaper-preset=Ember], .gallery [data-name=Ember]) {
   --matte-illustration: url("./wallpapers/ember.svg");
-  --matte-top: light-dark(#dfc6b9, #5a493f); --matte-bottom: light-dark(#c4a99b, #41302c);
-  --matte-base: light-dark(#e3d6ca, #473b35); --matte-floor: light-dark(#c4b5a8, #302723);
+  --matte-top: light-dark(#ebd7ca, #9a7a67); --matte-bottom: light-dark(#dec3b3, #7b5f51);
+  --matte-base: light-dark(#f0e2d7, #896e5e); --matte-floor: light-dark(#e1cdbf, #664e44);
 }
 :root[data-wallpaper-preset] { --wallpaper-image: var(--matte-art); }
 .gallery button { --sample: var(--matte-art); }
 .gallery button[aria-pressed=true]::before { outline: 2px solid var(--md-sys-color-primary); outline-offset: -2px; }
-:root:not([data-wallpaper]) #wallpaper::after { background: rgba(var(--night-tint), .69); }
+:root:not([data-wallpaper]) #wallpaper::after { background: rgba(var(--night-tint), .56); }
 
 /* Compact disclosure rows are the secondary layer, not another hero card. */
 .compact-details { margin-block-start: 10px; border-radius: 20px; }

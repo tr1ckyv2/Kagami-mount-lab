@@ -233,9 +233,26 @@ try {
         root.style.setProperty("--wallpaper-image", "linear-gradient(120deg, white, #ffc39d)");
         root.dataset.blur = "on";
       });
+      await page.setViewportSize({ width: 320, height: 740 });
       const panel = page.locator('[data-key="feature-diagnostics"]');
+      const advanced = page.locator('[data-key="feature-advanced"]');
       const style = (node, key) => node.evaluate((element, property) => getComputedStyle(element)[property], key);
-      assert.notEqual(await style(panel, "backgroundColor"), "rgba(0, 0, 0, 0)");
+      const alpha = node => node.evaluate(element => {
+        const canvas = document.createElement("canvas");
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = getComputedStyle(element).backgroundColor;
+        ctx.fillRect(0, 0, 1, 1);
+        return ctx.getImageData(0, 0, 1, 1).data[3] / 255;
+      });
+      for (const surface of [panel, advanced]) {
+        const opacity = await alpha(surface);
+        assert.ok(opacity > 0.65 && opacity < 0.8, "feature surfaces should retain visible translucency");
+        assert.match(await style(surface, "backdropFilter"), /blur/);
+        assert.match(await style(surface, "boxShadow"), /inset/);
+      }
+      await reveal(page, "feature-advanced");
+      const inner = advanced.locator('.disclosure-body > .section').first();
+      assert.equal(await style(inner, "backdropFilter"), "none");
       assert.equal(await style(panel, "borderRadius"), "26px");
       const toolbar = panel.locator(".toolbar");
       assert.equal(await style(toolbar, "backgroundColor"), "rgba(0, 0, 0, 0)");
@@ -243,12 +260,17 @@ try {
       assert.ok(await panel.evaluate(element => element.scrollWidth <= element.clientWidth));
       const nav = page.locator(".bottom-nav");
       assert.notEqual(await style(nav, "backgroundColor"), "rgba(0, 0, 0, 0)");
+      await page.evaluate(() => { document.documentElement.dataset.blur = "off"; });
+      assert.equal(await style(panel, "backdropFilter"), "none", "performance mode must not force blur");
       await page.evaluate(() => {
-        document.documentElement.dataset.blur = "off";
+        document.documentElement.dataset.blur = "on";
         document.documentElement.dataset.contrast = "high";
       });
       assert.equal(await style(panel, "borderRadius"), "26px");
+      assert.equal(await alpha(panel), 1);
+      assert.equal(await alpha(advanced), 1);
       assert.equal(await style(panel, "backdropFilter"), "none");
+      assert.equal(await style(advanced, "backdropFilter"), "none");
       assert.equal(await style(panel.locator("h2"), "backgroundColor"), "rgba(0, 0, 0, 0)");
     }, { touch: true });
 
