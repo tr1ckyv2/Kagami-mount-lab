@@ -702,6 +702,9 @@ bool set_debug(bool) {
 bool set_stealth(bool) {
     return true;
 }
+bool set_uname_enabled(bool) {
+    return true;
+}
 bool set_mount_hide(bool) {
     return true;
 }
