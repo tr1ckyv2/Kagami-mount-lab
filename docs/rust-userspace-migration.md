@@ -36,7 +36,18 @@ A host prototype is not a shipped port. Before enabling a Rust path:
 | Source checkout health | Implemented offline | Current checkout and 43 synthetic states matched the Python report except elapsed time; no build or runtime path changed. |
 | Read-only configuration summaries | Next review | Start with isolated non-privileged data and use the actual legacy reader for parity. |
 
-Run the isolated crate tests and comparison from the repository root:
+On Linux, run all five standalone Rust crates and all eight legacy parity
+checks with `python3 scripts/check-rust-prototypes.py`. Requires Rust with
+rustfmt and Clippy, Python 3.9+, a C++20 toolchain, Awk and GNU sort. Add
+`--android-typecheck` if the arm64 Android standard library is installed.
+The runner uses synthetic or repository fixtures, no downloaded inputs,
+isolated temporary builds and one comparison trial per benchmark-capable tool.
+Use the standalone tools for meaningful performance measurements.
+
+This branch is pinned to its experimental baseline and is not a release
+source. It does not contain subsequent main-branch UI or packaging fixes.
+
+For just the Hosts sort stage, use:
 
 ```sh
 cargo test --offline --manifest-path tools/hosts-normalize/Cargo.toml
