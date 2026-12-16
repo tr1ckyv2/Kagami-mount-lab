@@ -1,0 +1,211 @@
+// SPDX-License-Identifier: MIT
+#![forbid(unsafe_code)]
+use std::{
+    collections::VecDeque,
+    env,
+    fs::OpenOptions,
+    io::{self, Read, Seek, SeekFrom, Write},
+    os::unix::fs::OpenOptionsExt,
+    path::Path,
+    process::ExitCode,
+};
+
+const MAX_BYTES: u64 = 512 * 1024;
+const MAX_LINES: usize = 1200;
+const MAX_EVENTS: usize = 160;
+const SEVERITY: [&str; 3] = ["ERROR", "INFO", "WARN"];
+const AREA: [&str; 8] = [
+    "apk",
+    "dns",
+    "file_lock",
+    "hosts",
+    "kernel_module",
+    "mount",
+    "other",
+    "recovery",
+];
+
+fn contains(line: &[u8], word: &[u8]) -> bool {
+    line.windows(word.len()).any(|part| part == word)
+}
+
+fn any(line: &[u8], words: &[&[u8]]) -> bool {
+    words.iter().any(|word| contains(line, word))
+}
+
+fn separated(line: &[u8], head: &[u8], tail: &[u8]) -> bool {
+    line.windows(head.len() + 1 + tail.len())
+        .any(|window| window.starts_with(head) && window.ends_with(tail))
+}
+
+fn classify(line: &[u8]) -> usize {
+    if any(line, &[b"flock", b"bad file descriptor"]) {
+        2
+    } else if contains(line, b"hosts") {
+        3
+    } else if contains(line, b"dns") {
+        1
+    } else if any(line, &[b"finit_module", b"[lkm]"]) {
+        4
+    } else if any(line, &[b"bootloop", b"recovery"]) {
+        7
+    } else if contains(line, b"apk") {
+        0
+    } else if contains(line, b"mount") {
+        5
+    } else {
+        6
+    }
+}
+
+fn reason(line: &[u8]) -> &'static str {
+    if contains(line, b"bad file descriptor") {
+        "bad_file_descriptor"
+    } else if any(line, &[b"permission denied", b"operation not permitted"]) {
+        "permission_denied"
+    } else if separated(line, b"read", b"only file system") {
+        "read_only_filesystem"
+    } else if contains(line, b"no space left") {
+        "no_space"
+    } else if any(line, &[b"not found", b"no such file"]) {
+        "missing_file"
+    } else if any(line, &[b"timed out", b"timeout"]) {
+        "timeout"
+    } else if contains(line, b"resource busy") {
+        "busy"
+    } else if separated(line, b"input", b"output error") {
+        "io_error"
+    } else {
+        "unspecified"
+    }
+}
+
+fn timestamp(line: &[u8]) -> &str {
+    let Some(remainder) = line.strip_prefix(b"early-boot +") else {
+        return "-";
+    };
+    let seconds = remainder.iter().take_while(|b| b.is_ascii_digit()).count();
+    if !(1..=12).contains(&seconds) || remainder.get(seconds) != Some(&b'.') {
+        return "-";
+    }
+    let fraction = remainder[seconds + 1..]
+        .iter()
+        .take_while(|b| b.is_ascii_digit())
+        .count();
+    if !(1..=12).contains(&fraction) {
+        return "-";
+    }
+    std::str::from_utf8(&line[..b"early-boot +".len() + seconds + 1 + fraction]).unwrap_or("-")
+}
+
+struct Window {
+    bytes: Vec<u8>,
+    start: usize,
+    clipped: bool,
+}
+
+fn window(path: &Path) -> io::Result<Window> {
+    if !std::fs::symlink_metadata(path)?.is_file() {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let mut handle = OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)?;
+    let metadata = handle.metadata()?;
+    if !metadata.is_file() {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let size = metadata.len();
+    let base = size.saturating_sub(MAX_BYTES);
+    let mut incomplete_first = false;
+    if base > 0 {
+        handle.seek(SeekFrom::Start(base - 1))?;
+        let mut prior = [0u8];
+        handle.read_exact(&mut prior)?;
+        incomplete_first = prior[0] != b'\n';
+    }
+    let mut bytes = Vec::with_capacity((size - base) as usize);
+    handle.take(size - base).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 != size - base {
+        return Err(io::ErrorKind::UnexpectedEof.into());
+    }
+    let start = if incomplete_first {
+        bytes
+            .iter()
+            .position(|&c| c == b'\n')
+            .map_or(bytes.len(), |i| i + 1)
+    } else {
+        0
+    };
+    Ok(Window {
+        bytes,
+        start,
+        clipped: base > 0,
+    })
+}
+
+fn summarize(input: Window, mut output: impl Write) -> io::Result<()> {
+    let raw = &input.bytes[input.start..];
+    let raw = raw.strip_suffix(b"\n").unwrap_or(raw);
+    let actual_lines = if raw.is_empty() {
+        0
+    } else {
+        raw.iter().filter(|b| **b == b'\n').count() + 1
+    };
+    let mut counts = [[0_u16; 8]; 3];
+    let mut events = VecDeque::with_capacity(MAX_EVENTS);
+    let mut lower = Vec::new();
+    for line in raw
+        .split(|b| *b == b'\n')
+        .skip(actual_lines.saturating_sub(MAX_LINES))
+    {
+        let sev = if contains(line, b"[ERROR]") {
+            0
+        } else if contains(line, b"[WARN]") {
+            2
+        } else if contains(line, b"[INFO]") {
+            1
+        } else {
+            continue;
+        };
+        lower.clear();
+        lower.extend(line.iter().map(u8::to_ascii_lowercase));
+        let area = classify(&lower);
+        counts[sev][area] += 1;
+        if sev != 1 {
+            if events.len() == MAX_EVENTS {
+                events.pop_front();
+            }
+            events.push_back((timestamp(line), sev, area, reason(&lower)));
+        }
+    }
+    for (severity, cells) in counts.iter().enumerate() {
+        for (area, count) in cells.iter().enumerate().filter(|(_, n)| **n != 0) {
+            writeln!(output, "{} {}={count}", SEVERITY[severity], AREA[area])?;
+        }
+    }
+    if input.clipped && actual_lines < MAX_LINES {
+        writeln!(output, "Log window limited by byte budget.")?;
+    }
+    writeln!(output, "Recent warning/error sequence (up to 160):")?;
+    for (when, sev, area, why) in events {
+        writeln!(output, "{when} {} {} {why}", SEVERITY[sev], AREA[area])?;
+    }
+    output.flush()
+}
+
+fn main() -> ExitCode {
+    let mut args = env::args_os().skip(1);
+    let Some(path) = args.next().filter(|_| args.next().is_none()) else {
+        eprintln!("Usage: kagami-log-summary LOG");
+        return ExitCode::from(2);
+    };
+    match window(Path::new(&path)).and_then(|window| summarize(window, io::stdout().lock())) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(_) => {
+            eprintln!("Log summary unavailable.");
+            ExitCode::from(1)
+        }
+    }
+}

@@ -1,0 +1,10 @@
+[package]
+name = "kagami-log-summary"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.65"
+license = "MIT"
+publish = false
+
+[dependencies]
+libc = { git = "https://github.com/rust-lang/libc.git", rev = "9f598d245e18ecb243118cfde095f24598ec9d5b" }

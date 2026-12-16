@@ -193,7 +193,18 @@ else note SKIP "APK_PENDING_UNAVAILABLE exit=$?"; fi
 printf '\n[Daemon logs: grouped event counts]\n'
 for log in daemon.log daemon.log.old; do
   [ -r "$d/$log" ] || { echo "$log: unavailable"; continue; }
-  printf '%s (last 1200 lines)\n' "$log"
+  printf '%s (up to 1200 recent lines)\n' "$log"
+  helper=${0%/*}/bin/kagami-log-summary
+  if [ "${KAGAMI_LOG_SUMMARY_ENGINE:-legacy}" = rust ] &&
+     [ -f "$helper" ] && [ -x "$helper" ] && [ ! -L "$helper" ] &&
+     command -v timeout >/dev/null 2>&1; then
+    if summary=$(timeout -k 1 8 "$helper" "$d/$log" 2>/dev/null); then
+      printf '%s\n' "$summary"
+    else
+      note SKIP LOG_SUMMARY_UNAVAILABLE
+    fi
+    continue
+  fi
   tail -n 1200 "$d/$log" | awk '
     /\[INFO\]|\[WARN\]|\[ERROR\]/ {
       sev=($0 ~ /\[ERROR\]/ ? "ERROR" : ($0 ~ /\[WARN\]/ ? "WARN" : "INFO"))
