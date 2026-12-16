@@ -13,6 +13,10 @@ namespace kagami::mount::kasumi {
 // be part of the mount path rather than a manager-only side action.
 bool apply_policy_config(const PolicyConfig& policy, std::string& error);
 
+// Apply the independent uname spoof switch. This is separate from the VFS
+// feature mask and from the global Kasumi Next gate.
+bool apply_uname_config(const Config& config, std::string& error);
+
 // Apply each Kasumi runtime feature exactly as configured while the global
 // gate is disabled. No feature implicitly enables another one.
 bool apply_feature_config(const Config& config, std::string& error);

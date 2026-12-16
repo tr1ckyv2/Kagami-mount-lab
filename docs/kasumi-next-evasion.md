@@ -42,7 +42,8 @@ KSM_FEATURE_DPATH_CLEAN    (1U << 23)
 |-------|----|-------------|
 | `KSM_IOC_SET_CAMO_RULE` | 38 | Add process camouflage rule |
 | `KSM_IOC_DEL_CAMO_RULE` | 39 | Delete process camouflage rule |
-| `KSM_IOC_SET_UNAME` | 55 | Set uname override |
+| `KSM_IOC_SET_UNAME` | 55 | Set uname override fields |
+| `KSM_IOC_SET_UNAME_ENABLED` | 63 | Independent uname spoof enable switch (VFS-independent) |
 | `KSM_IOC_SET_CMDLINE` | 56 | Set /proc/cmdline override |
 | `KSM_IOC_SET_PROPERTY_RULE` | 57 | Add property spoof rule |
 | `KSM_IOC_DEL_PROPERTY_RULE` | 58 | Delete property spoof rule |
@@ -131,7 +132,10 @@ Both fields default to `false`.
 ### `uname_override`
 
 Optional object. Each field is optional. A non-empty field sets the matching
-override flag; an empty string is ignored.
+override flag; an empty string is ignored. Applying the profile stores these
+fields only. The independent `enable_uname_spoof` config switch and
+`KSM_IOC_SET_UNAME_ENABLED` (63) decide whether uname spoof is active; it does
+not depend on the VFS feature mask or global Kasumi enable gate.
 
 | Field | Required | Type | Limits |
 |-------|----------|------|--------|

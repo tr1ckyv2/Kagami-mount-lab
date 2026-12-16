@@ -540,7 +540,6 @@ bool prepare_configuration(const Config& config,
         (config.enable_safe_rule_retire ? KSM_FEATURE_SAFE_RULE_RETIRE : 0) |
         (config.enable_process_camo ? KSM_FEATURE_PROCESS_CAMO : 0) |
         (config.enable_property_spoof ? KSM_FEATURE_PROPERTY_SPOOF : 0) |
-        (config.enable_uname_spoof ? KSM_FEATURE_UNAME_SPOOF : 0) |
         (config.enable_cmdline_spoof ? KSM_FEATURE_CMDLINE_SPOOF : 0) |
         (config.enable_whiteout ? KSM_FEATURE_WHITEOUT : 0) |
         (config.enable_statx_override ? KSM_FEATURE_STATX_OVERRIDE : 0) |
@@ -573,6 +572,14 @@ bool apply_policy_config(const PolicyConfig& policy, std::string& error) {
         return true;
     error = "failed to publish Kasumi Next policy";
     return false;
+}
+
+bool apply_uname_config(const Config& config, std::string& error) {
+    if (!::kagami::kasumi::set_uname_enabled(config.enable_uname_spoof)) {
+        error = "failed to set Kasumi Next uname spoof";
+        return false;
+    }
+    return true;
 }
 
 bool apply_feature_config(const Config& config, std::string& error) {

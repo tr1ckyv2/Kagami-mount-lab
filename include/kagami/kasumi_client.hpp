@@ -265,6 +265,7 @@ bool set_property_rule(const std::string& name, const std::string& value, std::u
 bool del_property_rule(const std::string& name);
 
 // uname/cmdline spoofing
+bool set_uname_enabled(bool enable);
 bool set_uname_override(const std::string& sysname, const std::string& release,
                         const std::string& version = "", const std::string& machine = "");
 bool set_cmdline_override(const std::string& cmdline);

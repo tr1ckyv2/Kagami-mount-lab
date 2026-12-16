@@ -492,6 +492,13 @@ int print_feature_diagnostics_json(output::Context& destination) {
             end = hooks.size();
         return hooks.substr(start, end - start);
     };
+    const auto hook_flag = [](std::string_view line, std::string_view key) {
+        const auto pos = line.find(key);
+        if (pos == std::string_view::npos)
+            return false;
+        const auto value = pos + key.size();
+        return value < line.size() && line[value] == '1';
+    };
     struct Row {
         const char* id;
         bool supported;
@@ -563,8 +570,26 @@ int print_feature_diagnostics_json(output::Context& destination) {
                hook_line("camo"));
     kernel_row("property_spoof", KSM_FEATURE_PROPERTY_SPOOF, config.enable_property_spoof,
                hook_line("property"));
-    kernel_row("uname_spoof", KSM_FEATURE_UNAME_SPOOF, config.enable_uname_spoof,
-               hook_line("uname"));
+    {
+        const std::string uname_hook = hook_line("uname_spoof:");
+        const bool supported = available && (installed & KSM_FEATURE_UNAME_SPOOF) != 0;
+        const bool uname_enabled = supported && hook_flag(uname_hook, "enabled=");
+        std::string state;
+        if (!available)
+            state = "Kasumi Next unavailable";
+        else if (!supported)
+            state = "not advertised by kernel";
+        else if (!rules.ok)
+            state = "runtime rule state unavailable";
+        else if (!config.enable_uname_spoof)
+            state = "switched off in config";
+        else if (!uname_enabled)
+            state = "independent uname switch is off";
+        else
+            state = "active";
+        rows.push_back({"uname_spoof", supported, config.enable_uname_spoof, uname_enabled,
+                        available && rules.ok, details(state.c_str(), uname_hook)});
+    }
     kernel_row("cmdline_spoof", KSM_FEATURE_CMDLINE_SPOOF, config.enable_cmdline_spoof,
                hook_line("cmdline"));
     kernel_row("whiteout", KSM_FEATURE_WHITEOUT, config.enable_whiteout, hook_line("whiteout"));
@@ -927,15 +952,24 @@ int apply_config_file(output::Context& destination, const fs::path& path,
         config.kasumi_enabled = true;
     }
     if (!config.kasumi_enabled) {
-        if ((kasumi::module_loaded() || kasumi::is_available()) &&
-            !mount::kasumi::deactivate(error)) {
-            output::err(destination, error, "\n");
-            return 1;
+        if (kasumi::module_loaded() || kasumi::is_available()) {
+            if (!mount::kasumi::apply_uname_config(config, error)) {
+                output::err(destination, error, "\n");
+                return 1;
+            }
+            if (!mount::kasumi::deactivate(error)) {
+                output::err(destination, error, "\n");
+                return 1;
+            }
         }
         return 0;
     }
     if (!kasumi::is_available()) {
         output::err(destination, "Kasumi Next is unavailable\n");
+        return 1;
+    }
+    if (!mount::kasumi::apply_uname_config(config, error)) {
+        output::err(destination, error, "\n");
         return 1;
     }
 
@@ -2903,6 +2937,11 @@ int run_command_impl(output::Context& destination, Arguments args) {
                 output::err(destination, "evasion apply failed\n");
                 return 1;
             }
+            // The stealth profile only stores uname override fields. Its
+            // independent switch comes from the Kagami config.
+            std::string uname_error;
+            if (!mount::kasumi::apply_uname_config(current_config(), uname_error))
+                return fail(uname_error);
             return 0;
         }
         if (action == "clear" && args.size() >= 2) {

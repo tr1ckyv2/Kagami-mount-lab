@@ -819,6 +819,11 @@ bool set_stealth(bool enable) {
     return execute(KSM_IOC_SET_STEALTH, &value) == 0;
 }
 
+bool set_uname_enabled(bool enable) {
+    __u32 value = enable ? 1U : 0U;
+    return execute(KSM_IOC_SET_UNAME_ENABLED, &value) == 0;
+}
+
 bool fix_mounts() {
     return execute(KSM_IOC_REORDER_MNT_ID, nullptr) == 0;
 }

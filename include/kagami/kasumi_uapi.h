@@ -685,6 +685,7 @@ struct kasumi_property_rule {
 #define KSM_IOC_DEL_PROPERTY_RULE _IOW(KSM_IOC_MAGIC, 58, struct kasumi_property_rule)
 #define KSM_IOC_SET_UNAME _IOW(KSM_IOC_MAGIC, 55, struct kasumi_uname_override)
 #define KSM_IOC_SET_CMDLINE _IOW(KSM_IOC_MAGIC, 56, struct kasumi_cmdline_override)
+#define KSM_IOC_SET_UNAME_ENABLED _IOW(KSM_IOC_MAGIC, 63, __u32)
 #define KSM_IOC_ADD_WHITEOUT _IOW(KSM_IOC_MAGIC, 59, struct kasumi_syscall_arg)
 #define KSM_IOC_DEL_WHITEOUT _IOW(KSM_IOC_MAGIC, 60, struct kasumi_syscall_arg)
 #define KSM_IOC_SET_STATX_POLICY _IOW(KSM_IOC_MAGIC, 61, __u32)
