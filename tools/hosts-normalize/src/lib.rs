@@ -120,10 +120,90 @@ pub fn normalize(mut input: impl BufRead, mut output: impl Write) -> io::Result<
     }
 }
 
+const MAX_SORT_BYTES: usize = 8 * 1024 * 1024;
+const MAX_SORT_ROWS: usize = 400_000;
+
+struct SortBuffer {
+    bytes: Vec<u8>,
+    limit: usize,
+}
+
+impl Write for SortBuffer {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        if buf.len() > self.limit - self.bytes.len() {
+            return Err(invalid(
+                "normalized rows exceed the offline sort byte limit",
+            ));
+        }
+        self.bytes.extend_from_slice(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Normalizes a saved feed and produces canonical bytewise sorted unique rows.
+/// No output is emitted until the whole feed has passed normalization and the
+/// sort budget; a caller must still discard partial output on write failure.
+pub fn normalize_sorted(input: impl BufRead, output: impl Write) -> io::Result<usize> {
+    normalize_sorted_bounded(input, output, MAX_SORT_BYTES, MAX_SORT_ROWS)
+}
+
+fn normalize_sorted_bounded(
+    input: impl BufRead,
+    mut output: impl Write,
+    max_bytes: usize,
+    max_rows: usize,
+) -> io::Result<usize> {
+    let mut sorted = SortBuffer {
+        bytes: Vec::new(),
+        limit: max_bytes,
+    };
+    let count = normalize(input, &mut sorted)?;
+    if count > max_rows {
+        return Err(invalid("normalized rows exceed the offline sort row limit"));
+    }
+    let mut rows: Vec<&[u8]> = sorted.bytes.split_inclusive(|&b| b == b'\n').collect();
+    rows.sort_unstable();
+    rows.dedup();
+    for row in &rows {
+        output.write_all(row)?;
+    }
+    output.flush()?;
+    Ok(rows.len())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::io::Cursor;
+
+    #[test]
+    fn canonical_sort_matches_c_locale_for_prefixes_and_duplicates() {
+        let mut out = Vec::new();
+        let payload = b"B.TEST\na.test\na.test.long\n::1 A.TEST b.test z.test\n";
+        let count = normalize_sorted(Cursor::new(payload), &mut out).unwrap();
+        assert_eq!(count, 4);
+        assert_eq!(
+            out,
+            b"0.0.0.0 a.test\n0.0.0.0 a.test.long\n0.0.0.0 b.test\n0.0.0.0 z.test\n"
+        );
+    }
+
+    #[test]
+    fn sorting_emits_nothing_if_the_budget_or_input_is_invalid() {
+        for (payload, bytes, rows) in [
+            (&b"a.test\nb.test\n"[..], 1, 10),
+            (&b"a.test\nb.test\n"[..], 100, 1),
+            (&b"a.test\n\0bad\n"[..], 100, 10),
+        ] {
+            let mut out = Vec::new();
+            assert!(normalize_sorted_bounded(Cursor::new(payload), &mut out, bytes, rows).is_err());
+            assert!(out.is_empty());
+        }
+    }
 
     #[test]
     fn valid_forms_preserve_order_duplicates_and_ascii_case() {

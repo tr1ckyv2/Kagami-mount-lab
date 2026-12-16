@@ -48,3 +48,17 @@ normalizer-plus-sort, check linked binary size and peak memory, and keep Awk
 as an independent fallback. A parser error must never replace the active
 cache. Do not change mount, DNS, refresh cadence, or boot behavior as part of
 this migration.
+
+## Offline normalize + sort
+
+On the Rust migration branch, the optional `--sorted` mode emits bytewise
+sorted, unique Hosts rows. It bounds normalized text to 8 MiB and the sort
+index to 400,000 rows, independently of the streaming mode's input limits.
+It emits nothing for a parse or budget error. A write error can still leave
+an incomplete output; discard it. There is no automatic fallback or Android
+wiring in this standalone mode.
+
+Pass `--sorted` to `compare.py` to compare this mode against the real Awk
+normalizer followed by `LC_ALL=C sort -u`. This host comparison times the
+two processes through pipes (not the actual on-device temporary-file
+pipeline). Six Rust tests, Clippy and the Android arm64 target check passed.
