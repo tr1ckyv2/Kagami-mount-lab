@@ -415,8 +415,8 @@
 }
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   :root[data-blur=on]:not([data-wallpaper]) {
-    --glass: rgba(var(--basin-surface), .28);
+    --glass: rgba(var(--basin-surface), .22);
     --glass-bar: rgba(var(--basin-surface), .42);
-    --glass-sheet: rgba(var(--basin-surface), .86);
+    --glass-sheet: rgba(var(--basin-surface), .84);
   }
 }
