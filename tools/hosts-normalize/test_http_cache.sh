@@ -16,6 +16,8 @@ cat > "$root/module/bin/kagami-hosts-normalize" <<'HELPER'
 #!/bin/sh
 if [ "$1" = --http-cache-v1 ]; then
     printf 'rust %s\n' "$2" >> "$TRACE"
+elif [ "$1" = --same-feed-v1 ]; then
+    printf 'rust compare\n' >> "$TRACE"
 fi
 exec "$HTTP_HELPER" "$@"
 HELPER
@@ -42,6 +44,11 @@ case "$SCENARIO:$redirect" in
         printf '200:0'
         ;;
     cached:no) printf '304:0' ;;
+    same:no)
+        printf 'HTTP/2 200\r\nETag: "first"\r\n\r\n' > "$headers"
+        printf '# changed feed comment\nFIRST.EXAMPLE\nfirst.example\n' > "$body"
+        printf '200:0'
+        ;;
     redirect:no) printf '302:0' ;;
     redirect:yes)
         printf 'HTTP/2 302\r\nETag: "initial"\r\n\r\nHTTP/2 200\r\nETag: "foreign"\r\n\r\n' > "$headers"
@@ -69,11 +76,19 @@ grep -Fx 'curl no If-None-Match: "first"' "$TRACE"
 [ "$(grep -c '^curl ' "$TRACE")" -eq 1 ]
 [ "$one" = "$(stat -c '%i' "$(current)"/[0-9a-f]*.validator)" ]
 : > "$TRACE"
+hash=$(printf '%s' 'https://fixture.invalid/hosts' | sha256sum | cut -d ' ' -f1)
+before_payload=$(stat -c '%i:%s:%Y' "$(current)/$hash")
+refresh same
+grep -Fx 'rust compare' "$TRACE"
+grep -Fx 'unchanged unknown' "$(current)/$hash.outcome"
+[ "$before_payload" = "$(stat -c '%i:%s:%Y' "$(current)/$hash")" ]
+: > "$TRACE"
 refresh redirect
 [ "$(grep '^curl ' "$TRACE")" = 'curl no If-None-Match: "first"
 curl yes none' ]
 ! find "$(current)" -name '*.validator' | grep -q .
 grep -Fx '0.0.0.0 new.example' "$(current)"/[0-9a-f]* | grep -q 'new.example'
+[ "$before_payload" != "$(stat -c '%i:%s:%Y' "$(current)/$hash")" ]
 before=$(sh "$feed" status health-v3 | tail -n 1)
 if refresh timeout; then exit 1; fi
 grep -Fx 'rust failure' "$TRACE"

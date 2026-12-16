@@ -120,11 +120,23 @@ fn prepare_hosts(mut args: impl Iterator<Item = OsString>, sorted: bool) -> io::
     writeln!(counter, "{n}")
 }
 
+mod compare_feed;
 mod http_cache;
 
 fn main() -> ExitCode {
     let mut args = env::args_os().skip(1);
     let mode = args.next();
+    if matches!(mode.as_deref(), Some(flag) if flag == "--same-feed-v1") {
+        return match (args.next(), args.next(), args.next()) {
+            (Some(candidate), Some(cached), None) => {
+                match compare_feed::compare(Path::new(&candidate), Path::new(&cached)) {
+                    Ok(equal) => ExitCode::from(u8::from(!equal)),
+                    Err(_) => ExitCode::from(2),
+                }
+            }
+            _ => ExitCode::from(2),
+        };
+    }
     if matches!(mode.as_deref(), Some(flag) if flag == "--http-cache-v1") {
         let operation = args.next();
         let argument = args.next();

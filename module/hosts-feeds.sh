@@ -240,6 +240,16 @@ conditional_response() {
         *) echo continue ;;
     esac
 }
+same_feed_payload() {
+    if hosts_http_rust_available; then
+        if timeout -k 1 3 "${0%/*}/bin/kagami-hosts-normalize" --same-feed-v1 "$1" "$2" </dev/null; then
+            return 0
+        elif [ "$?" -eq 1 ]; then
+            return 1
+        fi
+    fi
+    cmp -s "$1" "$2"
+}
 refresh_source() {
     reason=disk
     source_url=$1; cached=$2; work=$3
@@ -286,7 +296,7 @@ refresh_source() {
         [ "$?" -ne 42 ] || reason=invalid
         return 1
     }
-    if [ -f "$cached" ] && cmp -s "$work/sorted" "$cached"; then
+    if [ -f "$cached" ] && same_feed_payload "$work/sorted" "$cached"; then
         outcome=unchanged
         identity=$(cache_identity "$cached") || identity=''
     else

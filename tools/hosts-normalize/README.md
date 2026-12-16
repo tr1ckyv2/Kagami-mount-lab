@@ -297,3 +297,10 @@ their ordinary partial-refresh behavior.
 ```sh
 sh tools/hosts-normalize/test_legacy_migration.sh tools/hosts-normalize/target/debug
 ```
+
+The Rust-engine refresh now compares the canonical source rows byte for
+byte in bounded buffers. An unchanged HTTP 200 still keeps the cached
+payload inode and its modification time. A changed payload still follows
+the existing generation publication path. The shell compares with its
+original command if the helper cannot complete, and the legacy default
+is unchanged. This does not change the final boot payload assembly.
