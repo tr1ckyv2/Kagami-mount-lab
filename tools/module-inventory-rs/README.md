@@ -1,14 +1,19 @@
 # Offline module inventory in Rust
 
-Read-only aggregate counterpart to `scripts/module-inventory.py`. Run it on
+Read-only replacement candidate to `scripts/module-inventory.py`. Run it on
 a stable, explicitly supplied offline directory containing ordinary module
 source folders. It reads directory entries and file types, not file contents.
 It does not mount anything, load modules, write settings, or discover a live
 device path. Avoid concurrently modified or untrusted live trees: pathname
 checks and later directory opens are not an isolation boundary.
 
-The aggregate report omits module names and paths, and there is no detailed
-path mode. Standalone partitions (such as `vendor/`) and their aliases
+By default the aggregate report omits module names and paths. Pass
+`--include-paths` to inspect conflicting target paths and owner modules;
+keep that detailed report local. Detail output is capped at 200 targets,
+32 names per target, and an 800,000-byte budget. Nonprintable paths stay
+in aggregate counts but are omitted from details. Character classification
+is pinned to Unicode 15, so an older or newer Python Unicode database can
+differ for recently assigned code points. Standalone partitions (such as `vendor/`) and their aliases
 (`system/vendor/`) share a target. Repeated aliases inside the same module
 cannot count as a conflict without another owner. Symlinks are not traversed.
 The scanner caps entries at 250,000 and open directory depth at 64. On a limit
@@ -29,6 +34,8 @@ On a complete 30-module, 15,000-file synthetic snapshot, the aggregate reports
 p50 was **80.8 ms Python / 21.6 ms Rust** with 7,250 overlapping targets.
 This includes launch and JSON serialization; it is not an Android measurement.
 The Rust crate has no dependencies. Rust tests, Clippy and the Android arm64
-target check passed. Python remains the active implementation; detailed output,
-partial-traversal behavior, and Android linking/runtime are not equivalent or
-verified by this comparison.
+target check passed. Detailed output also matches the legacy scanner in four fixture groups:
+Unicode and escaped names, row and owner budgets, the serialized byte
+budget, and the large synthetic tree. The tools can differ on partial
+traversals; check `complete` before treating either result as authoritative.
+The scanner is not wired into the Android status screen or a live device.

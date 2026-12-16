@@ -199,3 +199,16 @@ was not called, and check legacy fallback on missing helper, empty or
 partial output, and timeout. An initial rejection disables Rust for the
 remainder of that refresh. Default boot/refresh and Android packaging
 are unchanged; an NDK link and on-device acceptance remain open.
+
+### Detailed module inventory in Rust
+
+The standalone scanner now replaces both the aggregate and opt-in detailed
+parts of the Python scanner for complete offline snapshots. It independently
+scans ordinary module directories, reports which modules own the same canonical
+target, and keeps the default report free of module names and paths. The
+detailed collector retains only the smallest 200 printable targets and 32
+owners per target, independent of directory iteration order; a byte budget
+preserves the legacy report size rules. Four detailed fixture groups check
+exact data/exit parity, including Unicode, invalid filename bytes, and a
+30-module/15,000-file tree. Partial traversal can differ, and device status,
+packaging and startup behavior are not changed by this commit.

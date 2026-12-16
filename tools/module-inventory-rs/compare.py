@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Verify aggregate Rust inventory against the existing offline Python scanner."""
+"""Verify aggregate and detailed Rust inventory against the existing offline Python scanner."""
 
 import argparse
 import json
@@ -14,10 +14,12 @@ import time
 LEGACY = Path(__file__).resolve().parents[2] / "scripts/module-inventory.py"
 
 
-def run(command, root, conflict=False):
+def run(command, root, conflict=False, include_paths=False):
     argv = [*command]
     if conflict:
         argv.append("--fail-on-conflict")
+    if include_paths:
+        argv.append("--include-paths")
     argv.append(str(root))
     start = time.perf_counter_ns()
     proc = subprocess.run(argv, capture_output=True, timeout=45)
@@ -42,6 +44,46 @@ def fixtures(root):
         touch(root, file)
     (root / "private_a/system/linked").symlink_to(root / "private_b")
     (root / "linked").symlink_to(root / "private_b")
+
+
+def detailed_cases(work, rust, python):
+    def compare(name, root):
+        left = run(python, root, conflict=True, include_paths=True)
+        right = run(rust, root, conflict=True, include_paths=True)
+        if left[:2] != right[:2] or right[0] != 1:
+            raise SystemExit(f"{name}: detailed report or exit status differs")
+        return right[1]
+
+    edge = work / "details"
+    targets = ['a."quote', "back\\slash", "私-🐈", "e\u0301", "space name",
+               "bad\ncontrol", "bad\u200bformat", "bad\u00a0space", "bad\ue000private",
+               "bad\udcffbyte"]
+    for name in targets:
+        touch(edge, f"module_z/system/vendor/etc/{name}")
+        touch(edge, f"module_a/vendor/etc/{name}")
+    entry = compare("details Unicode and aliases", edge)
+    if len(entry["conflicts"]) != 5 or not entry["details_truncated"]:
+        raise SystemExit("expected exactly five printable detail paths")
+
+    limit = work / "limits"
+    for index in reversed(range(205)):
+        for mod in ("z", "a"):
+            touch(limit, f"{mod}/system/etc/path-{index:03}")
+    for index in reversed(range(40)):
+        touch(limit, f"owner-{index:02}/system/etc/00-many")
+    detail = compare("detail row and owner caps", limit)
+    if len(detail["conflicts"]) != 200 or len(detail["conflicts"][0]["modules"]) != 32:
+        raise SystemExit("expected row and owner caps")
+
+    budget = work / "budget"
+    segment = "🐈" * 59
+    for module in range(8):
+        for index in range(120):
+            dirs = "/".join([segment] * 12)
+            touch(budget, f"mod-{module}/system/{dirs}/item-{index:03}")
+    detail = compare("detail byte budget", budget)
+    if not 0 < len(detail["conflicts"]) < 120 or not detail["details_truncated"]:
+        raise SystemExit("expected detail byte budget to truncate output")
 
 
 def main():
@@ -80,6 +122,8 @@ def main():
         if incomplete != 2 or report["complete"] or report["counts"]["files"] != 0:
             raise SystemExit("deep snapshot did not fail closed")
 
+        detailed_cases(Path(tmp), rust, python)
+
         large = Path(tmp) / "large"
         for i in range(30):
             partition = "system/vendor" if i % 2 else "vendor"
@@ -97,7 +141,11 @@ def main():
                 outputs[label] = report
             if outputs["python"] != outputs["rust"] or outputs["rust"]["counts"]["files"] != 15_000:
                 raise SystemExit("large snapshot report differs")
-        print(json.dumps({"counts": outputs["rust"]["counts"], "trials": args.trials,
+        left = run(python, large, include_paths=True)
+        right = run(rust, large, include_paths=True)
+        if left[:2] != right[:2]:
+            raise SystemExit("large detailed report differs")
+        print(json.dumps({"detailed_fixture_groups": 4,"counts": outputs["rust"]["counts"], "trials": args.trials,
                           **{k + "_p50_ms": round(statistics.median(v), 3)
                              for k, v in samples.items()}}, indent=2))
 

@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: MIT
 #![forbid(unsafe_code)]
 
+mod details;
+mod printable;
+
+use details::Details;
+
 use std::{
     collections::{hash_map::Entry, HashMap},
     env,
@@ -10,6 +15,7 @@ use std::{
     os::unix::ffi::OsStrExt,
     path::{Path, PathBuf},
     process::ExitCode,
+    time::Instant,
 };
 
 const MAX_ENTRIES: usize = 250_000;
@@ -24,6 +30,7 @@ struct Counts {
     errors: usize,
     entries_scanned: usize,
     truncated: bool,
+    details: Option<Details>,
 }
 
 impl Counts {
@@ -65,14 +72,23 @@ fn target(file: &Path) -> &Path {
     file
 }
 
-fn scan(root: &Path, entry_cap: usize, depth_cap: usize) -> io::Result<Counts> {
+fn scan(
+    root: &Path,
+    entry_cap: usize,
+    depth_cap: usize,
+    include_paths: bool,
+) -> io::Result<Counts> {
     if !fs::symlink_metadata(root)?.is_dir() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "not an offline directory",
         ));
     }
-    let mut counts = Counts::default();
+    let mut counts = Counts {
+        details: include_paths.then(Details::default),
+        ..Counts::default()
+    };
+    let mut module_names = Vec::new();
     let mut owners: HashMap<PathBuf, (usize, bool)> = HashMap::new();
     let mut stack = match fs::read_dir(root) {
         Ok(entries) => vec![Frame {
@@ -117,6 +133,9 @@ fn scan(root: &Path, entry_cap: usize, depth_cap: usize) -> io::Result<Counts> {
         let name = entry.file_name();
         let (module, relative) = match parent.module {
             None if kind.is_dir() && module_name(&name) => {
+                if include_paths {
+                    module_names.push(name.to_string_lossy().into_owned());
+                }
                 counts.modules += 1;
                 (counts.modules, PathBuf::new())
             }
@@ -145,9 +164,19 @@ fn scan(root: &Path, entry_cap: usize, depth_cap: usize) -> io::Result<Counts> {
                 }
                 Entry::Occupied(mut slot) => {
                     let (first, has_conflict) = slot.get_mut();
-                    if *first != module && !*has_conflict {
-                        counts.conflicts += 1;
-                        *has_conflict = true;
+                    if *first != module {
+                        if !*has_conflict {
+                            counts.conflicts += 1;
+                            *has_conflict = true;
+                        }
+                        let first = *first;
+                        if let Some(details) = &mut counts.details {
+                            details.record(
+                                slot.key(),
+                                &module_names[first - 1],
+                                &module_names[module - 1],
+                            );
+                        }
                     }
                 }
             }
@@ -157,41 +186,62 @@ fn scan(root: &Path, entry_cap: usize, depth_cap: usize) -> io::Result<Counts> {
 }
 
 fn main() -> ExitCode {
-    let mut args = env::args_os().skip(1);
     let mut fail_on_conflict = false;
-    let first = args.next();
-    let root = if first.as_deref() == Some(OsStr::new("--fail-on-conflict")) {
-        fail_on_conflict = true;
-        args.next()
-    } else {
-        first
+    let mut include_paths = false;
+    let mut root = None;
+    let mut end_options = false;
+    let usage = || {
+        eprintln!("Usage: kagami-module-inventory [--include-paths] [--fail-on-conflict] OFFLINE_DIRECTORY");
+        ExitCode::from(2)
     };
-    let Some(root) = root.filter(|_| args.next().is_none()) else {
-        eprintln!("Usage: kagami-module-inventory [--fail-on-conflict] OFFLINE_DIRECTORY");
-        return ExitCode::from(2);
+    for arg in env::args_os().skip(1) {
+        if !end_options && arg == "--" {
+            end_options = true;
+        } else if !end_options && arg == "--fail-on-conflict" {
+            fail_on_conflict = true;
+        } else if !end_options && arg == "--include-paths" {
+            include_paths = true;
+        } else if (!end_options && arg.as_bytes().starts_with(b"-")) || root.is_some() {
+            return usage();
+        } else {
+            root = Some(arg);
+        }
+    }
+    let Some(root) = root else {
+        return usage();
     };
     // Strip trailing separators and dot components before checking the final
     // path element; a trailing slash can otherwise dereference a symlink.
     let root: PathBuf = Path::new(&root).components().collect();
-    let Ok(report) = scan(&root, MAX_ENTRIES, MAX_DEPTH) else {
+    let start = Instant::now();
+    let Ok(mut report) = scan(&root, MAX_ENTRIES, MAX_DEPTH, include_paths) else {
         eprintln!("Expected a readable offline directory, not a symbolic link.");
         return ExitCode::from(2);
     };
+    let (details, details_truncated) = report
+        .details
+        .take()
+        .map(Details::render)
+        .unwrap_or_else(|| ("[]".to_owned(), false));
     println!(
         concat!(
             "{{\"schema_version\":1,\"kind\":\"kagami-module-inventory\",",
             "\"counts\":{{\"modules\":{},\"files\":{},\"conflicts\":{},",
-            "\"skipped_symlinks\":{},\"errors\":{}}},\"conflicts\":[],",
-            "\"details_included\":false,\"details_truncated\":false,",
-            "\"entries_scanned\":{},\"complete\":{}}}"
+            "\"skipped_symlinks\":{},\"errors\":{}}},\"conflicts\":{},",
+            "\"details_included\":{},\"details_truncated\":{},",
+            "\"entries_scanned\":{},\"complete\":{},\"elapsed_ms\":{:.3}}}"
         ),
         report.modules,
         report.files,
         report.conflicts,
         report.skipped_symlinks,
         report.errors,
+        details,
+        include_paths,
+        details_truncated,
         report.entries_scanned,
-        report.complete()
+        report.complete(),
+        start.elapsed().as_secs_f64() * 1000.0
     );
     ExitCode::from(if !report.complete() {
         2
