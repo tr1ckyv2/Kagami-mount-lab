@@ -172,3 +172,19 @@ c++ -std=c++17 -DKAGAMI_RUST_BOOT_TIMING=1 -Isrc \
   -pthread -ldl -lm -o /tmp/kagami-boot-timing-fixture
 /tmp/kagami-boot-timing-fixture
 ```
+
+### Ordinary backend preview
+
+The existing opt-in archive calculates the backend name and reason for the
+read-only OverlayFS/Magic Mount preview in Rust. It uses the same prepared
+ordinary candidates and metadata; capability detection, live backend
+selection, saved settings and actual mounts are unchanged. Unsupported
+global modes still stay outside this preview.
+
+```sh
+c++ -std=c++17 -DKAGAMI_RUST_BACKEND_PREVIEW=1 -Iinclude -Isrc \
+  tools/conflict-scan-rs/backend_preview_fixture.cpp \
+  tools/conflict-scan-rs/target/release/libkagami_conflict_scan.a \
+  -pthread -ldl -lm -o /tmp/kagami-backend-preview-fixture
+/tmp/kagami-backend-preview-fixture
+```

@@ -1771,7 +1771,7 @@ int preview_module_backends(output::Context& destination, const std::string& id)
         return unavailable("unknown", "metadata_unavailable");
     }
     return emit_previews([&](std::size_t i) {
-        return mount::explain_backend(plans[i], facts, mount::preview_modes[i], global);
+        return mount::explain_backend_selected(plans[i], facts, mount::preview_modes[i], global);
     });
 }
 
