@@ -125,6 +125,44 @@ fn stage(root_fd: &File, root: &Path, name: &str) -> io::Result<()> {
     result
 }
 
+// On a partial refresh, keep the previous snapshot if an active source
+// still depends on an old, unmarked payload.
+fn guard_migration(root: &Path, staged: &str) -> io::Result<()> {
+    let previous_fd = match read_pointer(&root.join("current")) {
+        Ok(name) => {
+            use std::ffi::OsStr;
+            open(&root.join(OsStr::from_bytes(&name)), true)?
+        }
+        Err(e) if e.kind() == io::ErrorKind::NotFound => open(&root.join("."), true)?,
+        Err(e) => return Err(e),
+    };
+    let candidate = open(&root.join(staged), true)?;
+    let previous = pinned(&previous_fd);
+    for (index, entry) in fs::read_dir(pinned(&candidate))?.enumerate() {
+        let entry = entry?;
+        let name = entry.file_name();
+        let hash = name.as_bytes();
+        if index >= MAX_FILES || !valid_leaf(hash) {
+            return Err(invalid());
+        }
+        if hash.len() != 64 {
+            continue;
+        }
+        let old = previous.join(&name);
+        let marked = open(&old.with_extension("sorted"), false).is_ok();
+        if !marked
+            && open(&old, false)
+                .and_then(|file| file.metadata())
+                .map_or(false, |m| m.len() > 0)
+        {
+            println!("retain");
+            return Ok(());
+        }
+    }
+    println!("publish");
+    Ok(())
+}
+
 fn publish(root_fd: &File, root: &Path, name: &str) -> io::Result<()> {
     // Validate the old pointer, but allow the pre-generation legacy cache.
     match read_pointer(&root.join("current")) {
@@ -227,6 +265,8 @@ fn run() -> io::Result<()> {
     }
     if mode == "stage" {
         stage(&root_fd, &root, &name)
+    } else if mode == "guard-migration" {
+        guard_migration(&root, &name)
     } else if mode == "publish" {
         publish(&root_fd, &root, &name)
     } else {

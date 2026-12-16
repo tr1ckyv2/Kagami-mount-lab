@@ -246,7 +246,9 @@ refresh_source() {
     meta=$cached.validator
     validator=''
     identity=''
-    if [ -s "$cached" ] && [ -r "$meta" ] && identity=$(cache_identity "$cached"); then
+    # An old unmarked row set needs a fresh body, not only a 304.
+    if { ! "$rust_generation" || [ -f "$cached.sorted" ]; } &&
+        [ -s "$cached" ] && [ -r "$meta" ] && identity=$(cache_identity "$cached"); then
         {
             IFS= read -r saved_identity || saved_identity=''
             if [ "$identity" = "$saved_identity" ]; then
@@ -487,6 +489,14 @@ case "${1:-}" in
         # downloads never hold it. One rename commits the complete generation.
         if "$rust_generation"; then
             generation=${next##*/}
+            if [ "$failed" -ne 0 ]; then
+                migration=$(timeout -k 1 3 "$generation_tool" guard-migration "$cache_root" "$generation" </dev/null) || exit 1
+                case "$migration" in
+                    retain) echo 'Keeping the old Hosts cache until a complete refresh succeeds.' >&2; exit 1 ;;
+                    publish) ;;
+                    *) exit 1 ;;
+                esac
+            fi
             # Sync immutable leaf data outside the reader lock.
             timeout -k 1 30 "$generation_tool" stage "$cache_root" "$generation" || exit 1
         else

@@ -284,3 +284,16 @@ Transport and the default legacy worker are unchanged.
 ```sh
 sh tools/hosts-normalize/test_worker.sh tools/hosts-normalize/target/debug
 ```
+
+### Old, unmarked caches
+
+Boot/snapshot readers continue to sort old cached rows for output without
+rewriting them. The Rust-engine refresh requires a fresh body for an unmarked
+source and will not advance the snapshot on a partial refresh while an
+active old payload is still present. A fully successful refresh can publish
+canonical files and their sort markers together. All-marked caches keep
+their ordinary partial-refresh behavior.
+
+```sh
+sh tools/hosts-normalize/test_legacy_migration.sh tools/hosts-normalize/target/debug
+```
