@@ -619,14 +619,47 @@ try {
       bootMount: { backends: { magic: { state: 'skipped', module_symlinks_created: 0 }, overlay: { state: 'failed' }, kasumi: { state: 'ok' } } },
     } });
 
+    await runCase(project, "text-editors-wait-for-a-tap-before-focusing", async page => {
+      const dialog = page.locator("#editor");
+      await page.evaluate(() => {
+        document.querySelector("#editor").addEventListener("focusin", event => {
+          if (event.target.matches('input:not([type=radio]):not([type=checkbox]), textarea, [contenteditable=true]')) {
+            window.editorTextFocuses++;
+          }
+        });
+      });
+      for (const [opener, field] of [
+        [page.getByRole("button", { name: "Create workspace" }), 'input[name="alias"]'],
+        [page.locator(selector("hosts-sources")), 'textarea[name="sources"]'],
+      ]) {
+        if (field.startsWith("input")) {
+          await navigate(page, "settings");
+          await openView(page, "workspaces");
+        } else {
+          await navigate(page, "hosts");
+        }
+        await page.evaluate(() => { window.editorTextFocuses = 0; });
+        await opener.tap();
+        const input = dialog.locator(field);
+        await input.waitFor();
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        assert.equal(await page.evaluate(() => window.editorTextFocuses), 0, "opening the editor must never focus a text field");
+        assert.ok(await dialog.locator(selector("close-dialog")).evaluate(element => document.activeElement === element));
+        await input.tap();
+        assert.ok(await input.evaluate(element => document.activeElement === element), "tapping the field can still focus it");
+        await input.fill("typed after tapping");
+        assert.equal(await input.inputValue(), "typed after tapping");
+        await dialog.locator(selector("close-dialog")).tap();
+        await dialog.waitFor({ state: "hidden" });
+      }
+    }, { touch: true });
+
     await runCase(project, "android-workspace-creation-and-confirmed-delete", async page => {
       await navigate(page, "settings");
       await openView(page, "workspaces");
       await page.getByText("No workspaces yet", { exact: true }).waitFor();
       await page.getByRole("button", { name: "Create workspace" }).click();
       const dialog = page.locator("#editor");
-      // Let the dialog's deferred autofocus finish before filling either field.
-      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       await dialog.locator('input[name="alias"]').fill("qa-clean");
       await dialog.locator('input[name="package"]').fill("com.example.qa");
       await dialog.getByRole("button", { name: "Save", exact: true }).click();
