@@ -28,7 +28,7 @@ const server = createServer(async (request, response) => {
 await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
 const origin = `http://127.0.0.1:${server.address().port}`;
 
-const modules = Array.from({ length: 120 }, (_, i) => ({
+const modules = Array.from({ length: 160 }, (_, i) => ({
   id: "sample_" + i, name: (i % 2 ? "Effect " : "Driver ") + i, version: "1.0", description: "Sample fixture module",
   mode: "auto", strategy: "overlay", rules: [], runtime: { state: i % 3 ? "mounted" : "unmounted", backend: "overlay", reason: null, error: null },
 }));
@@ -100,12 +100,15 @@ function resetStats() {
   return true;
 }
 
-function median(values) {
+function percentile(values, quantile) {
   const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.floor(sorted.length / 2)];
+  return sorted[Math.max(0, Math.ceil(sorted.length * quantile) - 1)];
 }
+const median = values => percentile(values, 0.5);
+const p95 = values => percentile(values, 0.95);
 
-const browser = await chromium.launch({ headless: true });
+const executablePath = process.env.KAGAMI_BROWSER_EXECUTABLE_PATH;
+const browser = await chromium.launch({ headless: true, ...(executablePath ? { executablePath } : {}) });
 const result = { pageLoadMs: null, pageLoads: [], tabSwitchMs: null, tabSwitchFrameMs: null, tabSwitch: {}, refresh: {}, toggleSetting: {}, moduleSearch: {}, logSearch: {}, listeners: {}, calls: {}, queries: {} };
 try {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, colorScheme: "light", locale: "en-US", reducedMotion: "reduce" });
@@ -132,7 +135,7 @@ try {
   await page.evaluate(resetStats);
   const switchTimes = [], frameTimes = [];
   for (let round = 0; round < 5; round++) {
-    for (const tab of ["modules", "kasumi", "settings", "hosts", "status"]) {
+    for (const tab of ["modules", "kasumi", "features", "hosts", "settings", "status"]) {
       const [syncMs, frameMs] = await page.evaluate(async tab => {
         const button = document.querySelector(`.bottom-nav [data-tab="${tab}"]`);
         const started = performance.now();
@@ -149,6 +152,9 @@ try {
   }
   result.tabSwitchMs = median(switchTimes);
   result.tabSwitchFrameMs = median(frameTimes);
+  result.tabSwitchP95Ms = p95(switchTimes);
+  result.tabSwitchFrameP95Ms = p95(frameTimes);
+  result.tabSwitchSamples = switchTimes.length;
   result.tabSwitch = await page.evaluate(() => ({ parses: window.__perf.parses, parsedNodes: window.__perf.parsedNodes, queries: window.__perf.queries, calls: window.__perf.calls }));
 
   // A single page refresh on Settings (two store renders: loading + result).
@@ -162,21 +168,17 @@ try {
   });
   result.refresh = await page.evaluate(() => ({ parses: window.__perf.parses, parsedNodes: window.__perf.parsedNodes, queries: window.__perf.queries, calls: window.__perf.calls }));
 
-  // Toggling one setting on Features: one section chunk changes, not the page.
-  await page.locator(".bottom-nav [data-tab='features']").click();
-  await page.waitForFunction(() => document.querySelectorAll(".setting-item").length > 5);
+  // A local appearance setting, using the same control as a user.
   await page.evaluate(resetStats);
-  await page.evaluate(async () => {
-    const toggle = document.querySelector("md-switch[data-field='enable_stealth']");
-    toggle.click();
-    await new Promise(resolve => setTimeout(resolve, 300));
-    await new Promise(resolve => requestAnimationFrame(resolve));
-  });
+  await page.locator("md-switch[data-ui-blur]").click();
+  await page.locator('html[data-blur="off"]').waitFor();
+  await page.locator("md-switch[data-ui-blur]").click();
+  await page.locator('html[data-blur="on"]').waitFor();
   result.toggleSetting = await page.evaluate(() => ({ parses: window.__perf.parses, parsedNodes: window.__perf.parsedNodes, queries: window.__perf.queries, calls: window.__perf.calls }));
 
-  // Module search on 120 rows.
+  // Use a snapshot large enough to exercise prefix candidate reuse.
   await page.locator(".bottom-nav [data-tab='modules']").click();
-  await page.waitForFunction(() => document.querySelectorAll(".module-row").length === 120);
+  await page.waitForFunction(count => document.querySelectorAll(".module-row").length === count, modules.length);
   await page.evaluate(resetStats);
   result.moduleSearch = await page.evaluate(async () => {
     const input = document.querySelector("[data-field='module-search']");
@@ -192,6 +194,7 @@ try {
 
   // Log search on 1000 lines.
   await page.locator(".bottom-nav [data-tab='status']").click();
+  await page.locator('details[data-key="status-diagnostics"] > summary').click();
   await page.locator("[data-view='logs']").click();
   await page.waitForFunction(() => document.querySelector("#log-results pre")?.textContent.split("\n").length === 1000);
   await page.evaluate(resetStats);
