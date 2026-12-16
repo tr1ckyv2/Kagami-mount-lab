@@ -59,3 +59,33 @@ python3 "$p/test_module_metadata.py" /tmp/kagami-metadata-legacy /tmp/kagami-met
 A synthetic 16,000-directory Linux fixture produced identical results, with
 medians of 7.20 ms (C++) and 6.96 ms (Rust). The fixture exercises neither
 package creation nor an Android device.
+
+## Optional read-only partition discovery
+
+`KAGAMI_RUST_PARTITION_DISCOVERY` uses the same archive for the existing
+partition-suggestion command. Rust intersects block-backed mount observations
+with nonempty partition payload directories from mounted/partial modules,
+and reports configured names that lack partition evidence. It caches each
+canonical partition lookup once per request. It does not alter configuration,
+switch namespaces, inspect file contents or mount anything. The explicit
+system view (for example, PID 1's root) remains the path used for lookups;
+canonical names are comparison evidence only. The Rust path rejects
+out-of-root aliases as evidence and bounds reads by entry count and time.
+The existing C++ engine remains the default.
+
+The host fixture links the same command implementation with either engine:
+
+```sh
+p=tools/conflict-scan-rs
+cargo build --locked --release --manifest-path "$p/Cargo.toml"
+c++ -O2 -std=c++17 -Iinclude -Isrc "$p/partition_fixture.cpp" src/mount/partition_scan.cpp \
+  -o /tmp/kagami-partition-legacy
+c++ -O2 -std=c++17 -DKAGAMI_RUST_PARTITION_DISCOVERY=1 -Iinclude -Isrc \
+  "$p/partition_fixture.cpp" src/mount/partition_scan.cpp \
+  "$p/target/release/libkagami_conflict_scan.a" -ldl -lm -pthread -o /tmp/kagami-partition-rust
+python3 "$p/test_partition_discovery.py" /tmp/kagami-partition-legacy /tmp/kagami-partition-rust
+```
+
+With 1,400 synthetic modules, both engines agreed and the host medians were
+40.1 ms (C++) and 21.9 ms (Rust), five measured runs with one warmup per engine.
+That does not establish an Android-device speedup.

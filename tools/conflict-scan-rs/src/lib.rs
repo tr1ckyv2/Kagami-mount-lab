@@ -2,6 +2,7 @@
 //! Ordinary, read-only module conflict preview. Never opens payload files.
 #![deny(unsafe_op_in_unsafe_fn)]
 mod module_metadata;
+mod partition_discovery;
 use std::{
     collections::{btree_map::Entry, BTreeMap, BTreeSet},
     ffi::OsStr,
