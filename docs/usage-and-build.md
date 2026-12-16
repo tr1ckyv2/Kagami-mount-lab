@@ -62,11 +62,14 @@ The CI package checks validate ZIP structure, required files, metadata, and ARM6
 See also the [read-only update preview](./update-preview.md).
 
 ```sh
-python3 scripts/source-health.py
+cargo run --locked --offline --release --manifest-path tools/source-health-rs/Cargo.toml -- --root .
 cargo build --locked --offline --release --manifest-path tools/module-inventory-rs/Cargo.toml
 tools/module-inventory-rs/target/release/kagami-module-inventory ./copied-modules > inventory.json
 cargo run --locked --release --manifest-path tools/rro-preflight-rs/Cargo.toml -- \
   ./AndroidManifest.xml > rro-report.json
 ```
 
-The inventory scanner checks copied module trees for predicted target overlaps, not live mounts. RRO preflight expects a decoded XML manifest, not an APK. See the [offline diagnostics comparison and benchmark](./diagnostics-comparison.md).
+The source health command only reads an explicitly supplied checkout. The
+inventory scanner checks copied module trees for predicted target overlaps, not
+live mounts. RRO preflight expects a decoded XML manifest, not an APK. See the
+[offline diagnostics comparison and benchmark](./diagnostics-comparison.md).

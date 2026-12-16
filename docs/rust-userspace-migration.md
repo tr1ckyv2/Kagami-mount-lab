@@ -126,7 +126,9 @@ time) on the checkout and 43 synthetic states. Rust separately rejects
 oversized and invalid UTF-8 metadata and deliberately checks ASCII release
 digits rather than Python's wider Unicode decimal classes. Three Rust tests,
 the legacy source-health regression suite, Clippy, and an Android arm64 type
-check passed. No callers or release checks were switched over.
+check passed in the prototype. The developer guide now runs the Rust CLI
+directly, and Cargo integration tests check the established report and exit
+codes without Python. Existing package and release CI checks were not changed.
 
 ### Hosts sort near the input budget
 
