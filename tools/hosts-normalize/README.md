@@ -127,3 +127,19 @@ cache installer: no mounts, refresh, DNS, or device state are changed.
 
 `test_stage.py <release-binary>` checks the complete output against the
 current Awk transform plus C-locale sort, and exercises failure paths.
+
+## Compare against a real refresh without changing its result
+
+On the Rust migration branch, the optional process environment variable
+`KAGAMI_HOSTS_RUST_SHADOW=1` lets a test deployment compare the first
+successfully normalized fresh response of a refresh or retry. A compatible
+helper has to be supplied separately as `bin/kagami-hosts-normalize` relative
+to the module script. Nothing is bundled or enabled by default.
+
+The shell path still creates and publishes the canonical cache. Rust receives
+the same saved bytes and writes only a temporary comparison file. The
+comparison is time- and size-limited, runs at most once per invocation, and
+reports only `match`, `mismatch`, `failed`, or `unavailable` to stderr. It
+does not print paths, source addresses, or contents. Even a successful
+comparison never publishes the Rust output. This mode is for parity testing,
+not benchmarking time savings or enabling the new backend.

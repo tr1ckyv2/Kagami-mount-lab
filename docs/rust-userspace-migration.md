@@ -165,3 +165,26 @@ input, symlink or file collisions, and concurrent writers. The production
 refresh still uses its existing tools and data paths, and the Android binary
 has not been linked or run. Treat this as a complete offline candidate
 pipeline, not a faster live refresh or crash-durable cache replacement.
+
+### On-ramp to the existing Hosts refresh
+
+The optional shadow comparison runs from the real feed-refresh path after the
+current Awk/sort succeeds. The legacy result remains the only value published.
+Eight rootless end-to-end cases verify matching, mismatching, partial failure,
+simulated timeout, absent or symlinked helper, opt-out, empty legacy result,
+and the one-comparison-per-refresh budget. The match path invokes the actual
+Rust binary on Linux. No kernel, DNS, update cadence, module packaging or
+default behavior changed; neither the NDK-linked binary nor the Android
+timeout/refresh path has been verified on a device.
+
+### Cutover order
+
+1. Finish linking and device shadow comparisons for ordinary Hosts feeds.
+   Require exact bytes on real lists; keep the legacy path authoritative on
+   mismatches and all failures. Measure standalone and end-to-end separately.
+2. Migrate module display metadata and inventory into the read-only status
+   path. Keep native implementations as fallback until missing-file,
+   malformed-field and permissions fixtures agree.
+3. Migrate ordinary mount planning data independently of privileged apply
+   operations. Keep live mounting and boot recovery unchanged until there is
+   a separate rollback and device validation plan.

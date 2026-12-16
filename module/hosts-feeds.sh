@@ -139,6 +139,32 @@ download_failed() {
     esac
     return 1
 }
+# Bench-only observation. The helper cannot select or publish the cache;
+# compare against the output already produced by the authoritative pipeline.
+hosts_rust_shadow() (
+    helper=${0%/*}/bin/kagami-hosts-normalize
+    if [ ! -f "$helper" ] || [ ! -x "$helper" ] || [ -L "$helper" ] ||
+        ! command -v timeout >/dev/null 2>&1; then
+        printf '%s\n' 'Hosts Rust shadow: unavailable' >&2
+        exit 0
+    fi
+    candidate=$1/rust-shadow.sorted
+    if ! rm -f "$candidate"; then
+        printf '%s\n' 'Hosts Rust shadow: failed' >&2
+        exit 0
+    fi
+    result=failed
+    if (ulimit -f 16384 && timeout -k 2 10 "$helper" --sorted) \
+        < "$1/raw" > "$candidate" 2>/dev/null; then
+        if cmp -s "$candidate" "$1/sorted"; then
+            result=match
+        elif [ "$?" -eq 1 ]; then
+            result=mismatch
+        fi
+    fi
+    rm -f "$candidate" || :
+    printf 'Hosts Rust shadow: %s\n' "$result" >&2
+)
 refresh_source() {
     reason=disk
     source_url=$1; cached=$2; work=$3
@@ -187,6 +213,11 @@ refresh_source() {
     # normalization independently so an upstream parse error is never masked
     # by the success of sort.
     (ulimit -f 131072 && LC_ALL=C sort -u "$work/rows" > "$work/sorted") || return 1
+    if [ "${KAGAMI_HOSTS_RUST_SHADOW:-0}" = 1 ] &&
+        [ "${hosts_rust_shadowed:-0}" = 0 ]; then
+        hosts_rust_shadowed=1
+        hosts_rust_shadow "$work" || :
+    fi
     if [ -f "$cached" ] && cmp -s "$work/sorted" "$cached"; then
         outcome=unchanged
         identity=$(cache_identity "$cached") || identity=''
@@ -327,6 +358,7 @@ case "${1:-}" in
         fi
         next=$(mktemp -d "$cache_root/.gen.XXXXXX")
         failed=0
+        hosts_rust_shadowed=0
         while IFS= read -r url; do
             hash=$(key "$url")
             [ "${#hash}" -eq 64 ] || exit 1
