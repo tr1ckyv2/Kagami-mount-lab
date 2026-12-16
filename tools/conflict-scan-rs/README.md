@@ -140,3 +140,19 @@ capacity and rounded-up requests. This arithmetic is still used only by the
 existing full-allocation fallback; it is not a space reservation and does
 not change the sparse or image creation commands. The storage fixture
 compares native and Rust decisions over 1,331 integer input combinations.
+
+### Cleanup diagnostic preview
+
+The opt-in archive parses the existing ordinary-backend cleanup journal in
+Rust. It validates the full bounded current-boot journal before calling the
+same read-only mount-identity probe, in the same order. The existing status
+and retained/unmatched counts are unchanged, and no paths are emitted in
+the summary. It neither retries cleanup nor detaches any mount.
+
+```sh
+c++ -std=c++17 -DKAGAMI_RUST_CLEANUP_PREVIEW=1 -Isrc \
+  tools/conflict-scan-rs/cleanup_preview_fixture.cpp \
+  tools/conflict-scan-rs/target/release/libkagami_conflict_scan.a \
+  -pthread -ldl -lm -o /tmp/kagami-cleanup-fixture
+/tmp/kagami-cleanup-fixture
+```

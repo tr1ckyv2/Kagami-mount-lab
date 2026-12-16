@@ -9,6 +9,9 @@
 #include <string_view>
 #include <utility>
 #include <vector>
+#if defined(KAGAMI_RUST_CLEANUP_PREVIEW)
+#include "mount/rust_conflict_scan.hpp"
+#endif
 
 namespace kagami::mount::diagnostics {
 
@@ -83,6 +86,37 @@ CleanupPreview preview_cleanup(std::string_view content, std::string_view boot,
         }
     }
     return result;
+}
+
+#if defined(KAGAMI_RUST_CLEANUP_PREVIEW)
+struct RustCleanupCounts {
+    std::uint32_t sampled;
+    std::uint32_t retained;
+    std::uint32_t unmatched;
+};
+using CleanupProbe = std::uint8_t (*)(const void*, const char*, std::size_t, std::uint64_t,
+                                      std::uint64_t, std::uint64_t);
+extern "C" RustCleanupCounts kagami_preview_cleanup(RustConflictBytes content, RustConflictBytes boot,
+                                                    CleanupProbe probe, const void* context) noexcept;
+#endif
+
+template <typename Matches>
+CleanupPreview preview_cleanup_selected(std::string_view content, std::string_view boot,
+                                        const Matches& matches) {
+#if defined(KAGAMI_RUST_CLEANUP_PREVIEW)
+    const auto probe = [](const void* context, const char* data, std::size_t length, std::uint64_t id,
+                          std::uint64_t device, std::uint64_t inode) noexcept -> std::uint8_t {
+        const auto& callback = *static_cast<const Matches*>(context);
+        return callback(std::string(data, length), id, device, inode) ? 1 : 0;
+    };
+    const auto counts =
+        kagami_preview_cleanup(conflict_bytes(content), conflict_bytes(boot), probe, &matches);
+    return counts.sampled == 0
+               ? CleanupPreview{}
+               : CleanupPreview{"journal_sampled", counts.retained, counts.unmatched};
+#else
+    return preview_cleanup(content, boot, matches);
+#endif
 }
 
 }  // namespace kagami::mount::diagnostics

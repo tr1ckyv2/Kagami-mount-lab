@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Ordinary, read-only module conflict preview. Never opens payload files.
 #![deny(unsafe_op_in_unsafe_fn)]
+mod cleanup_preview;
 mod log_rotation;
 mod module_metadata;
 mod partition_discovery;

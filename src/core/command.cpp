@@ -1085,7 +1085,7 @@ mount::diagnostics::CleanupPreview sample_cleanup(const fs::path& journal, std::
     if (count != 0) {
         return {};
     }
-    return mount::diagnostics::preview_cleanup(
+    return mount::diagnostics::preview_cleanup_selected(
         content, boot, [](const std::string& target, uint64_t id, uint64_t device, uint64_t inode) {
             return mount::fsutil::mount_matches({"/proc/1/root" + target, id, device, inode});
         });
