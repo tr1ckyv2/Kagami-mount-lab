@@ -179,6 +179,23 @@ struct PolicySnapshot {
     std::vector<std::uint32_t> deny_uids;
 };
 
+struct PolicyUidCheck {
+    bool ok = false;
+    int last_errno = 0;
+    int err = 0;
+    std::uint32_t version = 0;
+    std::uint32_t uid = 0;
+    std::uint32_t scope = 0;
+    PolicyOwner owner = PolicyOwner::Auto;
+    PolicyOwner effective_owner = PolicyOwner::Auto;
+    std::uint32_t flags = 0;
+    bool enabled = false;
+    bool in_allow = false;
+    bool in_deny = false;
+    bool provider_live = false;
+    int provider_result = -1;
+};
+
 VersionInfo version_info();
 bool is_available();
 bool module_loaded();
@@ -219,6 +236,7 @@ bool add_maps_rule(unsigned long target_ino, unsigned long target_dev, unsigned 
                    unsigned long spoofed_dev, const std::string& spoofed_path);
 bool clear_maps_rules();
 PolicySnapshot policy_snapshot();
+PolicyUidCheck query_policy_uid(std::uint32_t uid);
 bool replace_policy(PolicyOwner owner, std::uint32_t flags, bounded::Span<std::uint32_t> allow_uids,
                     bounded::Span<std::uint32_t> deny_uids);
 bool reset_policy();

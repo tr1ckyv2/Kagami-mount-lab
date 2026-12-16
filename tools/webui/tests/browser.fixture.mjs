@@ -255,6 +255,42 @@ export function installHostFixture(options = {}) {
         max_uid_count: 1024, allow_uids: allow, deny_uids: deny,
       });
     }
+    if (verb === "api policy-check") {
+      const uid = Number(args[2]);
+      if (!Number.isInteger(uid) || uid < 1 || uid > 2147483647) return { errno: 2, stdout: "", stderr: "UID must be a whole number from 1 to 2147483647." };
+      const policy = config.policy || {};
+      const allow = Array.isArray(policy.allow_uids) ? policy.allow_uids : [];
+      const deny = Array.isArray(policy.deny_uids) ? policy.deny_uids : [];
+      const useAllow = policy.use_allow_uids === true || allow.length > 0;
+      const useDeny = policy.use_deny_uids === true || deny.length > 0;
+      const owner = policy.owner || "auto";
+      const effective = owner === "auto" ? "kernelsu" : owner;
+      const appid = uid % 100000;
+      const app = appid >= 10000 && appid <= 19999;
+      const isolated = appid >= 90000 && appid <= 99999;
+      const enabled = config.kasumi_enabled !== false;
+      const providerLive = app && !isolated && (effective === "kernelsu" || effective === "apatch");
+      const providerYes = (fixture.kernelsuUnmountUids || [10142]).includes(uid);
+      const providerResult = providerLive ? (providerYes ? 1 : 0) : -1;
+      let scope = "none";
+      if (enabled) {
+        if (!app && !isolated) scope = "view";
+        else if (isolated) scope = "spoof";
+        else {
+          if (effective === "kernelsu" || effective === "apatch") scope = providerYes ? "spoof" : "view";
+          else if (effective === "manual") scope = useAllow ? "spoof" : "none";
+          const allowGate = effective === "manual" && !useAllow ? false : useAllow ? allow.includes(uid) : true;
+          if (!allowGate || (useDeny && deny.includes(uid))) scope = "none";
+        }
+      }
+      return json({
+        ok: true, errno: 0, err: 0, api_version: 1, uid, owner, effective_owner: effective, scope,
+        flags: { bitmask: (useAllow ? 1 : 0) | (useDeny ? 2 : 0) | (policy.include_isolated_uids ? 4 : 0),
+          use_allow_uids: useAllow, use_deny_uids: useDeny, include_isolated_uids: policy.include_isolated_uids === true },
+        enabled, in_allow: useAllow && allow.includes(uid), in_deny: useDeny && deny.includes(uid),
+        provider_live: providerLive, provider_result: providerResult,
+      });
+    }
     if (verb === "hide suggest") return json(fixture.hideSuggestions);
     if (verb === "hide list") return json(args.includes("--details") ? fixture.hides.map(path => ({ path, bypass: fixture.hideBypasses?.[path] === true })) : fixture.hides);
     if (verb === "hide add") { fixture.hideBypasses ??= {}; fixture.hideBypasses[args[2]] = args.includes("--bypass"); if (!fixture.hides.includes(args[2])) fixture.hides.push(args[2]); return ok(); }

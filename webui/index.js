@@ -100,6 +100,7 @@ function saveDiagnosticAttempt(result, file = '') {
 state.moduleSearch = '';
 state.moduleFilter = 'all';
 state.logSearch = '';
+state.policyCheck = null;
 state.route = { tab: 'status', view: '', id: '' };
 const dialog = document.getElementById('editor');
 let dialogModel = null;
@@ -401,7 +402,7 @@ async function saveConfig(key, value) {
   if (!configReady(state)) throw new Error(t('ui.saveBlocked'));
   const nextBoot = ['moduledir', 'work_dir', 'mirror_dir', 'mirror_img', 'mirror_img_size_mb', 'mountsource', 'fs_type', 'mount_backend', 'overlay_writable', 'overlayfs_enabled', 'magic_mount_enabled', 'partitions', 'enable_overlay_xattr_hide'].includes(key);
   const reload = ['config', 'system'];
-  if (key === 'policy') reload.push('policy');
+  if (key === 'policy') { reload.push('policy'); state.policyCheck = null; }
   if (state.route?.tab === 'features') reload.push('featureDiagnostics');
   return runMutation(`config:${key}`, () => api.saveConfig({ [key]: value }), { reload, success: nextBoot ? 'ui.nextBoot' : result => result?.runtimeApplied ? 'ui.runtimeApplied' : 'ui.saved', pendingConfig: { [key]: value } });
 }
@@ -710,6 +711,34 @@ async function editPolicyUid(kind) {
     if (!raw && selected !== '') raw = String(packages[Number(selected)]?.uid ?? '');
     const uid = validatePolicyUid(raw);
     return saveConfig('policy', updatePolicyUid(currentPolicy(), kind, uid, true));
+  } });
+  const model = dialogModel;
+  const select = dialog.querySelector('select[name="package"]');
+  const input = dialog.querySelector('input[name="uid"]');
+  select?.addEventListener('change', () => {
+    if (!dialog.open || dialogModel !== model || !input) return;
+    const item = packages[Number(select.value)];
+    if (item) input.value = String(item.uid);
+  });
+}
+
+async function checkPolicyUidDecision() {
+  const generation = routeGeneration;
+  let packages = [];
+  try { packages = await api.listInstalledPackages(); } catch (_error) { packages = []; }
+  if (generation !== routeGeneration) return;
+  const initial = state.policyCheck?.uid ?? '';
+  const body = `<label class="text-field"><span>Installed app</span><select name="package"><option value="">Select installed app or enter UID</option>${packages.map((item, index) => `<option value="${index}"${item.uid === state.policyCheck?.uid ? ' selected' : ''}>${e(item.package)} · UID ${item.uid}</option>`).join('')}</select></label>
+    ${textField('UID', initial, { name: 'uid', required: false, placeholder: '10123', hint: 'Whole number from 1 to 2147483647.' })}
+    <p class="supporting">Reads the live policy decision from the running kernel without changing settings or UID lists.</p>`;
+  showDialog({ logClass: 'policy-check', title: 'Check UID decision', body, confirm: 'Check', submit: async form => {
+    let raw = String(form.get('uid') ?? '').trim();
+    const selected = String(form.get('package') ?? '');
+    if (!raw && selected !== '') raw = String(packages[Number(selected)]?.uid ?? '');
+    const uid = validatePolicyUid(raw);
+    state.policyCheck = await api.checkPolicyUid(uid);
+    render();
+    return true;
   } });
   const model = dialogModel;
   const select = dialog.querySelector('select[name="package"]');
@@ -1326,6 +1355,7 @@ async function handleAction(target) {
   }
   if (action === 'evasion-whiteout-add') { addEvasionWhiteoutRule(); return; }
   if (action === 'policy-owner') { editPolicyOwner(); return; }
+  if (action === 'policy-check-uid') { await checkPolicyUidDecision(); return; }
   if (action === 'policy-add-allow') { await editPolicyUid('allow'); return; }
   if (action === 'policy-add-deny') { await editPolicyUid('deny'); return; }
   if (action === 'policy-add-detectors') { await addDetectorPolicyApps(); return; }

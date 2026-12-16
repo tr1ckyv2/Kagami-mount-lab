@@ -107,6 +107,9 @@ function fixture() {
       }
       case "module remove-rule": data.rules[args[3]] = (data.rules[args[3]] || []).filter((rule) => rule.path !== args[4]); return { stdout: "" };
       case "module check-conflicts": value = [{ file: "/system/etc/a", modules: ["visible", "disabled"] }]; break;
+      case "api policy-check": value = { ok: true, errno: 0, err: 0, api_version: 1, uid: Number(args[3]),
+        owner: "auto", effective_owner: "kernelsu", scope: "spoof", flags: { bitmask: 1 },
+        enabled: true, in_allow: true, in_deny: false, provider_live: true, provider_result: 1 }; break;
       case "api policy": {
         const policy = data.config.policy || {};
         const allow = policy.allow_uids || [];
@@ -871,6 +874,15 @@ test("Kasumi policy validation, presets and mock app lists", async () => {
   await assert.rejects(api.saveConfig({ policy: { owner: "bogus", allow_uids: [] } }), /Invalid policy owner/);
   data.failures.set("api policy", { stdout: '{"ok":true,"owner":"auto","effective_owner":"kernelsu","flags":{},"allow_uids":[0]}' });
   await assert.rejects(api.getKasumiPolicy(), /Invalid Kasumi Next policy UID list/);
+  const check = await api.checkPolicyUid(10123);
+  assert.equal(check.scope, "spoof");
+  assert.equal(check.provider_live, true);
+  assert.equal(check.provider_result, 1);
+  assert.equal(check.in_allow, true);
+  await assert.rejects(api.checkPolicyUid(0), /whole number/);
+  data.failures.set("api policy-check", { stdout: '{"ok":true,"uid":10123,"scope":"bogus"}' });
+  await assert.rejects(api.checkPolicyUid(10123), /Invalid Kasumi Next policy check response/);
+  data.failures.delete("api policy-check");
 
   const mock = await loadApi(undefined, "?mock=1");
   assert.equal((await mock.api.getHideSuggestions())[0], "/system/bin/daemonsu");
@@ -881,6 +893,8 @@ test("Kasumi policy validation, presets and mock app lists", async () => {
   assert.equal(mockPolicy.owner, "manual");
   assert.deepEqual(mockPolicy.allow_uids, [10123]);
   assert.equal(mockPolicy.use_allow_uids, true);
+  assert.equal((await mock.api.checkPolicyUid(10123)).scope, "spoof");
+  assert.equal((await mock.api.checkPolicyUid(10142)).scope, "none");
   await mock.api.addUserHideRule("/data/adb//magisk/");
   assert.equal((await mock.api.getUserHideRules()).includes("/data/adb/magisk"), true);
 });

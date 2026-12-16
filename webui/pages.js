@@ -649,11 +649,21 @@ function policySection(s) {
         deny.length ? `Deny list (${deny.length}): its UIDs are always excluded.` : '',
       ].filter(Boolean).join(' '), 'warning')
     : '';
+  const check = s.policyCheck;
+  const checkLabels = { spoof: 'Concealed (SPOOF)', view: 'Visible (VIEW)', none: 'Not concealed (NONE)' };
+  const liveLabel = check && check.provider_live
+    ? `${check.effective_owner === 'apatch' ? 'APatch exclude' : 'KernelSU unmount'} live answer: ${check.provider_result === 1 ? 'yes' : 'no'}`
+    : 'Live provider answer: not queried';
+  const checkNotice = check ? notice(`UID ${check.uid} · ${checkLabels[check.scope] || check.scope}`,
+    `${liveLabel} · effective owner: ${check.effective_owner} · allow list match: ${check.in_allow ? 'yes' : 'no'} · deny list match: ${check.in_deny ? 'yes' : 'no'} · module ${check.enabled ? 'enabled' : 'disabled'}`,
+    check.scope === 'spoof' ? '' : 'warning') : '';
   return section('App concealment policy', `<p class="supporting">KernelSU and APatch are queried live per UID; their lists are not copied into these fields. Allow and deny UID lists still apply: a non-empty allow list limits concealment to its UIDs; deny UIDs always win. Manual mode conceals only allow-listed UIDs.</p>
     ${error(s, 'policy')}
     ${listWarning}
     ${info([['Runtime policy', runtimeText], ['Configured owner', ownerLabel]])}
     ${row({ title: 'Policy owner', subtitle: ownerLabel, symbol: 'shield', action: 'policy-owner', disabled })}
+    <div class="toolbar">${button('policy-check-uid', 'Check UID decision', { disabled: !runtime }, 'tonal', 'search')}</div>
+    ${checkNotice}
     <h3 class="evasion-group-title">Concealed apps (allow list) (${allow.length})</h3>
     ${rows('allow', allow)}
     <div class="toolbar">${button('policy-add-allow', 'Add app to allow list', { disabled }, 'tonal', 'plus')}${button('policy-add-detectors', 'Add root detector apps', { disabled }, 'text', 'search')}</div>

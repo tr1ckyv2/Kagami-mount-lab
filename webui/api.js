@@ -1,6 +1,7 @@
 import { validateBootHistory } from "./boot-history.js";
 import { normalizeEvasionProfile, normalizeRulePath, parsePackageList, parseProcessList, validateCamoRule, validateComm, validatePropertyRule, validateUid, validateWhiteoutPath } from './evasion.js';
 import { GENERAL_BUILD_PROPERTIES } from './presets.js';
+import { evaluateMockPolicyUid, POLICY_SCOPES, validatePolicyUid } from './policy.js';
 import { dnsProfileArgs, parseDnsStatus } from './dns.js';
 import { protocolVersion, detectedKmi, androidVersion } from './kernel-diagnostics.js';
 import { rememberMountPreferences } from './mount-health.js';
@@ -550,6 +551,11 @@ const mockApi = {
       allow_count: policy.allow_uids.length, deny_count: policy.deny_uids.length,
       max_uid_count: 1024,
     };
+  },
+
+  async checkPolicyUid(uid) {
+    if (!mockState.systemInfo.kasumiAvailable) throw new Error("Kasumi Next is unavailable");
+    return evaluateMockPolicyUid(mockState.config.policy, uid, true, mockState.config.kasumi_enabled !== false);
   },
 
   async getHideSuggestions() {
@@ -1337,6 +1343,26 @@ const realApi = {
       allow_uids, deny_uids,
       allow_count: allow_uids.length, deny_count: deny_uids.length,
       max_uid_count: Number.isInteger(data.max_uid_count) && data.max_uid_count >= 0 ? data.max_uid_count : null,
+    };
+  },
+
+  async checkPolicyUid(uid) {
+    const cleanUid = validatePolicyUid(uid);
+    const data = objectResponse(await execJson(`${PATHS.BINARY} api policy-check ${cleanUid}`));
+    if (data.ok !== true) throw new Error("Kasumi Next live policy check is unavailable");
+    if (data.uid !== cleanUid || !POLICY_SCOPES.includes(data.scope) ||
+        !POLICY_OWNERS.includes(data.owner) || !POLICY_OWNERS.includes(data.effective_owner) ||
+        typeof data.enabled !== "boolean" || typeof data.in_allow !== "boolean" ||
+        typeof data.in_deny !== "boolean" || typeof data.provider_live !== "boolean" ||
+        !Number.isInteger(data.provider_result) || data.provider_result < -1 || data.provider_result > 1) {
+      throw new Error("Invalid Kasumi Next policy check response");
+    }
+    const flags = objectResponse(data.flags || {});
+    return {
+      uid: cleanUid, scope: data.scope, owner: data.owner, effective_owner: data.effective_owner,
+      flags: Number.isInteger(flags.bitmask) && flags.bitmask >= 0 ? flags.bitmask : 0,
+      enabled: data.enabled, in_allow: data.in_allow, in_deny: data.in_deny,
+      provider_live: data.provider_live, provider_result: data.provider_result,
     };
   },
 

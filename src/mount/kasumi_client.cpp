@@ -39,6 +39,7 @@ static_assert(KSM_IOC_GET_CONFLICTS == 0x8508532eU);
 static_assert(KSM_IOC_ACK_CONFLICTS == 0x4008532fU);
 static_assert(sizeof(kasumi_quiesce_arg) == 64);
 static_assert(sizeof(kasumi_instance_arg) == 64);
+static_assert(sizeof(kasumi_policy_check_arg) == 64);
 
 namespace {
 bool lkm_in_proc_modules() {
@@ -1015,6 +1016,38 @@ PolicySnapshot policy_snapshot() {
     snapshot.state.last_errno = EAGAIN;
     snapshot.state.err = -EAGAIN;
     return snapshot;
+}
+
+PolicyUidCheck query_policy_uid(std::uint32_t uid) {
+    PolicyUidCheck result;
+    result.uid = uid;
+    kasumi_policy_check_arg arg = {};
+    arg.version = KSM_POLICY_API_VERSION;
+    arg.size = sizeof(arg);
+    arg.uid = uid;
+    if (execute(KSM_IOC_QUERY_POLICY_UID, &arg) != 0) {
+        result.last_errno = errno;
+        result.err = errno == 0 ? -1 : -errno;
+        return result;
+    }
+    result.version = arg.version;
+    result.uid = arg.uid;
+    result.scope = arg.scope;
+    result.owner = static_cast<PolicyOwner>(arg.owner);
+    result.effective_owner = static_cast<PolicyOwner>(arg.effective_owner);
+    result.flags = arg.flags;
+    result.enabled = arg.enabled != 0;
+    result.in_allow = arg.in_allow != 0;
+    result.in_deny = arg.in_deny != 0;
+    result.provider_live = arg.provider_live != 0;
+    result.provider_result = arg.provider_result;
+    if (result.provider_result < -1)
+        result.provider_result = -1;
+    else if (result.provider_result > 1)
+        result.provider_result = 1;
+    result.err = arg.err;
+    result.ok = arg.err == 0;
+    return result;
 }
 
 bool replace_policy(PolicyOwner owner, std::uint32_t flags, bounded::Span<std::uint32_t> allow_uids,

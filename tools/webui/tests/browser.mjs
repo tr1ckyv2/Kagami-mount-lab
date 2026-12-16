@@ -2317,6 +2317,13 @@ try {
       await page.waitForFunction(() => window.__kagamiFixture.config.policy.owner === "auto");
       await waitForCommand(page, "config apply");
       await page.waitForFunction(() => document.querySelector('[data-key="kasumi-policy"]').innerText.includes("kernelsu · allow 1 · deny 0"));
+      await policySection.locator('[data-action="policy-check-uid"]').click();
+      await page.locator('#editor select[name="package"]').selectOption({ label: 'com.example.music · UID 10142' });
+      assert.equal(await page.locator('#editor input[name="uid"]').inputValue(), "10142");
+      await page.locator(selector("dialog-save")).click();
+      await page.locator("#editor").waitFor({ state: "hidden" });
+      await policySection.getByText("UID 10142 · Not concealed (NONE)", { exact: true }).waitFor();
+      await policySection.getByText("KernelSU unmount live answer: yes", { exact: false }).waitFor();
       await policySection.locator('[data-action="policy-add-allow"]').click();
       await page.locator('#editor select[name="package"]').selectOption({ label: 'com.example.music · UID 10142' });
       assert.equal(await page.locator('#editor input[name="uid"]').inputValue(), "10142");
@@ -2324,6 +2331,11 @@ try {
       await page.locator("#editor").waitFor({ state: "hidden" });
       await page.waitForFunction(() => window.__kagamiFixture.config.policy.allow_uids.includes(10142));
       await policySection.getByText("Concealed apps (allow list) (2)", { exact: true }).waitFor();
+      await policySection.locator('[data-action="policy-check-uid"]').click();
+      await page.locator('#editor input[name="uid"]').fill('10142');
+      await page.locator(selector("dialog-save")).click();
+      await page.locator("#editor").waitFor({ state: "hidden" });
+      await policySection.getByText("UID 10142 · Concealed (SPOOF)", { exact: true }).waitFor();
       await policySection.locator('[data-action="policy-uid-remove"][data-kind="allow"][data-uid="10142"]').click();
       await page.waitForFunction(() => !window.__kagamiFixture.config.policy.allow_uids.includes(10142));
       await policySection.getByText("Concealed apps (allow list) (1)", { exact: true }).waitFor();

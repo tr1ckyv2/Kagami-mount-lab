@@ -123,7 +123,7 @@ void print_usage(output::Context& destination) {
         "  kagamid config policy set <owner> <allow-csv|-> <deny-csv|-> <isolated:on|off>\n",
         "  kagamid daemon status|serve|call|ping|stop\n",
         "  kagamid api "
-        "system|storage|lkm|kasumi|features|feature-diagnostics|hooks|policy|backends|meta|"
+        "system|storage|lkm|kasumi|features|feature-diagnostics|hooks|policy|policy-check|backends|meta|"
         "workspace-fixture\n",
         "  kagamid module "
         "list|add|delete|set-mode|set-bypass|add-rule|remove-rule|apply|hot-mount|hot-unmount|"
@@ -814,6 +814,35 @@ void print_policy_flags_json(output::Context& destination, std::uint32_t flags) 
                 "\"use_deny_uids\":", ((flags & KSM_POLICY_FLAG_USE_DENY_UIDS) ? "true" : "false"),
                 ",", "\"include_isolated_uids\":",
                 ((flags & KSM_POLICY_FLAG_INCLUDE_ISOLATED_UIDS) ? "true" : "false"), "}");
+}
+
+const char* policy_scope_name(std::uint32_t scope) {
+    if (scope == KSM_POLICY_SCOPE_NONE)
+        return "none";
+    if (scope == KSM_POLICY_SCOPE_VIEW)
+        return "view";
+    if (scope == KSM_POLICY_SCOPE_SPOOF)
+        return "spoof";
+    return "unknown";
+}
+
+int print_policy_uid_check_json(output::Context& destination, std::uint32_t uid) {
+    const auto check = kasumi::query_policy_uid(uid);
+    output::out(destination, "{", "\"ok\":", (check.ok ? "true" : "false"), ",",
+                "\"errno\":", check.last_errno, ",", "\"err\":", check.err, ",",
+                "\"api_version\":", check.version, ",", "\"uid\":", check.uid, ",",
+                "\"owner\":", bounded::quoted(policy_owner_name(check.owner)), ",",
+                "\"effective_owner\":",
+                bounded::quoted(policy_owner_name(check.effective_owner)), ",",
+                "\"scope\":", bounded::quoted(policy_scope_name(check.scope)), ",",
+                "\"flags\":");
+    print_policy_flags_json(destination, check.flags);
+    output::out(destination, ",\"enabled\":", (check.enabled ? "true" : "false"), ",",
+                "\"in_allow\":", (check.in_allow ? "true" : "false"), ",",
+                "\"in_deny\":", (check.in_deny ? "true" : "false"), ",",
+                "\"provider_live\":", (check.provider_live ? "true" : "false"), ",",
+                "\"provider_result\":", check.provider_result, "}\n");
+    return check.ok ? 0 : 1;
 }
 
 int print_policy_json(output::Context& destination) {
@@ -1585,6 +1614,17 @@ int handle_api(output::Context& destination, Arguments args) {
     }
     if (sub == "policy") {
         return print_policy_json(destination);
+    }
+    if (sub == "policy-check") {
+        const auto raw = arg_or_default(args, 2, "");
+        unsigned long parsed = 0;
+        if (args.size() != 3 || raw.empty() ||
+            raw.find_first_not_of("0123456789") != std::string::npos ||
+            !parse_unsigned(raw, parsed) || parsed == 0 || parsed > 2147483647UL) {
+            output::err(destination, "UID must be a whole number from 1 to 2147483647.\n");
+            return 2;
+        }
+        return print_policy_uid_check_json(destination, static_cast<std::uint32_t>(parsed));
     }
     if (sub == "backends") {
         print_backend_statuses_json(destination);
