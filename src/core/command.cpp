@@ -21,6 +21,9 @@
 #include "mount/backend_preview.hpp"
 #include "mount/cleanup_preview.hpp"
 #include "mount/conflict_preview.hpp"
+#if defined(KAGAMI_RUST_CONFLICT_SCAN)
+#include "mount/rust_conflict_scan.hpp"
+#endif
 #include "mount/diagnostics.hpp"
 #include "mount/kasumi.hpp"
 #include "mount/kasumi_evasion.hpp"
@@ -2207,6 +2210,39 @@ int handle_module(output::Context& destination, Arguments args) {
         }
         const Arguments parts =
             cfg.partitions.empty() ? mount::fsutil::managed_partitions() : cfg.partitions;
+#if defined(KAGAMI_RUST_CONFLICT_SCAN)
+        std::vector<mount::RustConflictRoot> rust_roots;
+        rust_roots.reserve(modules.size());
+        for (const auto& module : modules) {
+            rust_roots.push_back({mount::conflict_bytes(module.id),
+                                  mount::conflict_bytes(module.path.native())});
+        }
+        std::vector<mount::RustConflictBytes> rust_parts;
+        rust_parts.reserve(parts.size());
+        for (const auto& part : parts) {
+            rust_parts.push_back(mount::conflict_bytes(std::string_view(part)));
+        }
+        const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
+            deadline - std::chrono::steady_clock::now()).count();
+        if (remaining <= 0) {
+            return timed_out();
+        }
+        const int result = mount::kagami_report_file_conflicts(
+            rust_roots.data(), rust_roots.size(), rust_parts.data(), rust_parts.size(),
+            static_cast<std::uint64_t>(remaining),
+            [](void* context, const char* bytes, std::size_t len) {
+                auto& dest = *static_cast<output::Context*>(context);
+                output::out(dest, std::string_view(bytes, len));
+            },
+            &destination);
+        if (result == 124) {
+            return timed_out();
+        }
+        if (result) {
+            output::err(destination, "module conflict scan failed or exceeded its bounds\n");
+        }
+        return result;
+#else
         mount::ConflictOwners owners;
         for (const auto& module : modules) {
             for (const auto& part : parts) {
@@ -2284,6 +2320,7 @@ int handle_module(output::Context& destination, Arguments args) {
         }
         output::out(destination, "]\n");
         return 0;
+#endif
     }
     if (sub == "mount-all") {
         // Pass the stage per request because an existing daemon may predate late-load.

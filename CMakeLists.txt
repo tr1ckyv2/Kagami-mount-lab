@@ -56,7 +56,17 @@ set(KAGAMI_SOURCES
     src/mount/storage.cpp
 )
 
+set(KAGAMI_RUST_CONFLICT_ARCHIVE "" CACHE FILEPATH
+    "Optional prebuilt Rust archive for the ordinary read-only conflict preview")
 add_executable(kagamid ${KAGAMI_SOURCES})
+if(KAGAMI_RUST_CONFLICT_ARCHIVE)
+    if(NOT EXISTS "${KAGAMI_RUST_CONFLICT_ARCHIVE}")
+        message(FATAL_ERROR "KAGAMI_RUST_CONFLICT_ARCHIVE must point to an existing static library")
+    endif()
+    find_package(Threads REQUIRED)
+    target_compile_definitions(kagamid PRIVATE KAGAMI_RUST_CONFLICT_SCAN=1)
+    target_link_libraries(kagamid PRIVATE "${KAGAMI_RUST_CONFLICT_ARCHIVE}" Threads::Threads ${CMAKE_DL_LIBS} m)
+endif()
 kagami_production(kagamid)
 include(cmake/ClangTidy.cmake)
 kagami_enable_clang_tidy(kagamid)
