@@ -123,6 +123,20 @@ fn prepare_hosts(mut args: impl Iterator<Item = OsString>, sorted: bool) -> io::
 fn main() -> ExitCode {
     let mut args = env::args_os().skip(1);
     let mode = args.next();
+    if matches!(mode.as_deref(), Some(flag) if flag == "--source-urls-v1") && args.next().is_none()
+    {
+        return match kagami_hosts_normalize::source_urls::validate(
+            io::stdin().lock(),
+            BufWriter::new(io::stdout().lock()),
+        ) {
+            Ok(_) => ExitCode::SUCCESS,
+            Err(_) => {
+                eprintln!("Invalid Hosts source list.");
+                ExitCode::from(2)
+            }
+        };
+    }
+
     if matches!(mode.as_deref(), Some(flag) if flag == "--prepare-hosts-v1" || flag == "--prepare-sorted-hosts-v1")
     {
         let sorted = matches!(mode.as_deref(), Some(flag) if flag == "--prepare-sorted-hosts-v1");

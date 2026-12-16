@@ -8,12 +8,18 @@ cache=$cache_root
 sources() {
     if [ -f "$base/hosts.sources" ]; then cat "$base/hosts.sources"; else cat "$defaults"; fi
 }
-valid_sources() {
+valid_sources() (
+    helper=${0%/*}/bin/kagami-hosts-normalize
+    if [ "${KAGAMI_HOSTS_ENGINE:-legacy}" = rust ] &&
+        [ -f "$helper" ] && [ -x "$helper" ] && [ ! -L "$helper" ] &&
+        command -v timeout >/dev/null 2>&1; then
+        exec timeout -k 1 3 "$helper" --source-urls-v1
+    fi
     LC_ALL=C awk 'NF {
         if (NR>16 || length($0)>2048 || $0 !~ /^https:\/\/[A-Za-z0-9.-]+\// || $0 ~ /[[:space:][:cntrl:]]/) exit 1
         if (!seen[$0]++) print
     }'
-}
+)
 key() { printf %s "$1" | sha256sum | cut -d " " -f1; }
 # The caller's shell holds the open file description. Android mksh can
 # close saved descriptors on exec, so pass each lock fd as stdin.

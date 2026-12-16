@@ -236,3 +236,9 @@ The fixtures run the real refresh and snapshot reader against local synthetic
 feeds, including reader contention, invalid evidence and injected interruptions
 on each side of the commit. They do not simulate physical power loss or verify
 Android storage behavior. The Rust generation helper is not packaged by default.
+
+When the opt-in Rust engine is present, the existing Hosts source settings save
+also uses Rust for HTTPS URL validation and stable deduplication (roadmap #2).
+The validator reads at most 40 KiB, validates the full list before emitting any
+rows, and never resolves or fetches a URL. Rejected settings preserve the old
+list. The default and missing-helper behavior still use the old shell path.

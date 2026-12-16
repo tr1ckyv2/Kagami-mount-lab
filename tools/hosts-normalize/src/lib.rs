@@ -6,6 +6,7 @@ pub mod inspect;
 pub mod manual;
 pub mod merge;
 pub mod policy;
+pub mod source_urls;
 #[cfg(unix)]
 pub mod stage;
 
