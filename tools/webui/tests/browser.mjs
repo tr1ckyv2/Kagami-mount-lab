@@ -520,6 +520,45 @@ try {
       await page.locator('[data-key="overview"]').waitFor();
     });
 
+    await runCase(project, "dock-glass-has-rim-reflections-without-blocking-tabs", async page => {
+      await page.setViewportSize({width: 320, height: 740});
+      const dock = page.locator(".bottom-nav");
+      const sample = () => dock.evaluate(el => {
+        const base = getComputedStyle(el);
+        const edge = getComputedStyle(el, "::after");
+        const canvas = document.createElement("canvas");
+        const context = canvas.getContext("2d");
+        context.fillStyle = base.backgroundColor;
+        context.fillRect(0, 0, 1, 1);
+        return { blur: base.backdropFilter, stripe: edge.backgroundImage, mask: edge.maskImage,
+          hit: edge.pointerEvents, alpha: context.getImageData(0, 0, 1, 1).data[3] / 255 };
+      });
+      for (const mode of ["light", "dark"]) {
+        await page.emulateMedia({colorScheme: mode});
+        const glass = await sample();
+        assert.match(glass.blur, /blur/);
+        assert.match(glass.stripe, /repeating-linear-gradient/);
+        assert.notEqual(glass.mask, "none");
+        assert.equal(glass.hit, "none");
+        assert.ok(glass.alpha > 0.72 && glass.alpha < 0.76);
+      }
+      await dock.locator('[data-tab="hosts"]').tap();
+      await dock.locator('[data-tab="hosts"][aria-current="page"]').waitFor();
+      await assertNoOverflow(page);
+      await page.evaluate(() => { document.documentElement.dataset.blur = "off"; });
+      const performanceMode = await sample();
+      assert.equal(performanceMode.blur, "none");
+      assert.equal(performanceMode.stripe, "none");
+      await page.evaluate(() => {
+        document.documentElement.dataset.blur = "on";
+        document.documentElement.dataset.contrast = "high";
+      });
+      const high = await sample();
+      assert.equal(high.blur, "none");
+      assert.equal(high.stripe, "none");
+      assert.equal(high.alpha, 1);
+    }, {touch: true});
+
     await runCase(project, "dock-during-scroll", async page => {
       const client = await page.context().newCDPSession(page);
       const send = (type, x, y) => client.send("Input.dispatchTouchEvent", {
@@ -590,7 +629,7 @@ try {
       for (const colorScheme of ["light", "dark"]) {
         await page.emulateMedia({ colorScheme });
         for (const selector of [".metric", '[data-key="status-technical"]']) await checkGlass(selector);
-        await checkGlass(".bottom-nav", 0.94, 0.98);
+        await checkGlass(".bottom-nav", 0.72, 0.76);
         await checkGlass('[data-key="overview"]', 0, 0.02);
         await navigate(page, "modules");
         await checkGlass(".module-row");
