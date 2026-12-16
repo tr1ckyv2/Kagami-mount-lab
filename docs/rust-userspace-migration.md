@@ -30,7 +30,8 @@ A host prototype is not a shipped port. Before enabling a Rust path:
 | Normalize Hosts feed | Inherited prototype | 90,754 identical rows on saved public feed; no device measurement. |
 | Normalize and sort individual Hosts snapshots | Implemented offline | Adds bounded Rust bytewise ordering and deduplication; native Awk and sort unchanged. |
 | Merge several already-sorted ordinary Hosts snapshots | Implemented offline | Bounded streaming Rust helper compares with the GNU sort fast path; an error requires discarding partial stdout. No cache or boot wiring. |
-| Read-only userspace metadata | Next review | Consider bounded compatibility evidence or ordinary inventories as independent units; do not migrate privileged dispatch or state transitions. |
+| Aggregate module inventory | Implemented offline | Rust matched the standard Python report on complete fixtures. Detailed path output and partial-traversal policy remain Python-only. |
+| Read-only package/config metadata | Next review | Consider bounded metadata parsing without touching privileged dispatch or state transitions. |
 
 Run the isolated crate tests and comparison from the repository root:
 
@@ -67,3 +68,15 @@ not perform the Rust helper's format validation and remains the fast path.
 Bad ordering, truncated lines, noncanonical rows and source limits were
 also checked. The Hosts crate now has nine passing tests, plus Clippy and
 the arm64 target check. Android link, memory and runtime remain unmeasured.
+
+
+### Aggregate module inventory
+
+The standalone [Rust scanner](../tools/module-inventory-rs/README.md) matched
+the legacy Python scanner for aggregate counts and exit behavior on complete
+fixtures. It keeps paths out of the report, skips symlinks, and marks bounded
+or errored traversal incomplete. Across 11 alternating runs on 30 modules
+and 15,000 files, process p50 was **80.8 ms Python / 21.6 ms Rust**, with
+7,250 overlapping targets. Rust tests (2), legacy Python tests (4), Clippy,
+and Rust arm64 type-check passed; Android linking, runtime and the detailed
+report were not migrated in this pass.
