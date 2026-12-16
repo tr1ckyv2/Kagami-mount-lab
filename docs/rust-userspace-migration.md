@@ -27,6 +27,7 @@ A host prototype is not a shipped port. Before enabling a Rust path:
 | Stage | Status | Evidence and next decision |
 | --- | --- | --- |
 | Offline mountinfo counts | Inherited prototype | Real Linux count parity, different malformed-row policy. Not a substitute for native mount observation. |
+| OverlayFS child-path parsing | Implemented offline | Original C++ path output matched a saved snapshot and synthetic corpus; current live preflight is unchanged. |
 | Normalize Hosts feed | Inherited prototype | 90,754 identical rows on saved public feed; no device measurement. |
 | Normalize and sort individual Hosts snapshots | Implemented offline | Adds bounded Rust bytewise ordering and deduplication; native Awk and sort unchanged. |
 | Merge several already-sorted ordinary Hosts snapshots | Implemented offline | Bounded streaming Rust helper compares with the GNU sort fast path; an error requires discarding partial stdout. No cache or boot wiring. |
@@ -90,3 +91,15 @@ repository's own module properties. It preserves raw field bytes and the
 missing-vs-empty distinction for the name. Five Rust tests, Clippy and the
 Android arm64 type check passed. No timing claim: this only isolates parsing,
 and production also handles directory scanning and filesystem errors.
+
+### Ordinary OverlayFS preflight path parsing
+
+A separate [offline CLI](../tools/mountinfo-audit/README.md) matched the
+original C++ OverlayFS reader across 56 cases (53 fixtures and three roots
+in one saved Linux snapshot). It preserves literal path-prefix behavior,
+octal escape decoding and byte ordering. Nine tests, Clippy and Android
+arm64 type check passed. With a generated 20,000-row snapshot and 12
+alternating timed host runs per binary, process p50 was **23.74 ms C++ /
+6.44 ms Rust**, including startup and pipes. Rust refuses oversized snapshots
+and does not replace the existing live preflight; no device timing or mount
+was performed. Keep output local because it includes snapshot paths.

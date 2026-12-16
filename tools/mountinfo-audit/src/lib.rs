@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #![forbid(unsafe_code)]
 
+pub mod children;
+
 use std::io::{self, BufRead, Read};
 
 const MAX_SNAPSHOT_BYTES: usize = 8 * 1024 * 1024;
