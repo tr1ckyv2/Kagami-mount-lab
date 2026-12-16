@@ -212,3 +212,12 @@ preserves the legacy report size rules. Four detailed fixture groups check
 exact data/exit parity, including Unicode, invalid filename bytes, and a
 30-module/15,000-file tree. Partial traversal can differ, and device status,
 packaging and startup behavior are not changed by this commit.
+
+### Offline inventory cutover
+
+The documented inventory and benchmark now execute the Rust binary directly.
+The old Python inventory is retained only under the Rust tool's tests as a
+parity oracle; there is no runtime Python fallback or wrapper. The benchmark
+uses the Rust-reported scan time and optionally records full CLI process time.
+Old Python benchmark baselines are intentionally rejected by schema 2. This
+replaces the offline tool only, not the Android controller's live module scan.

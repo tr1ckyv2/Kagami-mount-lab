@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Inspect file-target overlaps in an explicit, offline module source tree."""
+"""Historical Python inventory, retained only as a Rust parity test oracle."""
 import argparse
 import json
 import os

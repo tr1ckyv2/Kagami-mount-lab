@@ -49,6 +49,11 @@ def main():
         compare("hosts-normalize", "test_refresh_shadow.py", hosts)
         compare("module-inventory-rs", "compare.py", release / "kagami-module-inventory",
                 "--trials", "1")
+        subprocess.run(
+            [sys.executable, ROOT / "tests/benchmark_module_inventory_test.py"],
+            cwd=ROOT, env={**env, "KAGAMI_INVENTORY_TEST_BINARY":
+                          str(release / "kagami-module-inventory")}, timeout=180, check=True,
+        )
         compare("module-props-rs", "compare.py", release / "kagami-module-props")
         compare("source-health-rs", "compare.py", release / "kagami-source-health")
 

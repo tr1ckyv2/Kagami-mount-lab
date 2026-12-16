@@ -11,7 +11,7 @@ import sys
 import tempfile
 import time
 
-LEGACY = Path(__file__).resolve().parents[2] / "scripts/module-inventory.py"
+LEGACY = Path(__file__).resolve().parent / "tests/legacy_inventory.py"
 
 
 def run(command, root, conflict=False, include_paths=False):

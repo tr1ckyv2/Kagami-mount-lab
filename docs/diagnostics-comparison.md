@@ -39,15 +39,18 @@ are part of this work.
 
 ## Measuring the scanner
 
-Run `python3 scripts/benchmark-module-inventory.py` on a development host.
-The harness creates a reproducible synthetic fixture, warms both scanners,
-alternates run order, checks that both counts match the known fixture, and
-reports median and nearest-rank p95. Fixture construction is not timed.
-In one Linux x86_64 / Python 3.12.16 run on 20 modules and 15,000 files
-with 75 shared targets (15 trials), the scanner's median was 11.9 ms, versus
-448.6 ms for the deliberately simple `pathlib` reference; p95 was 13.5 ms
-versus 562.3 ms. These are local fixture timings, not a comparison with the
-native Kagami scanner, or Android runtime.
+Build the Rust scanner, then run the synthetic benchmark on a development host:
+
+```sh
+cargo build --locked --offline --release --manifest-path tools/module-inventory-rs/Cargo.toml
+python3 scripts/benchmark-module-inventory.py
+```
+
+The harness warms the Rust inventory and a simple pathlib reference,
+alternates run order, checks counts against the known fixture, and reports
+median and nearest-rank p95. Fixture creation is not timed. The Python
+reference is a benchmark control, not an inventory backend. The Rust
+benchmark records schema 2; earlier Python baselines are incomparable.
 CI checks correctness rather than imposing a timing threshold.
 
 ### Optional developer budget
@@ -64,8 +67,8 @@ python3 scripts/benchmark-module-inventory.py --fresh-process --baseline baselin
 
 Run once for a small fixture (pass `--modules 3 --files-per-module 100` to
 both commands), then separately with the default 15,000-file fixture.
-The hot, in-process scanner and optional fresh CLI process each have
-independent median/P95 readings. Fresh process includes Python startup and
+The Rust-reported scan and optional end-to-end CLI timing each have
+independent median/P95 readings. Fresh process includes Rust startup and
 JSON output; it does **not** force cold filesystem cache. Exit 1 means a
 measured budget was exceeded, 2 means a mismatched/invalid baseline. The
 reference scanner is a correctness/control comparison, not a budget gate.

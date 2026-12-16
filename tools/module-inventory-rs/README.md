@@ -1,6 +1,7 @@
 # Offline module inventory in Rust
 
-Read-only replacement candidate to `scripts/module-inventory.py`. Run it on
+Read-only offline inventory scanner. The previous Python implementation is
+retained only as a parity fixture in `tests/`. Run the Rust command on
 a stable, explicitly supplied offline directory containing ordinary module
 source folders. It reads directory entries and file types, not file contents.
 It does not mount anything, load modules, write settings, or discover a live
@@ -22,7 +23,8 @@ as an exact inventory or for an absence claim.
 
 ```sh
 cargo test --offline --manifest-path tools/module-inventory-rs/Cargo.toml
-cargo build --offline --release --manifest-path tools/module-inventory-rs/Cargo.toml
+cargo build --locked --offline --release --manifest-path tools/module-inventory-rs/Cargo.toml
+tools/module-inventory-rs/target/release/kagami-module-inventory ./copied-modules > inventory.json
 python3 tools/module-inventory-rs/compare.py \
   tools/module-inventory-rs/target/release/kagami-module-inventory
 ```

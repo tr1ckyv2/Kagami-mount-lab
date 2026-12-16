@@ -63,7 +63,8 @@ See also the [read-only update preview](./update-preview.md).
 
 ```sh
 python3 scripts/source-health.py
-python3 scripts/module-inventory.py ./copied-modules > inventory.json
+cargo build --locked --offline --release --manifest-path tools/module-inventory-rs/Cargo.toml
+tools/module-inventory-rs/target/release/kagami-module-inventory ./copied-modules > inventory.json
 python3 scripts/rro-preflight.py ./AndroidManifest.xml > rro-report.json
 ```
 

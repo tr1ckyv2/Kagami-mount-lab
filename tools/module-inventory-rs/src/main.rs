@@ -190,13 +190,18 @@ fn main() -> ExitCode {
     let mut include_paths = false;
     let mut root = None;
     let mut end_options = false;
+    const USAGE: &str =
+        "Usage: kagami-module-inventory [--include-paths] [--fail-on-conflict] OFFLINE_DIRECTORY";
     let usage = || {
-        eprintln!("Usage: kagami-module-inventory [--include-paths] [--fail-on-conflict] OFFLINE_DIRECTORY");
+        eprintln!("{USAGE}");
         ExitCode::from(2)
     };
     for arg in env::args_os().skip(1) {
         if !end_options && arg == "--" {
             end_options = true;
+        } else if !end_options && (arg == "--help" || arg == "-h") {
+            println!("{USAGE}");
+            return ExitCode::SUCCESS;
         } else if !end_options && arg == "--fail-on-conflict" {
             fail_on_conflict = true;
         } else if !end_options && arg == "--include-paths" {
