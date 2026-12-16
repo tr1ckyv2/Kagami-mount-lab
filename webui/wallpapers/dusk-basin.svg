@@ -1,0 +1,49 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 1040" preserveAspectRatio="xMidYMid slice">
+  <title>Dusk Basin</title>
+  <desc>Original Kagami Mount Lab illustration of a quiet lake between indigo and lilac hills.</desc>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#383f66"/>
+      <stop offset=".46" stop-color="#777691"/>
+      <stop offset=".76" stop-color="#aa8e9a"/>
+      <stop offset="1" stop-color="#978195"/>
+    </linearGradient>
+    <linearGradient id="water" x2=".4" y2="1">
+      <stop stop-color="#9391a5"/>
+      <stop offset=".52" stop-color="#6c7292"/>
+      <stop offset="1" stop-color="#3e496d"/>
+    </linearGradient>
+    <linearGradient id="slope" x2=".55" y2="1">
+      <stop stop-color="#5d6083"/>
+      <stop offset="1" stop-color="#353c5c"/>
+    </linearGradient>
+    <pattern id="paper" width="33" height="31" patternUnits="userSpaceOnUse">
+      <g fill="#eedfd6">
+        <circle cx="4" cy="7" r=".54"/><circle cx="24" cy="8" r=".45"/><circle cx="17" cy="23" r=".58"/>
+        <circle cx="33" cy="20" r=".55"/><circle cx="9" cy="28" r=".45"/><circle cx="13" cy="14" r=".38"/>
+      </g>
+      <g fill="#232a47">
+        <circle cx="29" cy="3" r=".49"/><circle cx="8" cy="18" r=".5"/><circle cx="24" cy="27" r=".6"/>
+        <circle cx="2" cy="24" r=".42"/><circle cx="20" cy="15" r=".5"/><circle cx="14" cy="2" r=".45"/>
+      </g>
+    </pattern>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h480v1040H0z"/>
+  <circle cx="321" cy="283" r="61" fill="#d5b8b8" opacity=".76"/>
+  <path d="M0 308c125-14 207-11 337 5 53 6 105 6 143 1v15c-61 5-118 1-188-9C193 307 93 314 0 325z" fill="#c0a5b0" opacity=".3"/>
+  <path d="M0 511c49-14 83-39 122-84 32-36 57-45 78-28 25 19 48 49 79 55 48 8 73-51 115-73 29-15 63-17 86-14v278H0z" fill="#8b839c"/>
+  <path d="M0 456c47 9 89 37 147 78 39 28 67 35 104 30 83-12 117-91 229-101v233H0z" fill="#6f7494"/>
+  <path d="M0 572c70-28 133-26 194 1 73 32 137 41 286-4v471H0z" fill="url(#water)"/>
+  <g fill="none" stroke="#d7bcc4" stroke-linecap="round" opacity=".34">
+    <path d="M224 626c38-3 79-3 130-2" stroke-width="2"/>
+    <path d="M161 653c48-5 93-4 134-3m22 0 35 1" stroke-width="1.4"/>
+    <path d="M234 680c69-5 121-1 167-2" stroke-width="2"/>
+    <path d="M105 720c117-3 158-11 265-7m-53 39 79-1" stroke-width="1.7"/>
+    <path d="M123 778c63-6 139-7 191-6" stroke-width="1.2"/>
+  </g>
+  <path d="M0 721c60 23 108 78 152 95 46 18 111 30 175 67 55 32 111 47 153 46v111H0z" fill="url(#slope)"/>
+  <path d="M480 779c-52 24-90 60-154 95-75 42-124 100-192 166h346z" fill="#424b6c"/>
+  <path d="M0 893c93 5 173 60 257 147H0z" fill="#303a56"/>
+  <path d="M0 0h480v1040H0z" fill="url(#paper)" opacity=".23"/>
+</svg>

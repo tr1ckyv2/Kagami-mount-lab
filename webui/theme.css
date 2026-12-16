@@ -381,9 +381,9 @@
   }
 }
 
-/* Night Sky Glass v1.0, original theme by Matsuzaka Yuki. */
+/* Dusk Basin is Kagami’s original default illustration. */
 :root {
-  --night-sky: linear-gradient(transparent, transparent), url("./night-sky.webp");
+  --default-wallpaper: linear-gradient(transparent, transparent), url("./wallpapers/dusk-basin.svg");
   --night-tint: 244,245,255;
   --night-accent: #4354b9;
 }

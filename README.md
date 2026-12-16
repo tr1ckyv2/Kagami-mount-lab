@@ -18,7 +18,7 @@ A KernelSU metamodule powered by **Kasumi Next’s kernel-level VFS engine** for
 ## Highlights
 
 - **Mounts and Hosts:** Per-module mounting, configurable blocklists, and scheduled updates.
-- **Crystal Glass WebUI:** Night Sky theme, custom wallpapers, optional blur, and nine offline languages.
+- **Crystal Glass WebUI:** Liquid Glass V2, the original Dusk Basin wallpaper, custom backgrounds, optional blur, and nine offline languages.
 - **Recovery and diagnostics:** Bootloop protection, conflict checks, configuration checkpoints, and opt-in TXT reports.
 - **Experimental QA workspaces:** Separate app data through Android’s own user isolation.
 
@@ -37,8 +37,8 @@ A KernelSU metamodule powered by **Kasumi Next’s kernel-level VFS engine** for
 
 ### Theme and wallpaper attribution
 
-- **Liquid Glass V2 / Night Sky Glass:** Design credit to [LyraVoid / FinaSU](https://github.com/LyraVoid/FinaSU). Kagami adapted the glass surfaces, blur and navigation for its WebUI. See [FinaSU’s source-code license](https://github.com/LyraVoid/FinaSU#license) for the scope of the upstream code terms.
-- **Night Sky wallpaper** ([`webui/night-sky.webp`](./webui/night-sky.webp)): Source credit to LyraVoid / FinaSU for the theme distribution. The original artwork author and the license for this specific image have not been verified. The [FinaSU documentation’s CC BY 4.0 notice](https://fina.mysqil.com/en/guide/intro/#copyright) is not evidence of a license for this artwork.
+- **Liquid Glass V2:** Design inspiration credit to [LyraVoid / FinaSU](https://github.com/LyraVoid/FinaSU). Kagami adapted the glass surfaces, blur and navigation for its WebUI. See [FinaSU’s source-code license](https://github.com/LyraVoid/FinaSU#license) for the scope of the upstream code terms.
+- **Dusk Basin wallpaper** ([SVG source](./webui/wallpapers/dusk-basin.svg)): Original Kagami Mount Lab illustration, covered by [Apache-2.0](./LICENSE). It replaces the previously bundled Night Sky image. User-supplied wallpaper support is unchanged.
 
 ## License
 

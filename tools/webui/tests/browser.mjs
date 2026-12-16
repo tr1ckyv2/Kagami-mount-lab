@@ -511,7 +511,10 @@ try {
       await page.getByText(/JPEG, PNG or WebP ·/).waitFor();
       assert.equal(await custom.count(), 0);
       assert.doesNotMatch(await photo(), /blob:/);
-      assert.match(await photo(), /night-sky\.webp|data:image\/webp/);
+      const defaultPhoto = await photo();
+      assert.match(defaultPhoto, /wallpapers\/dusk-basin\.svg|data:image\/svg\+xml/);
+      assert.doesNotMatch(defaultPhoto, /night-sky\.webp|data:image\/webp/);
+      await page.getByText("Dusk Basin", { exact: true }).waitFor();
       await assertNoOverflow(page);
     });
 
