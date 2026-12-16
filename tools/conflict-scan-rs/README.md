@@ -156,3 +156,19 @@ c++ -std=c++17 -DKAGAMI_RUST_CLEANUP_PREVIEW=1 -Isrc \
   -pthread -ldl -lm -o /tmp/kagami-cleanup-fixture
 /tmp/kagami-cleanup-fixture
 ```
+
+### Boot timing report
+
+The existing opt-in archive reads and validates the current-boot timing
+records in Rust. The native report still omits timing when the three phase
+measurements are missing or stale, and includes scan time only when its
+own record matches that boot. The producers, instrumentation and JSON
+fields are unchanged.
+
+```sh
+c++ -std=c++17 -DKAGAMI_RUST_BOOT_TIMING=1 -Isrc \
+  tools/conflict-scan-rs/boot_timing_fixture.cpp \
+  tools/conflict-scan-rs/target/release/libkagami_conflict_scan.a \
+  -pthread -ldl -lm -o /tmp/kagami-boot-timing-fixture
+/tmp/kagami-boot-timing-fixture
+```

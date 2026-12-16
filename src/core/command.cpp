@@ -20,6 +20,7 @@
 #include "kagami/kasumi_uapi.h"
 #include "mount/backend.hpp"
 #include "mount/backend_preview.hpp"
+#include "mount/boot_timing.hpp"
 #include "mount/cleanup_preview.hpp"
 #include "mount/conflict_preview.hpp"
 #if defined(KAGAMI_RUST_CONFLICT_SCAN)
@@ -1240,13 +1241,12 @@ int print_meta_json(output::Context& destination) {
     print_backend_statuses_json(destination);
     const auto run = runtime_data_dir() / "run";
     const auto boot = runtime_boot_id();
-    std::ifstream phases(run / "mount-times");
-    if (const auto times = mount::diagnostics::read_timing<3>(phases, boot)) {
-        output::out(destination, ",\"boot_timing_ms\":{\"apks\":", (*times)[0],
-                    ",\"hosts\":", (*times)[1], ",\"mount\":", (*times)[2]);
-        std::ifstream scan(run / "module-scan-time");
-        if (const auto measured = mount::diagnostics::read_timing<1>(scan, boot)) {
-            output::out(destination, ",\"scan\":", (*measured)[0]);
+    const auto times = mount::diagnostics::read_boot_timing(run, boot);
+    if (times.phases_valid) {
+        output::out(destination, ",\"boot_timing_ms\":{\"apks\":", times.apks,
+                    ",\"hosts\":", times.hosts, ",\"mount\":", times.mount);
+        if (times.scan_valid) {
+            output::out(destination, ",\"scan\":", times.scan);
         }
         output::out(destination, "}");
     }
