@@ -55,6 +55,8 @@ export ANDROID_NDK="/path/to/Android/Sdk/ndk/30.0.16248370"
 
 The ZIP is written to `build/arm64-v8a/out/`. Use `./build.sh package --no-webui` to omit the WebUI, or `./build.sh webui` to build just the offline bundle into `build/webui/`.
 
+On the `feat/lemonadep-builtin` branch, `./build.sh package` creates a **built-in Kasumi** package for kernels such as Sakura 6.12 with `CONFIG_MODULES=n`. The ZIP does not include `lkmloader` or any Kasumi `.ko` assets, and installation does not require them. Use `--with-lkm --kmi <kmi>` only when packaging for a kernel that loads Kasumi as a module.
+
 The CI package checks validate ZIP structure, required files, metadata, and ARM64 executable headers. They do not establish kernel compatibility or successful operation on every device.
 
 ### Developer reports

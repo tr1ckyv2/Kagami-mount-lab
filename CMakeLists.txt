@@ -10,6 +10,9 @@ project(Kagami VERSION "${KAGAMI_CMAKE_VERSION}" LANGUAGES CXX)
 
 option(KAGAMI_STRIP_ANDROID_BINARY "Strip Android binaries during release builds" ON)
 option(KAGAMI_PACKAGE_WEBUI "Include the bundled WebUI in module packages" ON)
+# This branch targets kernels with built-in Kasumi Next and CONFIG_MODULES=n.
+# Keep the external LKM loader and .ko assets out of the package by default.
+option(KAGAMI_BUNDLE_LKM "Include lkmloader and Kasumi LKM assets" OFF)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -229,13 +232,15 @@ if(KAGAMI_BUILD_NATIVE_TESTS)
     add_test(NAME module_list COMMAND module_list_test)
 endif()
 
-set(LKMLOADER_STRIP_ANDROID_BINARY ${KAGAMI_STRIP_ANDROID_BINARY}
-    CACHE BOOL "Strip the bundled lkmloader Android binary" FORCE)
-add_subdirectory(third_party/lkmloader)
-get_target_property(kagami_loader_options lkmloader COMPILE_OPTIONS)
-list(REMOVE_ITEM kagami_loader_options -Oz)
-set_property(TARGET lkmloader PROPERTY COMPILE_OPTIONS "${kagami_loader_options}")
-kagami_production(lkmloader)
+if(KAGAMI_BUNDLE_LKM)
+    set(LKMLOADER_STRIP_ANDROID_BINARY ${KAGAMI_STRIP_ANDROID_BINARY}
+        CACHE BOOL "Strip the bundled lkmloader Android binary" FORCE)
+    add_subdirectory(third_party/lkmloader)
+    get_target_property(kagami_loader_options lkmloader COMPILE_OPTIONS)
+    list(REMOVE_ITEM kagami_loader_options -Oz)
+    set_property(TARGET lkmloader PROPERTY COMPILE_OPTIONS "${kagami_loader_options}")
+    kagami_production(lkmloader)
+endif()
 
 if(ANDROID)
     set_target_properties(kagamid PROPERTIES OUTPUT_NAME "kagamid-${ANDROID_ABI}")
@@ -281,6 +286,17 @@ if(KAGAMI_PACKAGE_WEBUI)
     set(KAGAMI_WEBUI_PACKAGE_DEPENDENCY webui)
 endif()
 
+set(KAGAMI_PACKAGE_LKM_COMMANDS
+    COMMAND ${CMAKE_COMMAND} -E remove_directory ${KAGAMI_PACKAGE_DIR}/kasumi
+)
+set(KAGAMI_PACKAGE_LKM_DEPENDENCIES)
+if(KAGAMI_BUNDLE_LKM)
+    set(KAGAMI_PACKAGE_LKM_COMMANDS
+        COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:lkmloader> ${KAGAMI_PACKAGE_DIR}/lkmloader
+    )
+    set(KAGAMI_PACKAGE_LKM_DEPENDENCIES lkmloader)
+endif()
+
 add_custom_target(package
     COMMAND ${CMAKE_COMMAND} -E make_directory ${KAGAMI_OUT_DIR}
     COMMAND ${CMAKE_COMMAND} -E remove_directory ${KAGAMI_PACKAGE_DIR}
@@ -289,11 +305,12 @@ add_custom_target(package
     ${KAGAMI_WEBUI_PACKAGE_COMMAND}
     COMMAND ${CMAKE_COMMAND} "-DSOURCE_ROOT=${CMAKE_SOURCE_DIR}"
         "-DPACKAGE_ROOT=${KAGAMI_PACKAGE_DIR}" "-DINCLUDE_WEBUI=${KAGAMI_PACKAGE_WEBUI}"
+        "-DINCLUDE_LKM=${KAGAMI_BUNDLE_LKM}"
         -P "${CMAKE_SOURCE_DIR}/cmake/StagePackageLicenses.cmake"
     COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:kagamid> ${KAGAMI_PACKAGE_DIR}/kagamid
-    COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:lkmloader> ${KAGAMI_PACKAGE_DIR}/lkmloader
+    ${KAGAMI_PACKAGE_LKM_COMMANDS}
     COMMAND ${CMAKE_COMMAND} -E chdir ${KAGAMI_PACKAGE_DIR} ${CMAKE_COMMAND} -E tar cf ${KAGAMI_PACKAGE_ZIP} --format=zip .
-    DEPENDS kagamid lkmloader ${KAGAMI_WEBUI_PACKAGE_DEPENDENCY}
+    DEPENDS kagamid ${KAGAMI_PACKAGE_LKM_DEPENDENCIES} ${KAGAMI_WEBUI_PACKAGE_DEPENDENCY}
     COMMENT "Creating ${KAGAMI_PACKAGE_ZIP}"
     VERBATIM
 )

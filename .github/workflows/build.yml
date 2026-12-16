@@ -106,87 +106,8 @@ jobs:
       - name: Check native formatting
         run: bash scripts/check-format.sh
 
-  build-kasumi-lkm:
-    name: Kasumi API 20 (${{ matrix.kmi }})
-    runs-on: ubuntu-latest
-    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[skip ci]')
-    container:
-      image: ghcr.io/ylarod/ddk:${{ matrix.kmi }}-20260828
-      options: --privileged
-    strategy:
-      fail-fast: false
-      matrix:
-        kmi:
-          - android12-5.10
-          - android13-5.10
-          - android13-5.15
-          - android14-5.15
-          - android14-6.1
-          - android15-6.6
-          - android16-6.12
-          - android17-6.18
-    steps:
-      - name: Checkout Kagami
-        uses: actions/checkout@v5
-        with:
-          fetch-depth: 1
-
-      - name: Checkout Kasumi API 20 source
-        uses: actions/checkout@v5
-        with:
-          repository: tr1ckyv2/kasumi-next
-          ref: main
-          path: kasumi
-          fetch-depth: 1
-
-      - name: Prepare DDK workspace
-        run: |
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          git config --global --add safe.directory "$GITHUB_WORKSPACE/kasumi"
-          test -n "${KDIR:-}"
-          test -f "$KDIR/Makefile"
-
-      - name: Build Kasumi LKM
-        env:
-          KASUMI_DIR: ${{ github.workspace }}/kasumi
-          KASUMI_REF: main
-        run: |
-          chmod +x scripts/build-kasumi-lkm.sh
-          scripts/build-kasumi-lkm.sh \
-            --source "$KASUMI_DIR" \
-            --kmi "${{ matrix.kmi }}" \
-            --out "$GITHUB_WORKSPACE/lkm"
-
-      - name: Record Kasumi source revision
-        run: git -C kasumi rev-parse HEAD > lkm/${{ matrix.kmi }}.revision
-
-      - name: Checkout Android 14 6.1 reference symbol lists
-        if: matrix.kmi == 'android14-6.1'
-        uses: actions/checkout@v5
-        with:
-          repository: aosp-mirror/kernel_common
-          ref: 498f91c17b0822a09aede17d26a63bf8c6813725
-          sparse-checkout: android
-          path: gki-reference
-
-      - name: Compare Android 14 6.1 imports with reference GKI symbol lists
-        if: matrix.kmi == 'android14-6.1'
-        run: |
-          python3 scripts/report-kmi.py gki-reference lkm/android14-6.1_arm64_kasumi_next_lkm.ko >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Upload Kasumi LKM
-        uses: actions/upload-artifact@v6
-        with:
-          name: kasumi-lkm-${{ matrix.kmi }}
-          path: |
-            lkm/${{ matrix.kmi }}_arm64_kasumi_next_lkm.ko
-            lkm/${{ matrix.kmi }}.revision
-            lkm/KASUMI-NOTICE
-            lkm/KASUMI-LICENSE-GPL-2.0
-          if-no-files-found: error
-
   build:
-    needs: [build-kasumi-lkm, webui, native-build]
+    needs: [webui, native-build]
     outputs:
       telegram_published: ${{ steps.telegram.outputs.published }}
       telegram_previous_ref: ${{ steps.telegram.outputs.previous_ref }}
@@ -198,27 +119,6 @@ jobs:
         with:
           fetch-depth: 0
           submodules: recursive
-
-      - name: Download Kasumi API 20 LKM matrix
-        uses: actions/download-artifact@v5
-        with:
-          pattern: kasumi-lkm-*
-          path: lkm
-          merge-multiple: true
-
-      - name: Stage and verify Kasumi LKM assets
-        run: |
-          set -euo pipefail
-          mkdir -p module/kasumi
-          for kmi in \
-            android12-5.10 android13-5.10 android13-5.15 android14-5.15 \
-            android14-6.1 android15-6.6 android16-6.12 android17-6.18; do
-            asset="lkm/${kmi}_arm64_kasumi_next_lkm.ko"
-            test -s "$asset"
-            cp "$asset" "lkm/$kmi.revision" module/kasumi/
-          done
-          cp lkm/KASUMI-NOTICE lkm/KASUMI-LICENSE-GPL-2.0 module/kasumi/
-          find module/kasumi -maxdepth 1 -type f -name '*_arm64_kasumi_next_lkm.ko' -print | sort
 
       - name: Setup Android NDK
         uses: nttld/setup-ndk@v1
@@ -246,7 +146,7 @@ jobs:
           ./build.sh package
           MODULE_ZIP=$(find build/arm64-v8a/out -maxdepth 1 -type f -name '*.zip' -print -quit)
           test -n "$MODULE_ZIP"
-          python3 scripts/check-package.py --release "$MODULE_ZIP"
+          python3 scripts/check-package.py --no-lkm "$MODULE_ZIP"
           MODULE_ZIP_CONTENTS=$(cmake -E tar tf "$MODULE_ZIP")
           for asset in index.html config.json icon.svg; do
             test -s "build/arm64-v8a/package/webroot/$asset"

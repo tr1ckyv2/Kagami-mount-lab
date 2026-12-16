@@ -20,7 +20,7 @@ KMIS = ("android12-5.10", "android13-5.10", "android13-5.15", "android14-5.15",
         "android14-6.1", "android15-6.6", "android16-6.12", "android17-6.18")
 
 
-def validate(archive, release=False):
+def validate(archive, release=False, no_lkm=False):
     with zipfile.ZipFile(archive) as package:
         entries = package.infolist()
         if len(entries) > MAX_ENTRIES or sum(item.file_size for item in entries) > MAX_UNCOMPRESSED:
@@ -41,9 +41,14 @@ def validate(archive, release=False):
                 raise ValueError(f"duplicate archive entry: {name!r}")
             names[normalized] = item
         files = {name for name, item in names.items() if not item.is_dir()}
-        if missing := REQUIRED - files:
+        required = set(REQUIRED)
+        if no_lkm:
+            required.discard("licenses/lkmloader-MIT.txt")
+            if "lkmloader" in files or any(name.startswith("kasumi/") for name in files):
+                raise ValueError("no-LKM package contains LKM files")
+        if missing := required - files:
             raise ValueError(f"missing package files: {', '.join(sorted(missing))}")
-        if any(names[name].file_size == 0 for name in REQUIRED):
+        if any(names[name].file_size == 0 for name in required):
             raise ValueError("empty required package file")
         metadata = package.read(names["module.prop"]).decode("utf-8")
         keys = {}
@@ -58,7 +63,7 @@ def validate(archive, release=False):
             raise ValueError("incomplete module metadata")
         if keys["id"] != "kagami_mount_lab":
             raise ValueError("unexpected module ID")
-        if release:
+        if release and not no_lkm:
             required = {"kasumi/KASUMI-NOTICE", "kasumi/KASUMI-LICENSE-GPL-2.0"}
             for kmi in KMIS:
                 required.add(f"kasumi/{kmi}_arm64_kasumi_next_lkm.ko")
@@ -74,7 +79,8 @@ def validate(archive, release=False):
         controllers = sorted(files & {"kagamid", "kagamid-arm64-v8a"})
         if not controllers:
             raise ValueError("missing controller executable")
-        for name in ("lkmloader", *controllers):
+        executables = controllers if no_lkm else ("lkmloader", *controllers)
+        for name in executables:
             if name not in files:
                 raise ValueError(f"missing executable: {name}")
             with package.open(names[name]) as executable:
@@ -93,10 +99,12 @@ def validate(archive, release=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--release", action="store_true")
+    parser.add_argument("--no-lkm", action="store_true",
+                        help="validate a built-in Kasumi package without lkmloader or LKM assets")
     parser.add_argument("archive")
     args = parser.parse_args()
     try:
-        validate(args.archive, args.release)
+        validate(args.archive, args.release, args.no_lkm)
     except (ValueError, OSError, RuntimeError, zipfile.BadZipFile) as error:
         parser.exit(1, f"Package validation failed: {error}\n")
     print("Package integrity validation passed")

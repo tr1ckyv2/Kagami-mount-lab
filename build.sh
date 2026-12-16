@@ -135,6 +135,7 @@ build_arch() {
     print_info "Building kagamid for ${ARCH}..."
     mkdir -p "${BUILD_SUBDIR}" "${OUT_DIR}"
 
+    print_info "Kasumi LKM bundle: $([[ $BUNDLE_LKM -eq 1 ]] && echo enabled || echo disabled)"
     cmake -B "${BUILD_SUBDIR}" \
         -G Ninja \
         -DCMAKE_TOOLCHAIN_FILE="${ANDROID_NDK}/build/cmake/android.toolchain.cmake" \
@@ -142,9 +143,14 @@ build_arch() {
         -DANDROID_PLATFORM=android-26 \
         -DCMAKE_BUILD_TYPE=Release \
         -DKAGAMI_PACKAGE_WEBUI="${PACKAGE_WEBUI}" \
+        -DKAGAMI_BUNDLE_LKM="$([[ $BUNDLE_LKM -eq 1 ]] && echo ON || echo OFF)" \
         ${VERBOSE} \
         "${PROJECT_ROOT}"
-    cmake --build "${BUILD_SUBDIR}" --target kagamid lkmloader
+    local TARGETS=(kagamid)
+    if [ "$BUNDLE_LKM" -eq 1 ]; then
+        TARGETS+=(lkmloader)
+    fi
+    cmake --build "${BUILD_SUBDIR}" --target "${TARGETS[@]}"
 
     local BIN="${BUILD_SUBDIR}/kagamid-${ARCH}"
     local LOADER="${BUILD_SUBDIR}/third_party/lkmloader/lkmloader"
@@ -155,12 +161,16 @@ build_arch() {
         print_error "Binary kagamid-${ARCH} not found!"
         exit 1
     fi
-    if [ ! -f "$LOADER" ]; then
-        print_error "Binary lkmloader not found!"
-        exit 1
+    if [ "$BUNDLE_LKM" -eq 1 ]; then
+        if [ ! -f "$LOADER" ]; then
+            print_error "Binary lkmloader not found!"
+            exit 1
+        fi
+        cp "$LOADER" "${OUT_DIR}/"
+        print_success "Built lkmloader ($(du -h "$LOADER" | cut -f1))"
+    else
+        print_info "Skipped lkmloader (built-in Kasumi package)"
     fi
-    cp "$LOADER" "${OUT_DIR}/"
-    print_success "Built lkmloader ($(du -h "$LOADER" | cut -f1))"
 }
 
 # Use the declared release version even before its Git tag is published.
@@ -201,6 +211,7 @@ COMMAND="${1:-package}"
 shift || true
 NO_WEBUI=0
 BUILD_LKM=0
+BUNDLE_LKM=0
 USE_DDK=0
 KASUMI_SOURCE="${KASUMI_DIR:-}"
 KASUMI_KMI="${KASUMI_KMI:-}"
@@ -208,7 +219,7 @@ VERBOSE=""
 while [[ $# -gt 0 ]]; do
     case $1 in
         --no-webui) NO_WEBUI=1; shift ;;
-        --with-lkm) BUILD_LKM=1; shift ;;
+        --with-lkm) BUILD_LKM=1; BUNDLE_LKM=1; shift ;;
         --ddk) USE_DDK=1; shift ;;
         --kasumi-dir)
             [ $# -ge 2 ] || { print_error "--kasumi-dir requires a path"; exit 1; }
@@ -272,6 +283,7 @@ case $COMMAND in
         ;;
     *)
         echo "Usage: $0 {init|webui|native-check|arm64|lkm|version|package|clean} [--no-webui] [--with-lkm --ddk --kasumi-dir DIR --kmi androidNN-x.y] [--verbose]"
+        echo "This branch packages built-in Kasumi by default; --with-lkm adds lkmloader and LKM assets."
         exit 1
         ;;
 esac
