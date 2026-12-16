@@ -123,7 +123,8 @@ void print_usage(output::Context& destination) {
         "  kagamid config policy set <owner> <allow-csv|-> <deny-csv|-> <isolated:on|off>\n",
         "  kagamid daemon status|serve|call|ping|stop\n",
         "  kagamid api "
-        "system|storage|lkm|kasumi|features|feature-diagnostics|hooks|policy|policy-check|backends|meta|"
+        "system|storage|lkm|kasumi|features|feature-diagnostics|hooks|policy|policy-check|backends|"
+        "meta|"
         "workspace-fixture\n",
         "  kagamid module "
         "list|add|delete|set-mode|set-bypass|add-rule|remove-rule|apply|hot-mount|hot-unmount|"
@@ -832,9 +833,8 @@ int print_policy_uid_check_json(output::Context& destination, std::uint32_t uid)
                 "\"errno\":", check.last_errno, ",", "\"err\":", check.err, ",",
                 "\"api_version\":", check.version, ",", "\"uid\":", check.uid, ",",
                 "\"owner\":", bounded::quoted(policy_owner_name(check.owner)), ",",
-                "\"effective_owner\":",
-                bounded::quoted(policy_owner_name(check.effective_owner)), ",",
-                "\"scope\":", bounded::quoted(policy_scope_name(check.scope)), ",",
+                "\"effective_owner\":", bounded::quoted(policy_owner_name(check.effective_owner)),
+                ",", "\"scope\":", bounded::quoted(policy_scope_name(check.scope)), ",",
                 "\"flags\":");
     print_policy_flags_json(destination, check.flags);
     output::out(destination, ",\"enabled\":", (check.enabled ? "true" : "false"), ",",
