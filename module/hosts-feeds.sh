@@ -371,6 +371,9 @@ case "${1:-}" in
         mkdir -p "$base"
         tmp=$(mktemp "$base/.hours.XXXXXX"); echo "$2" > "$tmp"; mv "$tmp" "$base/hosts.hours" ;;
     worker)
+        if hosts_generation_available; then
+            exec "${0%/*}/bin/kagami-hosts-generation" worker "$base" "${0%/*}"
+        fi
         while [ -d "$base" ] && [ -d "${0%/*}" ] && [ ! -e "${0%/*}/disable" ] && [ ! -e "${0%/*}/remove" ]; do
             hours=$(cat "$base/hosts.hours" 2>/dev/null || echo 24)
             case "$hours" in 6|12|24|48|168)

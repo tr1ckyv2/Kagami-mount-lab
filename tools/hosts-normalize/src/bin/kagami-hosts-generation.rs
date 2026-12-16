@@ -17,6 +17,8 @@ use std::{
 
 #[path = "generation/health.rs"]
 mod health;
+#[path = "generation/worker.rs"]
+mod worker;
 
 const MAX_SOURCES: usize = 16;
 const MAX_FILES: usize = MAX_SOURCES * 5;
@@ -200,6 +202,13 @@ fn run() -> io::Result<()> {
     let mut args = env::args_os().skip(1);
     let mode = args.next().ok_or_else(invalid)?;
     let cache = args.next().ok_or_else(invalid)?;
+    if mode == "worker" {
+        let module = args.next().ok_or_else(invalid)?;
+        if args.next().is_some() {
+            return Err(invalid());
+        }
+        return worker::run(Path::new(&cache), Path::new(&module));
+    }
     let root_fd = open(Path::new(&cache), true)?;
     let root = pinned(&root_fd);
     if matches!(mode.to_str(), Some("read-health" | "record-health")) {

@@ -269,3 +269,18 @@ previous successful payload. The existing snapshot lock and generation
 commit also cover these records. Health v1/v2/v3 and the plain status line
 keep their existing format. The standalone integration fixture above checks
 the Rust and legacy health views against the same cache.
+
+### Experimental scheduled worker
+
+The opt-in Rust engine uses the Rust scheduler for the existing Hosts worker
+entry point. A nonblocking worker lock prevents duplicate pollers; scheduled
+and manual refreshes still use the same separate publication lock. The worker
+preserves the configured interval and five-minute poll. After a failed refresh
+that actually recorded a new attempt, it may retry once after five minutes.
+An intervening refresh cancels that retry. Busy is not a download failure.
+The current settings and disable/remove markers still govern the worker.
+Transport and the default legacy worker are unchanged.
+
+```sh
+sh tools/hosts-normalize/test_worker.sh tools/hosts-normalize/target/debug
+```
