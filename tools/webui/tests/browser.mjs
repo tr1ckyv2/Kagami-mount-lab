@@ -212,6 +212,33 @@ try {
       }, "hosts-import-preview");
     }, { touch: true });
 
+    await runCase(project, "features-sections-remain-readable-over-bright-wallpaper", async page => {
+      await navigate(page, "features");
+      await page.evaluate(() => {
+        const root = document.documentElement;
+        root.dataset.wallpaper = "true";
+        root.style.setProperty("--wallpaper-image", "linear-gradient(120deg, white, #ffc39d)");
+        root.dataset.blur = "on";
+      });
+      const panel = page.locator('[data-key="feature-diagnostics"]');
+      const style = (node, key) => node.evaluate((element, property) => getComputedStyle(element)[property], key);
+      assert.notEqual(await style(panel, "backgroundColor"), "rgba(0, 0, 0, 0)");
+      assert.equal(await style(panel, "borderRadius"), "26px");
+      const toolbar = panel.locator(".toolbar");
+      assert.equal(await style(toolbar, "backgroundColor"), "rgba(0, 0, 0, 0)");
+      assert.equal(await style(toolbar, "backdropFilter"), "none");
+      assert.ok(await panel.evaluate(element => element.scrollWidth <= element.clientWidth));
+      const nav = page.locator(".bottom-nav");
+      assert.notEqual(await style(nav, "backgroundColor"), "rgba(0, 0, 0, 0)");
+      await page.evaluate(() => {
+        document.documentElement.dataset.blur = "off";
+        document.documentElement.dataset.contrast = "high";
+      });
+      assert.equal(await style(panel, "borderRadius"), "26px");
+      assert.equal(await style(panel, "backdropFilter"), "none");
+      assert.equal(await style(panel.locator("h2"), "backgroundColor"), "rgba(0, 0, 0, 0)");
+    }, { touch: true });
+
     await runCase(project, "local-background", async (page) => {
       await navigate(page, "settings");
       const input = page.locator("#background-file");
