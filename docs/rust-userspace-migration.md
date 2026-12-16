@@ -153,3 +153,15 @@ at API 26. Its tests cover accepting the intended ELF shape, rejecting
 a host/wrong-loader binary, and not publishing on failure. They use a
 controlled Cargo fixture and real ELF inspection. An actual NDK link,
 physical-device run and comparison with Android Awk/sort are still open.
+
+### Complete offline Hosts staging
+
+`--stage-sorted` couples single-source normalization/sorting and bounded
+multi-source merging with a new-file-only final step. It keeps intermediate
+files private on the same filesystem and never publishes a partial or empty
+result. Seven end-to-end tests compare the file to the legacy transformation
+on eight snapshots and cover a broken later source, source budgets, all-empty
+input, symlink or file collisions, and concurrent writers. The production
+refresh still uses its existing tools and data paths, and the Android binary
+has not been linked or run. Treat this as a complete offline candidate
+pipeline, not a faster live refresh or crash-durable cache replacement.

@@ -43,6 +43,19 @@ fn merge_files(mut paths: impl Iterator<Item = OsString>) -> io::Result<usize> {
     merge_sorted(sources, BufWriter::new(io::stdout().lock()))
 }
 
+#[cfg(unix)]
+fn stage_files(mut args: impl Iterator<Item = OsString>) -> io::Result<usize> {
+    use kagami_hosts_normalize::stage::{stage_snapshots, MAX_STAGE_SOURCES};
+    let destination = args.next().ok_or_else(|| {
+        io::Error::new(io::ErrorKind::InvalidInput, "expected a destination path")
+    })?;
+    let paths = args
+        .take(MAX_STAGE_SOURCES + 1)
+        .map(Into::into)
+        .collect::<Vec<_>>();
+    stage_snapshots(Path::new(&destination), &paths)
+}
+
 fn main() -> ExitCode {
     let mut args = env::args_os().skip(1);
     let mode = args.next();
@@ -52,8 +65,10 @@ fn main() -> ExitCode {
             normalize_sorted(io::stdin().lock(), BufWriter::new(io::stdout().lock()))
         }
         Some(flag) if flag == "--merge-sorted" => merge_files(args),
+        #[cfg(unix)]
+        Some(flag) if flag == "--stage-sorted" => stage_files(args),
         _ => {
-            eprintln!("Usage: kagami-hosts-normalize [--sorted] < snapshot.txt\n       kagami-hosts-normalize --merge-sorted sorted-file ...");
+            eprintln!("Usage: kagami-hosts-normalize [--sorted] < snapshot.txt\n       kagami-hosts-normalize --merge-sorted sorted-file ...\n       kagami-hosts-normalize --stage-sorted new-output snapshot ...");
             return ExitCode::from(2);
         }
     };

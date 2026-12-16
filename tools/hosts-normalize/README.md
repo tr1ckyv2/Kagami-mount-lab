@@ -105,3 +105,25 @@ to standard output. For first device measurements, use saved feed copies
 and temporary files rather than the active module's cache. Compare exact
 bytes and exit status against the device's Awk/sort, and discard the entire
 candidate output on an error. The module does not invoke this executable.
+
+## Build a complete offline Hosts candidate
+
+On Linux, macOS, or Android, combine one to eight saved feeds in one process:
+
+```sh
+kagami-hosts-normalize --stage-sorted ./combined.hosts ./feed-a.txt ./feed-b.txt
+```
+
+Use stable local regular files and a trusted destination directory. The
+command normalizes, sorts and deduplicates each source, then merges duplicates
+across sources. It stages privately in the destination filesystem and creates
+a new, owner-only output only when every phase succeeds. It cannot replace
+an existing file, even if another writer gets there first. A failure exits 2;
+if all feeds yield no usable domains, it exits 42. Neither case publishes a
+destination. Total raw input is capped at 64 MiB; the existing per-source
+sort limits still apply. Interrupted work may leave a private temporary
+directory. This mode is for offline candidates, not a crash-durable live
+cache installer: no mounts, refresh, DNS, or device state are changed.
+
+`test_stage.py <release-binary>` checks the complete output against the
+current Awk transform plus C-locale sort, and exercises failure paths.

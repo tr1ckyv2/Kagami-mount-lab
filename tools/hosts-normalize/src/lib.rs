@@ -3,6 +3,8 @@
 
 use std::io::{self, BufRead, Read, Write};
 pub mod merge;
+#[cfg(unix)]
+pub mod stage;
 
 const MAX_INPUT_BYTES: usize = 32 * 1024 * 1024;
 const MAX_LINE_BYTES: usize = 256 * 1024;
