@@ -114,3 +114,22 @@ python3 "$p/test_log_rotation.py" /tmp/log-cpp /tmp/log-rust
 
 The rootless fixture covers same-boot idempotence, simulated interruptions on
 both sides of the rename, opt-in, and rejected hardlinked or nonregular files.
+
+### Read-only storage capacity
+
+When the existing Rust archive is selected, the storage summary reads
+`statvfs` and calculates the size, available space, used space and percentage
+in Rust. It uses the same path selected by the native storage command, keeps
+the existing JSON formatting and error response, and does not allocate
+disk space or touch a mount. The default native-only build is unchanged.
+Rebuild the matching Rust archive before selecting it. To check the C ABI
+without building the module:
+
+```sh
+cargo build --release --locked --offline --manifest-path tools/conflict-scan-rs/Cargo.toml
+c++ -std=c++17 -DKAGAMI_RUST_STORAGE_SUMMARY=1 -Isrc \
+  tools/conflict-scan-rs/storage_fixture.cpp \
+  tools/conflict-scan-rs/target/release/libkagami_conflict_scan.a \
+  -pthread -ldl -lm -o /tmp/kagami-storage-fixture
+/tmp/kagami-storage-fixture
+```

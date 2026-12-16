@@ -13,6 +13,7 @@
 #include "core/path_rules.hpp"
 #include "core/prepared_input.hpp"
 #include "core/runtime.hpp"
+#include "core/storage_summary.hpp"
 #include "core/update_preview.hpp"
 #include "kagami/config.hpp"
 #include "kagami/kasumi_client.hpp"
@@ -36,7 +37,6 @@
 #include "mount/storage.hpp"
 #include "mount/workspace_fixture.hpp"
 
-#include <sys/statvfs.h>
 #include <algorithm>
 #include <cctype>
 #include <cerrno>
@@ -373,25 +373,22 @@ int print_storage_json(output::Context& destination) {
         return true;
     });
 
-    struct statvfs st = {};
-    if (statvfs(target, &st) != 0) {
+    const auto numbers = storage_summary::read(target);
+    if (numbers.measured == 0) {
         output::out(destination, "{\"error\":\"not mounted\"}\n");
         return 0;
     }
 
-    const auto total = static_cast<unsigned long long>(st.f_blocks) * st.f_frsize;
-    const auto avail = static_cast<unsigned long long>(st.f_bavail) * st.f_frsize;
-    const auto used = total > avail ? total - avail : 0;
-    const int percent = total > 0 ? static_cast<int>((used * 100ULL) / total) : 0;
-
     output::out(destination, "{\"size\":\"");
-    if (!write_human_bytes(destination.out, total) || !destination.out.append("\",\"used\":\"") ||
-        !write_human_bytes(destination.out, used) || !destination.out.append("\",\"avail\":\"") ||
-        !write_human_bytes(destination.out, avail)) {
+    if (!write_human_bytes(destination.out, numbers.total) ||
+        !destination.out.append("\",\"used\":\"") ||
+        !write_human_bytes(destination.out, numbers.used) ||
+        !destination.out.append("\",\"avail\":\"") ||
+        !write_human_bytes(destination.out, numbers.avail)) {
         destination.error = ENOBUFS;
         return 1;
     }
-    output::out(destination, "\",\"percent\":", percent, ",\"mode\":", bounded::quoted(mode),
+    output::out(destination, "\",\"percent\":", static_cast<int>(numbers.percent), ",\"mode\":", bounded::quoted(mode),
                 "}\n");
     return 0;
 }

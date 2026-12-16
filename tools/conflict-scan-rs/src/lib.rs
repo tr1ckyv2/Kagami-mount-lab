@@ -4,6 +4,7 @@
 mod log_rotation;
 mod module_metadata;
 mod partition_discovery;
+mod storage_summary;
 use std::{
     collections::{btree_map::Entry, BTreeMap, BTreeSet},
     ffi::OsStr,
