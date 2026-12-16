@@ -99,8 +99,21 @@ normalize() {
       }
     } END {if(!found) exit 42}'
 }
+hosts_http_rust_available() (
+    helper=${0%/*}/bin/kagami-hosts-normalize
+    [ "${KAGAMI_HOSTS_ENGINE:-legacy}" = rust ] &&
+        [ -f "$helper" ] && [ -x "$helper" ] && [ ! -L "$helper" ] &&
+        command -v timeout >/dev/null 2>&1
+)
+hosts_http_rust() {
+    timeout -k 1 3 "${0%/*}/bin/kagami-hosts-normalize" --http-cache-v1 "$@"
+}
 # Only store response validators safe to use in a later request header.
 response_validator() {
+    if hosts_http_rust_available; then
+        hosts_http_rust validator
+        return "$?"
+    fi
     LC_ALL=C awk '
         /^HTTP\// { etag=""; modified=""; next }
         {
@@ -136,6 +149,11 @@ fetch() {
     fi
 }
 download_failed() {
+    if hosts_http_rust_available && rust_reason=$(hosts_http_rust failure "$1"); then
+        case "$rust_reason" in
+            timeout|http|invalid|disk|network) reason=$rust_reason; return 1 ;;
+        esac
+    fi
     case "$1" in
         28) reason=timeout ;;
         22|47) reason=http ;;
@@ -210,6 +228,18 @@ exact_domains() (
             if(!seen[h]++) print h
         }'
 )
+conditional_response() {
+    if hosts_http_rust_available && rust_decision=$(hosts_http_rust conditional "$1"); then
+        case "$rust_decision" in
+            check-identity|retry|continue) printf "%s\n" "$rust_decision"; return 0 ;;
+        esac
+    fi
+    case "$1" in
+        304:0) echo check-identity ;;
+        3*:0) echo retry ;;
+        *) echo continue ;;
+    esac
+}
 refresh_source() {
     reason=disk
     source_url=$1; cached=$2; work=$3
@@ -235,14 +265,14 @@ refresh_source() {
         # Do not forward a validator to any redirect destination. If the
         # source now redirects, retry the download without that header.
         result=$(ulimit -f 65536; fetch "$source_url" "$work/raw" "$work/headers" -H "$condition") || { download_failed "$?"; return 1; }
-        case "$result" in
-            304:0)
+        case "$(conditional_response "$result")" in
+            check-identity)
                 if [ -s "$cached" ] && [ "$(cache_identity "$cached")" = "$identity" ]; then
                     outcome=unchanged
                     return 0
                 fi
                 result='' ;;
-            3*:0) result='' ;;
+            retry) result='' ;;
         esac
     fi
     if [ -z "$result" ]; then

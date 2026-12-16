@@ -120,9 +120,25 @@ fn prepare_hosts(mut args: impl Iterator<Item = OsString>, sorted: bool) -> io::
     writeln!(counter, "{n}")
 }
 
+mod http_cache;
+
 fn main() -> ExitCode {
     let mut args = env::args_os().skip(1);
     let mode = args.next();
+    if matches!(mode.as_deref(), Some(flag) if flag == "--http-cache-v1") {
+        let operation = args.next();
+        let argument = args.next();
+        if let Some(operation) = operation.as_deref().and_then(|s| s.to_str()) {
+            let text = argument.as_deref().and_then(|s| s.to_str());
+            if args.next().is_none()
+                && (argument.is_none() || text.is_some())
+                && http_cache::run(operation, text, io::stdin().lock(), io::stdout().lock()).is_ok()
+            {
+                return ExitCode::SUCCESS;
+            }
+        }
+        return ExitCode::from(2);
+    }
     if matches!(mode.as_deref(), Some(flag) if flag == "--source-urls-v1") && args.next().is_none()
     {
         return match kagami_hosts_normalize::source_urls::validate(

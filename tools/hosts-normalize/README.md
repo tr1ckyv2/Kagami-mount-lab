@@ -242,3 +242,19 @@ also uses Rust for HTTPS URL validation and stable deduplication (roadmap #2).
 The validator reads at most 40 KiB, validates the full list before emitting any
 rows, and never resolves or fetches a URL. Rejected settings preserve the old
 list. The default and missing-helper behavior still use the old shell path.
+
+### Experimental HTTP cache decisions
+
+With the Rust Hosts engine selected and the module-relative helper available,
+`--http-cache-v1` parses final-response validators, classifies conditional
+responses and maps curl errors. It never downloads or modifies DNS. The
+refresh script still performs transport and the cache identity check: a 304
+requires the same cached payload, and a redirect is followed only after
+discarding the conditional request header. The Rust parser ignores oversized
+header dumps (over 128 KiB) rather than caching a partial validator. The
+legacy engine remains the default. Run the offline integration fixture with:
+
+```sh
+cargo build --locked --manifest-path tools/hosts-normalize/Cargo.toml
+sh tools/hosts-normalize/test_http_cache.sh tools/hosts-normalize/target/debug
+```
