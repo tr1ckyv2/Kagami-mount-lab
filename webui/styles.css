@@ -239,7 +239,7 @@ body { isolation: isolate; background-color: var(--sky); }
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background-color: #12131c; background-image: var(--night-sky);
+  background-color: var(--sky); background-image: var(--default-wallpaper);
 }
 .workspace { padding-left: var(--safe-left); padding-right: var(--safe-right); }
 .page { max-width: 1130px; }
@@ -487,7 +487,7 @@ body { isolation: isolate; background-color: var(--sky); }
   flex: 0 0 44px;
   height: 54px;
   border-radius: 14px;
-  background-image: var(--wallpaper-image, var(--night-sky));
+  background-image: var(--wallpaper-image, var(--default-wallpaper));
   box-shadow: var(--glass-rim);
 }
 
@@ -512,20 +512,18 @@ body { isolation: isolate; background-color: var(--sky); }
   box-shadow: var(--glass-rim);
   border-radius: 24px;
 }
-:root :focus-visible { outline-color: var(--night-accent); }
+:root:not([data-wallpaper]) :focus-visible { outline-color: var(--basin-accent); }
 
-/* Night Sky: let the illustration run continuously behind the groups. */
+/* Default wallpaper: let the illustration run continuously behind the groups. */
 :root[data-blur=on]:not([data-wallpaper]) {
-  --card-blur: 3px;
-  /* A transparent shadow can be combined with the visible inset rim. */
+  --card-blur: 4px;
   --glass-shadow: 0 0 transparent;
-  --glass-rim: inset 0 1px 0 #ffffff24;
 }
 :root:not([data-wallpaper]) #wallpaper::after {
   content: "";
   position: absolute;
   inset: 0;
-  background: rgba(var(--night-tint), .51);
+  background: var(--basin-scrim);
 }
 :root[data-blur=on]:not([data-wallpaper]) :is(.page-heading h1,.section-heading h2,.supporting,.list-heading) {
   background: transparent;
@@ -537,19 +535,19 @@ body { isolation: isolate; background-color: var(--sky); }
   padding: 10px 12px 14px;
   font-size: 19px;
   font-weight: 500;
-  border-bottom: 1px solid rgba(var(--night-tint),.35);
+  border-bottom: 1px solid var(--basin-divider);
   border-radius: 0;
   width: 100%;
 }
 :root:not([data-wallpaper]) .section-heading h2::before {
   content: "";
   display: inline-block;
-  width: 8px;
-  height: 8px;
-  margin: 0 17px 10px 0;
-  border-radius: 2px;
-  background: var(--night-accent);
-  box-shadow: 10px 0 var(--night-accent), 0 10px var(--night-accent), 10px 10px var(--night-accent);
+  width: 16px;
+  height: 12px;
+  margin-inline-end: 9px;
+  vertical-align: .03em;
+  border-block: 2px solid var(--basin-accent);
+  border-radius: 45% 32% 40% 35%;
 }
 :root[data-blur=on]:not([data-wallpaper]) .runtime-overview:not(.danger) {
   background: transparent;
@@ -910,7 +908,6 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 :root[data-wallpaper-preset] { --wallpaper-image: var(--matte-art); }
 .gallery button { --sample: var(--matte-art); }
 .gallery button[aria-pressed=true]::before { outline: 2px solid var(--md-sys-color-primary); outline-offset: -2px; }
-:root:not([data-wallpaper]) #wallpaper::after { background: rgba(var(--night-tint), .56); }
 
 /* Compact disclosure rows are the secondary layer, not another hero card. */
 .compact-details { margin-block-start: 10px; border-radius: 20px; }

@@ -208,6 +208,30 @@ try {
       await checkSurface('[data-key="module-rules"] .empty-state', '[data-key="module-mode"] > .row-list');
     }, { touch: true });
 
+    await runCase(project, "dusk-basin-palette", async (page) => {
+      const sample = (theme, custom = false) => page.evaluate(([theme, custom]) => {
+        const root = document.documentElement;
+        Object.assign(root.dataset, { theme, blur: "on", contrast: "standard" });
+        if (custom) root.dataset.wallpaper = "true";
+        else delete root.dataset.wallpaper;
+        const card = document.querySelector('[data-key="boot-protection"] .info-list');
+        const canvas = document.getElementById("wallpaper");
+        return [getComputedStyle(card).backgroundColor, getComputedStyle(canvas, "::after").backgroundImage];
+      }, [theme, custom]);
+      await page.locator('[data-key="boot-protection"] .info-list').waitFor();
+      const [lightGlass, lightScrim] = await sample("light");
+      const [darkGlass, darkScrim] = await sample("dark");
+      assert.match(lightGlass, /^rgba\(/);
+      assert.match(darkGlass, /^rgba\(/);
+      assert.notEqual(lightGlass, darkGlass);
+      assert.match(lightScrim, /^linear-gradient\(/);
+      assert.match(darkScrim, /^linear-gradient\(/);
+      assert.notEqual(lightScrim, darkScrim);
+      const [, customScrim] = await sample("dark", true);
+      assert.equal(customScrim, "none");
+      await sample("dark");
+    }, { touch: true });
+
     await runCase(project, "status-card-spacing-and-hosts-backup-icon", async (page) => {
       const protection = page.locator('[data-key="boot-protection"]');
       const summary = await protection.locator(".info-list").boundingBox();
@@ -511,7 +535,10 @@ try {
       await page.getByText(/JPEG, PNG or WebP ·/).waitFor();
       assert.equal(await custom.count(), 0);
       assert.doesNotMatch(await photo(), /blob:/);
-      assert.match(await photo(), /night-sky\.webp|data:image\/webp/);
+      const defaultPhoto = await photo();
+      assert.match(defaultPhoto, /wallpapers\/dusk-basin\.svg|data:image\/svg\+xml/);
+      assert.doesNotMatch(defaultPhoto, /data:image\/webp/);
+      await page.getByText("Dusk Basin", { exact: true }).waitFor();
       await assertNoOverflow(page);
     });
 

@@ -536,7 +536,7 @@ function settingsPage(s) {
     <md-switch data-ui-blur aria-labelledby="blur-label" aria-describedby="blur-hint" ${!s.blur ? 'selected' : ''}></md-switch>
   </label>`;
   const backgroundStatus = s.backgroundBusy ? t('appearance.loading')
-    : s.backgroundName || (s.backgroundSet ? t('appearance.backgroundStored') : 'Night Sky');
+    : s.backgroundName || (s.backgroundSet ? t('appearance.backgroundStored') : 'Dusk Basin');
   const background = `<details class="background-options" data-key="background">
     <summary class="background-copy"><span class="background-swatch" aria-hidden="true"></span>
       <span class="row-copy"><strong>${e(t('appearance.backgroundImage'))}</strong>
@@ -893,7 +893,7 @@ function aboutPage(s) {
     ${section('Telegram', list(telegram.map(([label, username, symbol]) =>
       `<a class="list-row telegram-link" data-action="open-telegram" data-telegram="${username}" href="https://t.me/${username}" target="_blank" rel="noopener noreferrer"><span class="row-symbol">${icon(symbol)}</span><span class="row-copy"><strong>${e(label)}</strong><small>@${username}</small></span>${icon('external-link')}</a>`).join('')), { key: 'telegram-links' })}
     ${section(t('info.links'), list(links.map(([label, url]) => `<a class="list-row" data-action="open-about" href="${url}" target="_blank" rel="noopener noreferrer"><span class="row-symbol">${icon('link')}</span><span class="row-copy"><strong>${e(label)}</strong></span>${icon('external-link')}</a>`).join('')), { key: 'project-links' })}
-    ${section(t('info.acknowledgments'), `<p class="supporting"><strong>Fork maintainer:</strong> tr1ckyv2</p><p class="supporting"><strong>Original Kagami:</strong> Anatdx and upstream contributors</p><p class="supporting"><strong>WebUI lineage:</strong> KOWX712 · YukiZygisk</p><p class="supporting">KernelSU · WebUI X · Kasumi · Magisk · KernelPatch · susfs4ksu · meta-hybrid_mount · meta-magic_mount</p><p class="supporting">Material Web · Lucide · KOWX712 · Anatdx</p>`, { key: 'credits' })}`;
+    ${section(t('info.acknowledgments'), `<p class="supporting"><strong>Fork maintainer:</strong> tr1ckyv2</p><p class="supporting"><strong>Original Kagami:</strong> Anatdx and upstream contributors</p><p class="supporting"><strong>WebUI lineage:</strong> KOWX712 · YukiZygisk</p><p class="supporting"><strong>Default wallpaper:</strong> Dusk Basin (original Kagami artwork)</p><p class="supporting">KernelSU · WebUI X · Kasumi · Magisk · KernelPatch · susfs4ksu · meta-hybrid_mount · meta-magic_mount</p><p class="supporting"><strong>Interface libraries:</strong> Material Web · Lucide</p>`, { key: 'credits' })}`;
 }
 function offlineComparison(s) {
   const controls = `<label class="text-field"><span>${e(t('offline.diff.paste'))}</span><textarea id="offline-compare-json" rows="4" maxlength="1000000" autocomplete="off" spellcheck="false"></textarea></label><input id="offline-compare-file" type="file" accept=".json,application/json" hidden>

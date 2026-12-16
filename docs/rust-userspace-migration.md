@@ -44,8 +44,10 @@ The runner uses synthetic or repository fixtures, no downloaded inputs,
 isolated temporary builds and one comparison trial per benchmark-capable tool.
 Use the standalone tools for meaningful performance measurements.
 
-This branch is pinned to its experimental baseline and is not a release
-source. It does not contain subsequent main-branch UI or packaging fixes.
+This branch is not a release source. Stable UI, artwork, packaging and
+documentation updates through main commit `a527bc5` are merged here; the
+Rust prototypes still do not run in the Android module. The later live update
+feed switch is intentionally outside this branch synchronization.
 
 For just the Hosts sort stage, use:
 

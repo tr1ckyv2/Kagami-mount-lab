@@ -381,30 +381,42 @@
   }
 }
 
-/* Night Sky Glass v1.0, original theme by Matsuzaka Yuki. */
+/* Dusk Basin: slate from the lakeshore, lilac from the sky, and a paper rim. */
 :root {
-  --night-sky: linear-gradient(transparent, transparent), url("./night-sky.webp");
-  --night-tint: 244,245,255;
-  --night-accent: #4354b9;
+  --default-wallpaper: url("./wallpapers/dusk-basin.svg");
+  --basin-surface: 226,231,246;
+  --basin-accent: #374969;
+  --basin-divider: #53648155;
+  --basin-edge: #fcf7ff8f;
+  --basin-depth: #3c4c7230;
+  --basin-scrim: linear-gradient(160deg,#e7ebf5c2,#f1e9f1a9 46%,#dbe5f2cd);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --night-tint: 38,40,59;
-    --night-accent: #bfc5ff;
+    --basin-surface: 28,40,62;
+    --basin-accent: #ccdbf4;
+    --basin-divider: #9ab0d445;
+    --basin-edge: #d9e8ff4a;
+    --basin-depth: #121d3780;
+    --basin-scrim: linear-gradient(160deg,#172643ab,#2c32558e 48%,#18223dbe);
   }
 }
 :root[data-theme="dark"] {
-  --night-tint: 38,40,59;
-  --night-accent: #bfc5ff;
+  --basin-surface: 28,40,62;
+  --basin-accent: #ccdbf4;
+  --basin-divider: #9ab0d445;
+  --basin-edge: #d9e8ff4a;
+  --basin-depth: #121d3780;
+  --basin-scrim: linear-gradient(160deg,#172643ab,#2c32558e 48%,#18223dbe);
 }
 :root:not([data-wallpaper]) {
-  --glass-tint: var(--night-tint);
-  --glass-rim: inset 0 0 0 1px rgba(191,197,255,.18), inset 0 1px 1px #ffffff30;
+  --glass-tint: var(--basin-surface);
+  --glass-rim: inset 0 1px 0 var(--basin-edge), inset 0 -1px 0 var(--basin-depth);
 }
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   :root[data-blur=on]:not([data-wallpaper]) {
-    --glass: rgba(var(--night-tint),.21);
-    --glass-bar: rgba(var(--night-tint),.36);
-    --glass-sheet: rgba(var(--night-tint),.83);
+    --glass: rgba(var(--basin-surface), .22);
+    --glass-bar: rgba(var(--basin-surface), .42);
+    --glass-sheet: rgba(var(--basin-surface), .84);
   }
 }
