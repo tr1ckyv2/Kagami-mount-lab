@@ -33,6 +33,7 @@ A host prototype is not a shipped port. Before enabling a Rust path:
 | Merge several already-sorted ordinary Hosts snapshots | Implemented offline | Bounded streaming Rust helper compares with the GNU sort fast path; an error requires discarding partial stdout. No cache or boot wiring. |
 | Aggregate module inventory | Implemented offline | Rust matched the standard Python report on complete fixtures. Detailed path output and partial-traversal policy remain Python-only. |
 | Module display metadata | Implemented offline | Byte-preserving Rust parser matched native scanner on 70 fixtures; no filesystem or production integration. |
+| Source checkout health | Implemented offline | Current checkout and 43 synthetic states matched the Python report except elapsed time; no build or runtime path changed. |
 | Read-only configuration summaries | Next review | Start with isolated non-privileged data and use the actual legacy reader for parity. |
 
 Run the isolated crate tests and comparison from the repository root:
@@ -103,3 +104,13 @@ alternating timed host runs per binary, process p50 was **23.74 ms C++ /
 6.44 ms Rust**, including startup and pipes. Rust refuses oversized snapshots
 and does not replace the existing live preflight; no device timing or mount
 was performed. Keep output local because it includes snapshot paths.
+
+### Source checkout health
+
+The [dependency-free Rust implementation](../tools/source-health-rs/README.md)
+matched the Python tool's exit codes and check reports (excluding elapsed
+time) on the checkout and 43 synthetic states. Rust separately rejects
+oversized and invalid UTF-8 metadata and deliberately checks ASCII release
+digits rather than Python's wider Unicode decimal classes. Three Rust tests,
+the legacy source-health regression suite, Clippy, and an Android arm64 type
+check passed. No callers or release checks were switched over.
