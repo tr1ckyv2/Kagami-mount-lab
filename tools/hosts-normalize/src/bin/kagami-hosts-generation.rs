@@ -15,6 +15,9 @@ use std::{
     process::ExitCode,
 };
 
+#[path = "generation/health.rs"]
+mod health;
+
 const MAX_SOURCES: usize = 16;
 const MAX_FILES: usize = MAX_SOURCES * 5;
 const MAX_GEN_BYTES: u64 = 16 * 64 * 1024 * 1024;
@@ -199,6 +202,9 @@ fn run() -> io::Result<()> {
     let cache = args.next().ok_or_else(invalid)?;
     let root_fd = open(Path::new(&cache), true)?;
     let root = pinned(&root_fd);
+    if matches!(mode.to_str(), Some("read-health" | "record-health")) {
+        return health::dispatch(mode.to_str().ok_or_else(invalid)?, &root, args);
+    }
     if mode == "collect" && args.next().is_none() {
         return collect(&root_fd, &root);
     }

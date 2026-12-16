@@ -258,3 +258,14 @@ legacy engine remains the default. Run the offline integration fixture with:
 cargo build --locked --manifest-path tools/hosts-normalize/Cargo.toml
 sh tools/hosts-normalize/test_http_cache.sh tools/hosts-normalize/target/debug
 ```
+
+### Source health records
+
+In the Rust engine, the generation helper writes each source's last-check,
+last-success and outcome records into the unpublished generation. A 304
+advances the success and check times without changing the payload's
+modification time; a failure advances only the check time and preserves the
+previous successful payload. The existing snapshot lock and generation
+commit also cover these records. Health v1/v2/v3 and the plain status line
+keep their existing format. The standalone integration fixture above checks
+the Rust and legacy health views against the same cache.

@@ -74,6 +74,25 @@ refresh redirect
 curl yes none' ]
 ! find "$(current)" -name '*.validator' | grep -q .
 grep -Fx '0.0.0.0 new.example' "$(current)"/[0-9a-f]* | grep -q 'new.example'
+before=$(sh "$feed" status health-v3 | tail -n 1)
 if refresh timeout; then exit 1; fi
 grep -Fx 'rust failure' "$TRACE"
 grep -Fx 'failed timeout' "$(current)"/[0-9a-f]*.outcome
+
+# Health v3 retains the last successful check and content timestamp on failure.
+status() { sh "$feed" status health-v3 | tail -n 1; }
+set -- $(status)
+[ "$4:$5" = failed:timeout ]
+[ "$1" -gt 0 ] && [ "$2" -ge "$3" ] && [ "$3" -gt 0 ]
+[ "$1 $3" = "$(printf "%s\n" "$before" | cut -d " " -f1,3)" ]
+[ "$(status)" = "$(KAGAMI_HOSTS_ENGINE=legacy sh "$feed" status health-v3 | tail -n 1)" ]
+health_helper="$root/module/bin/kagami-hosts-generation"
+cached_generation=$(cat "$cache/current")
+cached_payload=$(find "$(current)" -type f ! -name '*.*')
+hash=${cached_payload##*/}
+bad_work=$(mktemp -d "$cache/.download.XXXXXX")
+# Even a well-formed request may not mutate the active generation.
+if "$health_helper" record-health "$cache" "$cached_generation" "$hash" "${bad_work##*/}" updated unknown; then
+    exit 1
+fi
+[ "$(status | cut -d ' ' -f4-5)" = 'failed timeout' ]

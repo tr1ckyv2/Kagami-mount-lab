@@ -306,6 +306,29 @@ refresh_source() {
     fi
     return 0
 }
+hosts_generation_available() (
+    helper=${0%/*}/bin/kagami-hosts-generation
+    [ "${KAGAMI_HOSTS_ENGINE:-legacy}" = rust ] &&
+        [ -f "$helper" ] && [ -x "$helper" ] && [ ! -L "$helper" ] &&
+        command -v timeout >/dev/null 2>&1
+)
+read_source_health() {
+    case "$cache" in
+        "$cache_root") health_generation=legacy ;;
+        *) health_generation=${cache##*/} ;;
+    esac
+    if hosts_generation_available &&
+        health=$(timeout -k 1 3 "${0%/*}/bin/kagami-hosts-generation" read-health "$cache_root" "$health_generation" "${1##*/}" </dev/null); then
+        IFS=' ' read -r stamp checked succeeded outcome reason <<EOF
+$health
+EOF
+    else
+        stamp=0
+        if [ -s "$1" ]; then stamp=$(stat -c %Y "$1" 2>/dev/null || echo 0); fi
+        read_outcome "$1"
+        read_times "$1"
+    fi
+}
 read_outcome() {
     outcome=unknown
     reason=unknown
@@ -332,18 +355,13 @@ case "${1:-}" in
         cat "$base/hosts.hours" 2>/dev/null || echo 24
         sources | while IFS= read -r url; do
             file=$cache/$(key "$url")
-            stamp=0
-            if [ -s "$file" ]; then stamp=$(stat -c %Y "$file" 2>/dev/null || echo 0); fi
+            read_source_health "$file"
             case "${2:-}" in
                 health-v3)
-                    read_outcome "$file"
-                    read_times "$file"
                     printf '%s %s %s %s %s %s\n' "$stamp" "$checked" "$succeeded" "$outcome" "$reason" "$url" ;;
                 health-v2)
-                    read_outcome "$file"
                     printf '%s %s %s %s\n' "$stamp" "$outcome" "$reason" "$url" ;;
                 health-v1)
-                    read_outcome "$file"
                     printf '%s %s %s\n' "$stamp" "$outcome" "$url" ;;
                 *) printf '%s %s\n' "$stamp" "$url" ;;
             esac
@@ -400,9 +418,7 @@ case "${1:-}" in
         previous=$cache
         generation_tool=${0%/*}/bin/kagami-hosts-generation
         rust_generation=false
-        if [ "${KAGAMI_HOSTS_ENGINE:-legacy}" = rust ] &&
-           [ -f "$generation_tool" ] && [ -x "$generation_tool" ] && [ ! -L "$generation_tool" ] &&
-           command -v timeout >/dev/null 2>&1; then
+        if hosts_generation_available; then
             rust_generation=true
         fi
         # Bound abandoned generations after process death even if the next
@@ -452,13 +468,17 @@ case "${1:-}" in
                 echo "Could not refresh Hosts source ($reason)" >&2
                 failed=1
             fi
-            printf '%s %s\n' "$outcome" "$reason" > "$tmp/outcome"
-            mv -f "$tmp/outcome" "$file.outcome"
-            read_times "$file"
-            checked=$(date +%s)
-            [ "$outcome" = failed ] || succeeded=$checked
-            printf '%s %s\n' "$checked" "$succeeded" > "$tmp/times"
-            mv -f "$tmp/times" "$file.times"
+            if "$rust_generation"; then
+                timeout -k 1 3 "$generation_tool" record-health "$cache_root" "${next##*/}" "$hash" "${tmp##*/}" "$outcome" "$reason" </dev/null || exit 1
+            else
+                printf '%s %s\n' "$outcome" "$reason" > "$tmp/outcome"
+                mv -f "$tmp/outcome" "$file.outcome"
+                read_times "$file"
+                checked=$(date +%s)
+                [ "$outcome" = failed ] || succeeded=$checked
+                printf '%s %s\n' "$checked" "$succeeded" > "$tmp/times"
+                mv -f "$tmp/times" "$file.times"
+            fi
         done < "$tmp/all"
         # Readers hold this only while collecting leaf data or hard links;
         # downloads never hold it. One rename commits the complete generation.
