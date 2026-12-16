@@ -102,6 +102,17 @@ export function installHostFixture(options = {}) {
       }
       return { errno: 1, stdout: "", stderr: "Return to the owner before removing a workspace." };
     }
+    if (args[1] === "/data/adb/modules/kagami_mount_lab/webui-appearance.sh") {
+      const key = "fixture_device_appearance";
+      const prefs = JSON.parse(localStorage.getItem(key) ?? "{}");
+      if (args[2] === "get") return json({ performance: prefs.performance ?? null, motion: prefs.motion ?? null });
+      if (args[2] === "set" && ["performance", "motion"].includes(args[3]) && ["on", "off"].includes(args[4])) {
+        prefs[args[3]] = args[4] === "on";
+        localStorage.setItem(key, JSON.stringify(prefs));
+        return ok(args[4]);
+      }
+      return { errno: 2, stdout: "", stderr: "Invalid appearance preference." };
+    }
     if (args[1] === "/data/adb/modules/kagami_mount_lab/diagnostics.sh") {
       const marker = "fixture_diagnostic_logging";
       const state = () => localStorage.getItem(marker) ?? (options.diagnosticLogging ? "enabled" : "disabled");

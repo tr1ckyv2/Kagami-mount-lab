@@ -683,6 +683,43 @@ try {
       }
     });
 
+    await runCase(project, "appearance-off-persists-when-android-recreates-webview-storage", async page => {
+      await navigate(page, "settings");
+      const appearance = page.locator(selector("accessibility-appearance"));
+      const motion = page.locator('#editor input[name="motion"]');
+      const performance = page.locator("md-switch[data-ui-blur]");
+      const write = async (key, enabled) => {
+        await page.waitForFunction(([key, value]) => JSON.parse(localStorage.getItem("fixture_device_appearance") ?? "{}")[key] === value, [key, enabled]);
+      };
+      await performance.click();
+      await write("performance", true);
+      await appearance.click();
+      await motion.check();
+      await page.locator(selector("dialog-save")).click();
+      await page.locator("#editor").waitFor({ state: "hidden" });
+      await write("motion", true);
+      await performance.click();
+      await write("performance", false);
+      await appearance.click();
+      await motion.uncheck();
+      await page.locator(selector("dialog-save")).click();
+      await page.locator("#editor").waitFor({ state: "hidden" });
+      await write("motion", false);
+      // Keep the simulated module files but discard the WebView's own keys.
+      await page.evaluate(() => {
+        localStorage.removeItem("kagami_static_blur");
+        localStorage.removeItem("kagami_reduced_motion");
+        localStorage.setItem("kagami_static_blur", "off");
+        localStorage.setItem("kagami_reduced_motion", "on");
+      });
+      await page.reload({ waitUntil: "networkidle" });
+      await page.waitForFunction(() => document.documentElement.dataset.blur === "on" &&
+        document.documentElement.dataset.motion === "system");
+      assert.equal(await performance.evaluate(el => el.selected), false);
+      await appearance.click();
+      assert.equal(await motion.isChecked(), false);
+    });
+
     await runCase(project, "glass-blur-preference", async (page) => {
       const control = page.locator("md-switch[data-ui-blur]");
       const filter = selector => page.locator(selector).evaluate(el => getComputedStyle(el).backdropFilter);

@@ -879,6 +879,22 @@ const realApi = {
     }
     return { reason, stock, sources };
   },
+  async getAppearancePreferences() {
+    const { stdout } = await checkedExec("/system/bin/sh /data/adb/modules/kagami_mount_lab/webui-appearance.sh get", 3000);
+    const value = objectResponse(JSON.parse(stdout));
+    for (const key of ["performance", "motion"]) {
+      if (value[key] !== null && typeof value[key] !== "boolean") throw new Error("Invalid appearance preference.");
+    }
+    return { performance: value.performance, motion: value.motion };
+  },
+  async setAppearancePreference(key, value) {
+    if (!["performance", "motion"].includes(key) || typeof value !== "boolean") {
+      throw new Error("Invalid appearance preference.");
+    }
+    const flag = value ? "on" : "off";
+    const { stdout } = await checkedExec(`/system/bin/sh /data/adb/modules/kagami_mount_lab/webui-appearance.sh set ${key} ${flag}`, 3000);
+    if (stdout.trim() !== flag) throw new Error("Appearance preference was not saved.");
+  },
   async diagnosticLogging(enabled) {
     const command = "/system/bin/sh /data/adb/modules/kagami_mount_lab/diagnostics.sh";
     if (enabled !== undefined && typeof enabled !== "boolean") throw new Error("Invalid diagnostic logging setting.");

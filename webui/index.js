@@ -138,6 +138,42 @@ function applyPreferences() {
   else document.documentElement.dataset.theme = state.theme;
   syncMonetPalette();
 }
+// Some Android hosts recreate the WebView origin on restart. Keep the
+// fast local defaults, but restore only explicit choices from module storage.
+const appearanceWrites = new Map();
+async function restoreDeviceAppearance() {
+  if (state.preview) return;
+  let saved;
+  try { saved = await api.getAppearancePreferences(); } catch { return; }
+  let changed = false;
+  if (typeof saved.performance === 'boolean' && !appearanceWrites.has('performance')) {
+    changed ||= state.blur === saved.performance;
+    state.blur = !saved.performance;
+    storePreference('kagami_static_blur', state.blur ? 'on' : 'off');
+  }
+  if (typeof saved.motion === 'boolean' && !appearanceWrites.has('motion')) {
+    changed ||= state.reducedMotion !== saved.motion;
+    state.reducedMotion = saved.motion;
+    storePreference('kagami_reduced_motion', saved.motion ? 'on' : 'off');
+  }
+  if (changed) {
+    applyPreferences();
+    resetEdgeStretch?.();
+    renderUpdates.enqueue();
+  }
+}
+function persistDeviceAppearance(key, value) {
+  if (state.preview) return Promise.resolve();
+  const previous = appearanceWrites.get(key) || Promise.resolve();
+  // Preserve the order of quick repeated taps; a stale read cannot undo one.
+  const save = previous.then(() => api.setAppearancePreference(key, value));
+  let completion;
+  completion = save.catch(() => {
+    if (appearanceWrites.get(key) === completion) showToast(t('appearance.deviceSaveFailed'));
+  });
+  appearanceWrites.set(key, completion);
+  return completion;
+}
 function navButtons() {
   return TABS.map(tab => {
     const label = e(t(tab.label));
@@ -494,12 +530,14 @@ function editAccessibilityAppearance() {
     body: toggles.map(([name, key, checked]) =>
       `<label class="radio-option"><span class="row-copy"><strong>${e(t(key))}</strong></span><input name="${name}" type="checkbox" ${checked ? 'checked' : ''}></label>`).join('') +
       `<p class="appearance-contrast-sample" data-sample-high="${state.contrast ? 'on' : 'off'}">${e(t('newUx.contrastSample'))}</p>`,
-    submit(form) {
+    async submit(form) {
       state.contrast = form.has('contrast');
       state.reducedMotion = form.has('motion');
       storePreference('kagami_contrast', state.contrast ? 'on' : 'off');
       storePreference('kagami_reduced_motion', state.reducedMotion ? 'on' : 'off');
-      applyPreferences(); resetEdgeStretch?.(); render(); return true;
+      applyPreferences(); resetEdgeStretch?.(); render();
+      await persistDeviceAppearance('motion', state.reducedMotion);
+      return true;
     },
   });
 }
@@ -1571,6 +1609,7 @@ document.addEventListener('change', event => {
     const mode = state.blur ? 'on' : 'off';
     document.documentElement.dataset.blur = mode;
     storePreference('kagami_static_blur', mode);
+    void persistDeviceAppearance('performance', !state.blur);
     return;
   }
   const target = event.target.closest?.('md-switch[data-field]');
@@ -1668,6 +1707,7 @@ applyPreferences();
 const updateBackground = backgroundController(state, () => renderUpdates.enqueue());
 void updateBackground('read');
 mountApp();
+void restoreDeviceAppearance();
 void refreshDiagnosticLogging();
 navigation.recoverDialog();
 try { void enableEdgeToEdge(true).catch(() => {}); } catch { /* Older hosts omit window controls. */ }

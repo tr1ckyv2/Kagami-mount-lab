@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "appearance.deviceSaveFailed": "Не удалось сохранить эту настройку внешнего вида на устройстве.",
   "ui.advancedOptions": "Дополнительные параметры",
   "ui.apkManagement": "Управление APK",
   "nav.features": "Функции",

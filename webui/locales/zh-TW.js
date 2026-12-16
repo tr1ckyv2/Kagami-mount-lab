@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "appearance.deviceSaveFailed": "無法將此外觀設定儲存到裝置。",
   "ui.advancedOptions": "進階選項",
   "ui.apkManagement": "APK 管理",
   "nav.features": "功能",
