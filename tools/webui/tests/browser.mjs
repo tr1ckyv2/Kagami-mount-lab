@@ -246,7 +246,16 @@ try {
       });
       for (const surface of [panel, advanced]) {
         const opacity = await alpha(surface);
-        assert.ok(opacity > 0.65 && opacity < 0.8, "feature surfaces should retain visible translucency");
+        const sharedColor = await surface.evaluate(el => {
+          const sample = document.createElement("span");
+          sample.style.background = "var(--glass)";
+          el.append(sample);
+          const color = getComputedStyle(sample).backgroundColor;
+          sample.remove();
+          return color;
+        });
+        assert.ok(opacity > 0 && opacity < 1, "feature surfaces should retain visible translucency");
+        assert.equal(await style(surface, "backgroundColor"), sharedColor, "Features and Status should use the same glass tint");
         assert.match(await style(surface, "backdropFilter"), /blur/);
         assert.match(await style(surface, "boxShadow"), /inset/);
       }
@@ -559,6 +568,35 @@ try {
       assert.equal(high.alpha, 1);
     }, {touch: true});
 
+    await runCase(project, "dock-expands-only-the-active-tab-caption", async page => {
+      const dock = page.locator(".bottom-nav");
+      for (const width of [320, 386, 600]) {
+        await page.setViewportSize({width, height: 800});
+        assert.equal(await dock.getByRole("button").count(), 6);
+        for (const tab of ["modules", "kasumi", "features", "hosts", "settings", "status"]) {
+          const active = dock.locator(`[data-tab="${tab}"]`);
+          await active.tap();
+          await active.locator(".nav-label").waitFor({state: "visible"});
+          assert.equal(await active.getAttribute("aria-current"), "page");
+          assert.ok(await active.getAttribute("aria-label"));
+          const geometry = await dock.evaluate(el => Array.from(el.querySelectorAll(".nav-item")).map(button => ({
+            width: button.getBoundingClientRect().width,
+            shown: Number(getComputedStyle(button.querySelector(".nav-label")).opacity),
+            captionWidth: button.querySelector(".nav-label").getBoundingClientRect().width,
+            current: button.getAttribute("aria-current") === "page",
+          })));
+          const current = geometry.find(item => item.current);
+          assert.equal(current.shown, 1);
+          assert.ok(current.captionWidth > 0);
+          assert.ok(geometry.filter(item => !item.current).every(item => item.shown === 0 && item.width < current.width));
+          await assertNoOverflow(page);
+        }
+      }
+      await page.setViewportSize({width: 900, height: 800});
+      assert.equal(await dock.isVisible(), false);
+      await page.locator(".side-nav .nav-label").last().waitFor();
+    }, {touch: true});
+
     await runCase(project, "dock-during-scroll", async page => {
       const client = await page.context().newCDPSession(page);
       const send = (type, x, y) => client.send("Input.dispatchTouchEvent", {
@@ -807,7 +845,7 @@ try {
       await selectPreference(page, "language", "ar");
       assert.equal(await page.locator("html").getAttribute("dir"), "rtl");
       await page.reload({ waitUntil: "domcontentloaded" });
-      await page.locator('#bottom-links [data-tab="status"]').getByText("الحالة", { exact: true }).waitFor();
+      await page.locator("#bottom-links").getByRole("button", { name: "الحالة", exact: true }).waitFor();
       await assertNoOverflow(page);
     }, { fixture: false, offlineFile: true });
 
@@ -1676,9 +1714,10 @@ try {
       ];
       await page.setViewportSize({ width: 320, height: 740 });
       await navigate(page, "settings");
-      const status = page.locator('#bottom-links [data-tab="status"]');
       const check = async (locale, label) => {
-        await status.getByText(label, { exact: true }).waitFor();
+        const status = page.locator("#bottom-links").getByRole("button", { name: label, exact: true });
+        await status.waitFor();
+        assert.equal(await status.getAttribute("data-tab"), "status");
         assert.equal(await page.locator("html").getAttribute("lang"), locale);
         assert.equal(await page.locator("html").getAttribute("dir"), locale === "ar" ? "rtl" : "ltr");
         assert.equal(await page.evaluate(() => localStorage.getItem("kagami_static_language")), locale);

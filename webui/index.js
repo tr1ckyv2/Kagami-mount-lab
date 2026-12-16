@@ -139,7 +139,10 @@ function applyPreferences() {
   syncMonetPalette();
 }
 function navButtons() {
-  return TABS.map(tab => `<button type="button" class="nav-item" data-tab="${tab.id}" ${state.route.tab === tab.id ? 'aria-current="page"' : ''}><span class="nav-icon">${icon(tab.icon)}</span><span>${e(t(tab.label))}</span></button>`).join('');
+  return TABS.map(tab => {
+    const label = e(t(tab.label));
+    return `<button type="button" class="nav-item" data-tab="${tab.id}" aria-label="${label}" ${state.route.tab === tab.id ? 'aria-current="page"' : ''}><span class="nav-icon">${icon(tab.icon)}</span><span class="nav-label">${label}</span></button>`;
+  }).join('');
 }
 function mountApp() {
   document.getElementById('app').className = '';
@@ -166,8 +169,6 @@ function render() {
   if (dock.dataset.renderedNav !== navKey) {
     const nav = navButtons();
     for (const id of ['side-links', 'bottom-links']) patchHtml(document.getElementById(id), nav, true);
-    dock.style.setProperty('--tab-count', TABS.length);
-    dock.style.setProperty('--active-tab', Math.max(0, TABS.findIndex(tab => tab.id === state.route.tab)));
     dock.dataset.renderedNav = navKey;
   }
   const loading = pageResources(state.route).some(name => state.resources[name].loading);
