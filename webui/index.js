@@ -3,7 +3,7 @@ import { previewHostsImport } from './hosts-import.js';
 import { trace, noteInteraction, observeFrames, suspendTrace, setSessionLogging, isSessionLogging } from './session-log.js';
 import { cardClass } from './diagnostic-classes.js';
 import { moduleFilters, savedViews, saveView, viewSettings } from './module-views.js';
-import { projectHelp, readLocalHelp } from './offline-help.js';
+import { projectGuide, readLocalHelp } from './offline-help.js';
 import { checkUpdates } from './updates.js';
 // Kagami interface, adapted from YukiZygisk and KOWX712/ksu-webui-demo.
 // Authors: KOWX712 and Anatdx.
@@ -520,6 +520,14 @@ function showHelpText(text) {
   showDialog({ logClass: 'module-filter', title: t('newUx.offlineHelp'), confirm: t('common.confirm'),
     body: `<pre class="offline-help-text" dir="auto" tabindex="0">${e(text)}</pre>`, submit: () => true,
   });
+}
+function showProjectGuide() {
+  const body = projectGuide.map(({ title, entries }) => `<details class="disclosure quick-guide-group" name="quick-guide">
+    <summary><span>${e(title)}</span>${icon('chevron-down')}</summary>
+    <dl>${entries.map(([label, explanation]) => `<div><dt>${e(label)}</dt><dd>${e(explanation)}</dd></div>`).join('')}</dl>
+  </details>`).join('');
+  showDialog({ logClass: 'module-filter', title: t('newUx.openProjectHelp'), body: `<div class="quick-guide">${body}</div>`,
+    confirm: t('ui.close'), submit: () => true });
 }
 function editAccessibilityAppearance() {
   const toggles = [
@@ -1051,7 +1059,7 @@ async function handleAction(target) {
     else if (typeof version === 'string' && version.length < 25 && /^v?\d+\.\d+\.\d+$/.test(version)) state.pinnedVersion = version;
     storePreference(pinnedKey, state.pinnedVersion); render(); return;
   }
-  if (action === 'open-project-help') return showHelpText(projectHelp);
+  if (action === 'open-project-help') return showProjectGuide();
   if (action === 'read-local-help') { document.getElementById('module-help-file')?.click(); return; }
   if (action === 'dismiss-toast') { document.getElementById('toast-stack').replaceChildren(); return; }
   if (action === 'dialog-save') return; // The form submit event owns the transaction.

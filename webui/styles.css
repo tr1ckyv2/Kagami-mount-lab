@@ -1029,3 +1029,12 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
   background: transparent;
   box-shadow: none;
 }
+
+.quick-guide { display: grid; gap: 8px; }
+.quick-guide-group { border-radius: 16px; }
+.quick-guide-group > summary { padding: 10px 12px; min-height: 49px; font-weight: 650; }
+.quick-guide-group > dl { margin: 0; padding: 0 12px 12px; overflow-wrap: anywhere; }
+.quick-guide-group > dl > div { border-block-start: 1px solid var(--md-sys-color-outline-variant); padding-block: 9px; }
+.quick-guide-group dt { font-weight: 650; }
+.quick-guide-group dd { margin: 3px 0 0; line-height: 1.45; color: var(--md-sys-color-on-surface-variant); }
+:root[data-contrast=high] .quick-guide-group dd { color: var(--md-sys-color-on-surface); }

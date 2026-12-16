@@ -683,6 +683,32 @@ try {
       }
     });
 
+    await runCase(project, "quick-guide-covers-features-and-opens-offline", async page => {
+      await page.setViewportSize({width: 320, height: 740});
+      await navigate(page, "settings");
+      await openView(page, "about");
+      await page.context().setOffline(true);
+      await page.getByRole("button", {name: "Open Kagami quick guide", exact: true}).click();
+      const guide = page.locator("#editor .quick-guide");
+      await guide.waitFor();
+      assert.equal(await guide.locator(".quick-guide-group").count(), 7);
+      const labels = await guide.locator("dt").allTextContents();
+      for (const label of [
+        "Run feature diagnostics", "Enable Kasumi Next", "Enable Stealth", "Policy owner", "Check UID decision",
+        "Mount hide", "Hide OverlayFS xattrs", "Maps spoof", "Statfs spoof", "SELinux Guard",
+        "Kstat spoof", "Merge directory", "Managed hide", "Rule bypass policy", "Safe rule retirement",
+        "Process camouflage", "Property spoof", "uname spoof", "Cmdline spoof", "Whiteout rules",
+        "statx override", "d_path cleanup", "Unload quiesce", "Kernel Hooks",
+      ]) assert.ok(labels.some(value => value.includes(label)), label);
+      const diagnostics = guide.locator(".quick-guide-group").filter({hasText:"Features · Diagnostics"});
+      await diagnostics.locator("summary").click();
+      await diagnostics.getByText("Unsupported / Unavailable this boot", {exact:true}).waitFor();
+      await assertNoOverflow(page);
+      await page.locator(selector("close-dialog")).click();
+      await page.locator("#editor").waitFor({state:"hidden"});
+      assert.match(page.url(), /view=about/);
+    });
+
     await runCase(project, "appearance-off-persists-when-android-recreates-webview-storage", async page => {
       await navigate(page, "settings");
       const appearance = page.locator(selector("accessibility-appearance"));
