@@ -337,25 +337,33 @@ case "${1:-}" in
         # POSIX pipelines only return the last command's status. Record
         # producer success separately before publishing the assembled payload.
         (sh "${0%/*}/hosts-feeds.sh" append "$evidence" && printf 'ok\n' > "$rows") |
-        awk -v base="$evidence" -v manual="$evidence/manual" -v counter="$rows.count" '
-            BEGIN {
-                while ((getline h < (base "/allow")) > 0) allow[h]=1
-                while ((getline h < (base "/deny")) > 0) deny[h]=1
-                for (h in deny) if (!(h in allow)) {print "0.0.0.0",h; blocked[h]=1; n++}
-            }
-            NF==2 {
-                h=$2
-                if (h in allow || h in deny) next
-                if (FILENAME==manual) custom[h]=1
-                else if (h in custom) next
-                print
-                if (($1=="0.0.0.0" || $1=="127.0.0.1" || $1=="::" || $1=="::1") && !(h in blocked)) {
-                    blocked[h]=1
-                    n++
+        (
+            helper=${0%/*}/bin/kagami-hosts-normalize
+            if [ "${KAGAMI_HOSTS_ENGINE:-legacy}" = rust ] &&
+                [ -f "$helper" ] && [ -x "$helper" ] && [ ! -L "$helper" ] &&
+                command -v timeout >/dev/null 2>&1; then
+                exec timeout -k 1 15 "$helper" --prepare-hosts-v1 "$evidence" "$rows.count"
+            fi
+            awk -v base="$evidence" -v manual="$evidence/manual" -v counter="$rows.count" '
+                BEGIN {
+                    while ((getline h < (base "/allow")) > 0) allow[h]=1
+                    while ((getline h < (base "/deny")) > 0) deny[h]=1
+                    for (h in deny) if (!(h in allow)) {print "0.0.0.0",h; blocked[h]=1; n++}
                 }
-            }
-            END {print n+0 > counter}
-        ' "$evidence/manual" - >> "$tmp"
+                NF==2 {
+                    h=$2
+                    if (h in allow || h in deny) next
+                    if (FILENAME==manual) custom[h]=1
+                    else if (h in custom) next
+                    print
+                    if (($1=="0.0.0.0" || $1=="127.0.0.1" || $1=="::" || $1=="::1") && !(h in blocked)) {
+                        blocked[h]=1
+                        n++
+                    }
+                }
+                END {print n+0 > counter}
+            ' "$evidence/manual" -
+        ) >> "$tmp" || fail "Could not assemble Hosts rules."
         [ "$(cat "$rows")" = ok ] || fail "Could not read cached blocklists."
         chmod 0644 "$tmp"
         if [ -x /system/bin/chcon ]; then /system/bin/chcon u:object_r:system_file:s0 "$tmp"; fi

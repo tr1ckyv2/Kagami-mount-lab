@@ -8,8 +8,8 @@ use kagami_hosts_normalize::{
 use std::{
     env,
     ffi::OsString,
-    fs::{self, File},
-    io::{self, BufReader, BufWriter},
+    fs::{self, File, OpenOptions},
+    io::{self, BufReader, BufWriter, Write},
     path::Path,
     process::ExitCode,
 };
@@ -56,9 +56,54 @@ fn stage_files(mut args: impl Iterator<Item = OsString>) -> io::Result<usize> {
     stage_snapshots(Path::new(&destination), &paths)
 }
 
+fn prepare_hosts(mut args: impl Iterator<Item = OsString>) -> io::Result<()> {
+    let bad_args = || {
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "expected evidence directory and count path",
+        )
+    };
+    let evidence = args.next().ok_or_else(bad_args)?;
+    let count = args.next().ok_or_else(bad_args)?;
+    if args.next().is_some() {
+        return Err(bad_args());
+    }
+    let open = |name| {
+        let path = Path::new(&evidence).join(name);
+        if !fs::metadata(&path)?.is_file() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "expected a regular evidence file",
+            ));
+        }
+        Ok(BufReader::new(File::open(path)?))
+    };
+    let n = kagami_hosts_normalize::policy::reduce(
+        open("allow")?,
+        open("deny")?,
+        open("manual")?,
+        io::stdin().lock(),
+        BufWriter::new(io::stdout().lock()),
+    )?;
+    let mut counter = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(count)?;
+    writeln!(counter, "{n}")
+}
+
 fn main() -> ExitCode {
     let mut args = env::args_os().skip(1);
     let mode = args.next();
+    if matches!(mode.as_deref(), Some(flag) if flag == "--prepare-hosts-v1") {
+        return match prepare_hosts(args) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("Hosts rule assembly failed: {error}");
+                ExitCode::from(2)
+            }
+        };
+    }
     let result = match mode.as_deref() {
         None => normalize(io::stdin().lock(), BufWriter::new(io::stdout().lock())),
         Some(flag) if (flag == "--sorted" || flag == "--feed-sort-v1") && args.next().is_none() => {

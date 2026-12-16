@@ -174,3 +174,14 @@ the legacy parser is selected before reading input. If a selected helper
 fails or rejects a list, the existing saved settings remain unchanged. This
 does not change DNS, precedence between rules, payload publication or mount
 handling. The Android helper is not included or enabled by default.
+
+When the experimental engine is selected, the existing `hosts.sh prepare`
+also uses the Rust reducer for the next-boot Hosts file. It reads the same
+private allow, deny, manual and cached source snapshots as the legacy reducer.
+An allow rule wins over a deny rule, and manual mappings win over feed rows.
+Deny rows use saved order rather than AWK hash iteration order. The block
+counter still counts distinct blocked names. The reducer streams feed input
+with a 128 MiB byte budget and a 1,000,000 distinct blocked-name cap; a reducer
+or feed read failure leaves the last payload untouched and does not mark the
+new preparation ready. The experiment requires a matching helper binary.
+The default engine, boot hook, mount calls, DNS and packaging are unchanged.
