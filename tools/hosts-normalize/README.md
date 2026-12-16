@@ -185,3 +185,10 @@ with a 128 MiB byte budget and a 1,000,000 distinct blocked-name cap; a reducer
 or feed read failure leaves the last payload untouched and does not mark the
 new preparation ready. The experiment requires a matching helper binary.
 The default engine, boot hook, mount calls, DNS and packaging are unchanged.
+
+With the same opt-in engine and a matching binary, `hosts.sh inspect-domain`
+and `inspect-domain-why` use Rust for read-only lookup. Their existing
+boot/evidence checks and output formats are preserved; source evidence is
+rechecked before returning the reason. The Rust path rejects malformed or
+oversized evidence without printing a partial answer. It does not query DNS
+or inspect or modify live mounts.

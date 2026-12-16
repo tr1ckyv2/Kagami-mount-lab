@@ -96,6 +96,13 @@ case "${1:-}" in
             echo not_ready
             exit 0
         fi
+        helper=${0%/*}/bin/kagami-hosts-normalize
+        rust_lookup=false
+        if [ "${KAGAMI_HOSTS_ENGINE:-legacy}" = rust ] &&
+            [ -f "$helper" ] && [ -x "$helper" ] && [ ! -L "$helper" ] &&
+            command -v timeout >/dev/null 2>&1; then
+            rust_lookup=true
+        fi
         if [ "$1" = inspect-domain-why ]; then
             marker=$run/hosts-evidence.current
             identity=$(stat -c '%i:%s:%Y' "$full") || fail "Hosts evidence unavailable."
@@ -110,6 +117,17 @@ case "${1:-}" in
             [ "$name" = ".hosts-evidence.${name##*.}" ] || fail "Invalid evidence directory."
             evidence=$run/$name
             [ -d "$evidence" ] && [ ! -L "$evidence" ] || fail "Hosts evidence unavailable."
+            evidence_unchanged() {
+                [ "$(stat -c '%i:%s:%Y' "$full")" = "$identity" ] &&
+                    [ "$(cat "$marker")" = "$boot $identity $name" ]
+            }
+            if "$rust_lookup"; then
+                report=$(timeout -k 1 12 "$helper" --inspect-domain-why-v1 "$domain" "$evidence") ||
+                    fail "Hosts evidence unavailable."
+                evidence_unchanged || { echo unverified; exit 0; }
+                printf '%s\n' "$report"
+                exit 0
+            fi
             stock_match=$(LC_ALL=C awk -v domain="$domain" '
                 !/^[ \t]*#/ && NF>=2 {
                     for(i=2;i<=NF;i++) {
@@ -143,8 +161,7 @@ case "${1:-}" in
                     ' "$@"
                 fi
             ) || fail "Hosts evidence unavailable."
-            [ "$(stat -c '%i:%s:%Y' "$full")" = "$identity" ] &&
-                [ "$(cat "$marker")" = "$boot $identity $name" ] || {
+            evidence_unchanged || {
                     echo unverified
                     exit 0
                 }
@@ -158,6 +175,9 @@ case "${1:-}" in
             [ -z "$stock_match" ] || echo stock
             [ -z "$source_matches" ] || printf '%s\n' "$source_matches"
             exit 0
+        fi
+        if "$rust_lookup"; then
+            exec timeout -k 1 12 "$helper" --inspect-domain-v1 "$domain" "$full"
         fi
         LC_ALL=C awk -v domain="$domain" '
           /^[ \t]*#/ || NF<2 { next }

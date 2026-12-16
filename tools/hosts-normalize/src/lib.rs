@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 use std::io::{self, BufRead, Read, Write};
+pub mod inspect;
 pub mod manual;
 pub mod merge;
 pub mod policy;

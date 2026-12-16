@@ -10,7 +10,7 @@ const MAX_RULE_BYTES: usize = 256 * 1024;
 const MAX_FEED_BYTES: usize = 128 * 1024 * 1024;
 const MAX_BLOCKED_NAMES: usize = 1_000_000;
 
-fn rows(
+pub(crate) fn rows(
     mut input: impl BufRead,
     limit: usize,
     mut visit: impl FnMut(&[u8]) -> io::Result<()>,

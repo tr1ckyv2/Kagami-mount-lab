@@ -104,6 +104,35 @@ fn main() -> ExitCode {
             }
         };
     }
+    if matches!(mode.as_deref(), Some(flag) if flag == "--inspect-domain-v1" || flag == "--inspect-domain-why-v1")
+    {
+        let mut query = || {
+            let domain = args
+                .next()
+                .and_then(|value| value.into_string().ok())
+                .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "expected domain"))?;
+            let path = args
+                .next()
+                .filter(|_| args.next().is_none())
+                .ok_or_else(|| {
+                    io::Error::new(io::ErrorKind::InvalidInput, "expected snapshot path")
+                })?;
+            let write = BufWriter::new(io::stdout().lock());
+            let path = Path::new(&path);
+            if matches!(mode.as_deref(), Some(flag) if flag == "--inspect-domain-v1") {
+                kagami_hosts_normalize::inspect::status(path, domain.as_bytes(), write)
+            } else {
+                kagami_hosts_normalize::inspect::why(path, domain.as_bytes(), write)
+            }
+        };
+        return match query() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(_) => {
+                eprintln!("Hosts snapshot could not be inspected.");
+                ExitCode::from(2)
+            }
+        };
+    }
     let result = match mode.as_deref() {
         None => normalize(io::stdin().lock(), BufWriter::new(io::stdout().lock())),
         Some(flag) if (flag == "--sorted" || flag == "--feed-sort-v1") && args.next().is_none() => {
