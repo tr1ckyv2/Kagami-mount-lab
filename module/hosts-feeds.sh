@@ -362,12 +362,23 @@ case "${1:-}" in
         fi
         current_generation || exit 1
         previous=$cache
+        generation_tool=${0%/*}/bin/kagami-hosts-generation
+        rust_generation=false
+        if [ "${KAGAMI_HOSTS_ENGINE:-legacy}" = rust ] &&
+           [ -f "$generation_tool" ] && [ -x "$generation_tool" ] && [ ! -L "$generation_tool" ] &&
+           command -v timeout >/dev/null 2>&1; then
+            rust_generation=true
+        fi
         # Bound abandoned generations after process death even if the next
         # download fails. The writer lock is already held. If a reader is
         # taking a snapshot, wait until publication to collect the old tree.
         exec 8>"$cache_root/snapshot.lock"
         if feed_flock -x -n <&8; then
-            remove_unused_generations "${previous##*/}"
+            if "$rust_generation"; then
+                timeout -k 1 15 "$generation_tool" collect "$cache_root" || exit 1
+            else
+                remove_unused_generations "${previous##*/}"
+            fi
         fi
         exec 8>&-
         tmp=$(mktemp -d "$cache_root/.download.XXXXXX")
@@ -415,16 +426,27 @@ case "${1:-}" in
         done < "$tmp/all"
         # Readers hold this only while collecting leaf data or hard links;
         # downloads never hold it. One rename commits the complete generation.
-        printf '%s\n' "${next##*/}" > "$tmp/current"
+        if "$rust_generation"; then
+            generation=${next##*/}
+            # Sync immutable leaf data outside the reader lock.
+            timeout -k 1 30 "$generation_tool" stage "$cache_root" "$generation" || exit 1
+        else
+            printf '%s\n' "${next##*/}" > "$tmp/current"
+        fi
         exec 8>"$cache_root/snapshot.lock"
         feed_flock -x -n <&8 || { echo 'Hosts snapshot is busy.' >&2; exit 75; }
-        # The signal handler must not delete a directory once a pointer may
-        # refer to it. A crash before publish can only leave an unused cache.
+        # Disarm before the helper/rename: an interrupted helper may already
+        # have switched the reader pointer to the new directory.
         next=''
-        mv -f "$tmp/current" "$cache_root/current"
-        # Remove stale generations (including an abandoned, unpublished one).
-        IFS= read -r published < "$cache_root/current"
-        remove_unused_generations "$published"
+        if "$rust_generation"; then
+            timeout -k 1 15 "$generation_tool" publish "$cache_root" "$generation" || exit 1
+            timeout -k 1 15 "$generation_tool" collect "$cache_root" ||
+                echo 'Hosts cache cleanup deferred.' >&2
+        else
+            mv -f "$tmp/current" "$cache_root/current"
+            IFS= read -r published < "$cache_root/current"
+            remove_unused_generations "$published"
+        fi
         exit "$failed" ;;
     append|assemble)
         action=$1

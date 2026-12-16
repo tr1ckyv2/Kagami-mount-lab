@@ -209,3 +209,30 @@ median versus **151.7 ms** fused Rust median, with identical payload SHA-256
 and block counts. These are host fixture timings, not Android boot timings.
 Run `python3 tools/hosts-normalize/test_fused_prepare.py <release-bin> --benchmark`
 to repeat.
+
+## Rust cache generation publication (roadmap #1)
+
+The optional module-relative `bin/kagami-hosts-generation` executable manages
+cache generation publication when `KAGAMI_HOSTS_ENGINE=rust` is selected.
+Downloads and the existing refresh/snapshot locks remain unchanged. Staging
+syncs immutable source files and the candidate pointer before acquiring the
+snapshot lock. Publishing atomically replaces the existing `current` pointer
+and syncs its directory. Cleanup revalidates and syncs the retained pointer
+before removing stale, recognized flat cache generations. It leaves unrelated
+or unexpected directory structures alone.
+
+The shell disarms its candidate cleanup before publication. If the publishing
+helper is interrupted after the rename, it cannot delete the active directory
+or prematurely clean the previous generation. If the helper is absent,
+the legacy publication path is unchanged.
+
+```sh
+p=tools/hosts-normalize
+cargo build --locked --offline --release --manifest-path "$p/Cargo.toml"
+python3 "$p/test_generation_publish.py" "$p/target/release/kagami-hosts-generation"
+```
+
+The fixtures run the real refresh and snapshot reader against local synthetic
+feeds, including reader contention, invalid evidence and injected interruptions
+on each side of the commit. They do not simulate physical power loss or verify
+Android storage behavior. The Rust generation helper is not packaged by default.
