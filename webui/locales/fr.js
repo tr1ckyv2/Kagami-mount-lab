@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "ui.advancedOptions": "Options avancées",
+  "ui.apkManagement": "Gestion des APK",
   "nav.features": "Fonctions",
   "nav.hosts": "Fichier hosts",
   "ui.advancedLogging": "Journalisation avancée",

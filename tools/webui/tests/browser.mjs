@@ -63,7 +63,18 @@ async function navigate(page, tab) {
   await page.locator(`[data-tab="${tab}"]:visible`).click();
   await page.waitForFunction((tab) => new URL(location.href).searchParams.get("tab") === tab, tab);
 }
+async function reveal(page, key) {
+  const details = page.locator(`details[data-key="${key}"]`);
+  await details.waitFor();
+  if (!(await details.evaluate(el => el.open))) await details.locator(":scope > summary").click();
+}
 async function openView(page, view) {
+  const group = ({
+    logs: "status-diagnostics", "offline-report": "status-diagnostics",
+    workspaces: "settings-advanced", storage: "settings-advanced", partitions: "settings-advanced",
+    lkm: "kasumi-links", hide: "kasumi-links", rules: "kasumi-links", diagnostics: "kasumi-links",
+  })[view];
+  if (group && await page.locator(`details[data-key="${group}"]`).count()) await reveal(page, group);
   await page.locator(`${selector("open-view")}[data-view="${view}"]`).click();
   await page.waitForFunction((view) => new URL(location.href).searchParams.get("view") === view, view);
 }
@@ -184,7 +195,9 @@ try {
         assert.equal(highContrastFilter, "none");
         await mode("on", "standard");
       }
-      await checkSurface('[data-key="storage"] .storage-panel', '[data-key="boot-protection"] .info-list');
+      await reveal(page, "status-technical");
+      await checkSurface('[data-key="status-technical"]', '[data-key="boot-protection"] .info-list');
+      assert.equal(await page.locator('[data-key="storage"] .storage-panel').evaluate(el => getComputedStyle(el).backdropFilter), "none", "nested surfaces must not add a second blur pass");
       await navigate(page, "modules");
       await page.locator(`${selector("module-detail")}[data-id="beta_audio"]`).click();
       const strategy = page.locator('[data-key="module-mode"] > .row-list');
@@ -295,6 +308,7 @@ try {
       await navigate(page, "settings");
       const wallpaper = page.locator("#wallpaper");
       const background = () => wallpaper.evaluate(node => getComputedStyle(node).backgroundImage);
+      await reveal(page, "background");
       await page.context().setOffline(true);
       for (const name of ["Tide", "Iris", "Jade", "Ember"]) {
         const choice = page.getByRole("button", { name, exact: true });
@@ -307,8 +321,41 @@ try {
       await page.context().setOffline(false);
       await page.reload({ waitUntil: "networkidle" });
       await page.locator('html[data-wallpaper-preset="Ember"]').waitFor();
+      await reveal(page, "background");
       await page.locator(selector("reset-background")).tap();
       await page.locator('html[data-wallpaper]').waitFor({ state: "detached" });
+    }, { touch: true });
+
+    await runCase(project, "small-screen-separates-everyday-actions-from-details", async page => {
+      await page.setViewportSize({ width: 320, height: 720 });
+      const cases = [
+        ["status", '[data-key="overview"]', "status-technical", '[data-key="mount-summary"]'],
+        ["modules", '[data-field="module-search"]', "apk-management", selector("apk-stage")],
+        ["kasumi", '[data-key="kernel-compatibility"]', "kasumi-links", '[data-view="lkm"]'],
+        ["features", selector("features-diagnose"), "feature-advanced", '[data-key="feature-engine"]'],
+        ["hosts", '[data-key="hosts-live"]', "hosts-advanced", '[data-key="dns-routing"]'],
+        ["settings", '[data-key="preferences"]', "settings-advanced", '[data-key="workspaces-link"]'],
+      ];
+      for (const [tab, primary, key, secondary] of cases) {
+        await navigate(page, tab);
+        await page.locator(primary).waitFor();
+        const details = page.locator(`details[data-key="${key}"]`);
+        const hidden = details.locator(secondary);
+        assert.equal(await details.evaluate(el => el.open), false, tab);
+        assert.equal(await hidden.isVisible(), false, tab);
+        const workspace = page.locator(".workspace");
+        const compactHeight = await workspace.evaluate(el => el.scrollHeight);
+        await reveal(page, key);
+        await hidden.waitFor();
+        if (tab === "features") {
+          const expandedHeight = await workspace.evaluate(el => el.scrollHeight);
+          assert.ok(compactHeight < expandedHeight / 2, "the Features landing screen should be less than half as tall");
+        }
+        await page.locator('#page-heading [data-action="refresh"]').click();
+        assert.equal(await details.evaluate(el => el.open), true, "refresh should not collapse an open section");
+        await details.locator(":scope > summary").click();
+        assert.equal(await details.evaluate(el => el.open), false, tab);
+      }
     }, { touch: true });
 
     await runCase(project, "local-background", async (page) => {
@@ -320,6 +367,7 @@ try {
       const glass = page.locator('[data-key="preferences"] .row-list');
       const canvas = page.locator("#wallpaper");
       const custom = page.locator("html[data-wallpaper]");
+      await reveal(page, "background");
       const picker = page.waitForEvent("filechooser");
       await choose.click();
       await (await picker).setFiles(path.join(root, "webui/banner.jpg"));
@@ -347,9 +395,11 @@ try {
       await page.locator("md-switch[data-ui-blur]").click();
       assert.equal(await filter(glass), "none");
       assert.equal(await photo(), original);
+      await reveal(page, "background");
       await reset.click();
       await custom.waitFor({ state: "detached" });
       await page.reload({ waitUntil: "networkidle" });
+      await reveal(page, "background");
       await page.getByText(/JPEG, PNG or WebP ·/).waitFor();
       assert.equal(await custom.count(), 0);
       assert.doesNotMatch(await photo(), /blob:/);
@@ -439,15 +489,15 @@ try {
       }
       for (const colorScheme of ["light", "dark"]) {
         await page.emulateMedia({ colorScheme });
-        for (const selector of [".metric", ".mount-summary"]) await checkGlass(selector);
-        await checkGlass(".bottom-nav", 0.34, 0.38);
+        for (const selector of [".metric", '[data-key="status-technical"]']) await checkGlass(selector);
+        await checkGlass(".bottom-nav", 0.94, 0.98);
         await checkGlass('[data-key="overview"]', 0, 0.02);
         await navigate(page, "modules");
         await checkGlass(".module-row");
         assert.equal(await page.locator("#module-results .row-list").evaluate(el => getComputedStyle(el).backdropFilter), "none");
         await navigate(page, "settings");
-        await checkGlass(".setting-list");
-        await checkGlass(".row-list");
+        await checkGlass('[data-key="settings-advanced"]');
+        await checkGlass('[data-key="preferences"] .row-list');
         await page.locator('[data-action="preference"][data-key="theme"]').click();
         await checkGlass("#editor[open]", 0.81, 0.85);
         await page.keyboard.press("Escape");
@@ -693,6 +743,7 @@ try {
     }, { fixture: { ciWelcomeSeen: false } });
 
     await runCase(project, "status-kasumi-mount-total", async page => {
+      await reveal(page, "status-technical");
       const card = page.locator('[data-key="mounts"]');
       const summary = card.locator('[data-key="mount-summary"]');
       const details = card.locator('[data-key="mount-breakdown"]');
@@ -705,6 +756,7 @@ try {
     }, { fixture: { mountStats: { total_mounts: 0, overlayfs_mounts: 0, kasumi_mapped_paths: 2 } } });
 
     await runCase(project, "status-real-mount-diagnostics", async page => {
+      await reveal(page, "status-technical");
       const live = page.locator('[data-key="mounts"]');
       const boot = page.locator('[data-key="boot-backends"]');
       await live.locator('.mount-summary-total strong').getByText('12', { exact: true }).waitFor();
@@ -883,6 +935,7 @@ try {
       const card = page.locator('[data-key="hosts-live"]');
       await card.getByText("Hosts loaded", { exact: true }).waitFor();
       await card.getByText("Using OverlayFS fallback this boot.").waitFor();
+      await reveal(page, "hosts-advanced");
       await page.locator('[data-mode="overlay"][aria-pressed="true"]').waitFor();
       await page.getByText("Automatic fallback", { exact: true }).waitFor();
       assert.ok(await page.getByRole("button", { name: "Kasumi Next (Load Kernel Module First)" }).isDisabled());
@@ -944,6 +997,7 @@ try {
 
     await runCase(project, "hosts-ipv4-dns-routing", async page => {
       await navigate(page, "hosts");
+      await reveal(page, "hosts-advanced");
       const card = page.locator('[data-key="dns-routing"]');
       await card.getByText("Not active", { exact: true }).waitFor();
       await card.locator(selector("dns-editor")).click();
@@ -1045,6 +1099,7 @@ try {
     }, { query: "?tab=hosts" });
 
     await runCase(project, "late-apk-dialog-does-not-open-on-another-tab", async page => {
+      await reveal(page, "apk-management");
       const stage = page.locator(selector("apk-stage"));
       await stage.waitFor();
       await page.evaluate(() => { window.__kagamiFixture.held = ["apks.sh downloads"]; });
@@ -1574,6 +1629,7 @@ try {
     ] } });
 
     await runCase(project, "hosts-feed-health", async (page) => {
+      await reveal(page, "hosts-downloads");
       const downloads = page.locator('[data-key="hosts-downloads"]');
       await downloads.getByText(/Already current/).waitFor();
       await downloads.getByText(/Refresh failed; previous cache retained/).waitFor();
@@ -2283,6 +2339,7 @@ try {
       await page.evaluate(() => Object.defineProperty(navigator, "clipboard", {
         value: { writeText(text) { window.copiedReport = JSON.parse(text); } }
       }));
+      await reveal(page, "status-diagnostics");
       await page.locator(selector("copy-diagnostics")).click();
       const report = await page.evaluate(() => window.copiedReport);
       assert.equal(report.preview, false);
@@ -2309,6 +2366,7 @@ try {
         value: { writeText(value) { window.copiedSupportReport = JSON.parse(value); } },
       }));
       await page.locator('[data-key="boot-error"]').getByText("Journal sample: 2 match, 1 unverified", { exact: true }).waitFor();
+      await reveal(page, "status-diagnostics");
       await page.locator(selector("copy-support-report")).click();
       const report = await page.evaluate(() => window.copiedSupportReport);
       assert.equal(report.kind, "kagami-support-summary");
@@ -2321,6 +2379,7 @@ try {
         cleanup_preview: { status: "journal_sampled", retained: 2, unmatched: 1, path: "PRIVATE" } } } } } });
 
     await runCase(project, "boot-phase-timing", async page => {
+      await reveal(page, "status-technical");
       const timing = page.locator('[data-key="boot-timing"]');
       await timing.getByText("Module discovery (within mount pipeline)", { exact: true }).waitFor();
       for (const ms of [10, 20, 50, 7]) {
@@ -2359,12 +2418,14 @@ try {
     }, { fixture: { failures: { "recovery status": true }, mountingDisabled: true } });
 
     await runCase(project, "boot-result-and-checkpoint-values", async (page) => {
+      await reveal(page, "status-technical");
       const mounts = page.locator('[data-key="mounts"]');
       await mounts.getByText("Exit 7", { exact: true }).waitFor();
       const details = mounts.locator('[data-key="mount-breakdown"]');
       await details.locator('summary').click();
       await details.getByText("kagami_mount_lab", { exact: true }).waitFor();
       await navigate(page, "settings");
+      await reveal(page, "settings-advanced");
       await page.locator(selector("checkpoint-restore")).click();
       const review = page.locator("#editor");
       await review.getByText("false → null", { exact: true }).waitFor();
@@ -2437,6 +2498,7 @@ try {
     }, { query: "?tab=kasumi&view=hide", fixture: { kasumiDisabled: true } });
 
     await runCase(project, "policy-and-root-trace-presets", async (page) => {
+      await reveal(page, "feature-advanced");
       const policySection = page.locator('[data-key="kasumi-policy"]');
       await policySection.getByText("App concealment policy", { exact: true }).waitFor();
       await policySection.getByText("Allow and deny UID lists still apply", { exact: false }).waitFor();
@@ -2501,6 +2563,7 @@ try {
     }, { query: "?tab=features", fixture: { packages: "package:com.example.browser uid:10123\npackage:com.example.music uid:10142\npackage:me.garfieldhan.holmes uid:10150\n" } });
 
     await runCase(project, "evasion-rules-from-ui", async (page) => {
+      await reveal(page, "feature-advanced");
       const rulesSection = page.locator('[data-key="evasion-rules"]');
       await rulesSection.getByText("Evasion rules", { exact: true }).waitFor();
       await rulesSection.getByText("Camouflage rules (0)", { exact: true }).waitFor();

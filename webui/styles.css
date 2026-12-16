@@ -691,7 +691,7 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 }
 
 /* Features: one readable surface per section, including on bright wallpapers. */
-#page-content:has(> [data-key="feature-engine"]) > .section {
+#page-content:has(> [data-key="feature-diagnostics"]) > .section {
   --feature-inset: clamp(12px, 4vw, 18px);
   background: var(--md-sys-color-surface-container);
   background: color-mix(in srgb, var(--md-sys-color-surface-container) 90%, transparent);
@@ -700,55 +700,55 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
   padding: 14px var(--feature-inset);
   margin-block-start: 16px;
 }
-#page-content:has(> [data-key="feature-engine"]) > .section:first-child { margin-block-start: 0; }
-#page-content:has(> [data-key="feature-engine"]) :is(.section-heading, .section-heading h2, .supporting) {
+#page-content:has(> [data-key="feature-diagnostics"]) > .section:first-child { margin-block-start: 0; }
+#page-content:has(> [data-key="feature-diagnostics"]) :is(.section-heading, .section-heading h2, .supporting) {
   padding-inline: 0;
   background: none;
   box-shadow: none;
 }
-#page-content:has(> [data-key="feature-engine"]) .section-heading { margin-block-end: 6px; }
-#page-content:has(> [data-key="feature-engine"]) .section-heading h2 { padding-block: 0; }
-#page-content:has(> [data-key="feature-engine"]) .supporting {
+#page-content:has(> [data-key="feature-diagnostics"]) .section-heading { margin-block-end: 6px; }
+#page-content:has(> [data-key="feature-diagnostics"]) .section-heading h2 { padding-block: 0; }
+#page-content:has(> [data-key="feature-diagnostics"]) .supporting {
   margin-block: 0 10px;
   padding-block: 0;
   line-height: 1.5;
 }
-#page-content:has(> [data-key="feature-engine"]) .supporting code { overflow-wrap: anywhere; }
-#page-content:has(> [data-key="feature-engine"]) :is(.toolbar, .row-list, .setting-list, .info-list, .section > .list-row) {
+#page-content:has(> [data-key="feature-diagnostics"]) .supporting code { overflow-wrap: anywhere; }
+#page-content:has(> [data-key="feature-diagnostics"]) :is(.toolbar, .row-list, .setting-list, .info-list, .section > .list-row) {
   background: transparent;
   box-shadow: none;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
-#page-content:has(> [data-key="feature-engine"]) .toolbar {
+#page-content:has(> [data-key="feature-diagnostics"]) .toolbar {
   padding: 0;
   gap: 6px 10px;
   margin-block: 6px 0;
 }
-#page-content:has(> [data-key="feature-engine"]) :is(.list-row, .setting-row, .info-list > div) {
+#page-content:has(> [data-key="feature-diagnostics"]) :is(.list-row, .setting-row, .info-list > div) {
   padding-inline: 4px;
 }
-#page-content:has(> [data-key="feature-engine"]) .evasion-group-title {
+#page-content:has(> [data-key="feature-diagnostics"]) .evasion-group-title {
   color: var(--md-sys-color-on-surface);
   font-weight: 650;
   padding-block: 12px 6px;
   border-top: 1px solid var(--md-sys-color-outline-variant);
 }
-#page-content:has(> [data-key="feature-engine"]) .evasion-rule-group {
+#page-content:has(> [data-key="feature-diagnostics"]) .evasion-rule-group {
   gap: 0;
   margin-block-start: 10px;
 }
-#page-content:has(> [data-key="feature-engine"]) .toolbar + .evasion-group-title { margin-block-start: 10px; }
-#page-content:has(> [data-key="feature-engine"]) .rule-row {
+#page-content:has(> [data-key="feature-diagnostics"]) .toolbar + .evasion-group-title { margin-block-start: 10px; }
+#page-content:has(> [data-key="feature-diagnostics"]) .rule-row {
   min-height: 56px;
   padding: 4px;
   background: transparent;
   border-radius: 0;
 }
-#page-content:has(> [data-key="feature-engine"]) .rule-row + .rule-row {
+#page-content:has(> [data-key="feature-diagnostics"]) .rule-row + .rule-row {
   border-block-start: 1px solid var(--md-sys-color-outline-variant);
 }
-#page-content:has(> [data-key="feature-engine"]) .rule-content { padding: 4px 0; gap: 3px; }
+#page-content:has(> [data-key="feature-diagnostics"]) .rule-content { padding: 4px 0; gap: 3px; }
 #page-content > [data-key="feature-diagnostics"] > .toolbar + :is(.row-list, [role="status"], .supporting) {
   margin-block-start: 12px;
 }
@@ -841,3 +841,32 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 .gallery button { --sample: var(--matte-art); }
 .gallery button[aria-pressed=true]::before { outline: 2px solid var(--md-sys-color-primary); outline-offset: -2px; }
 :root:not([data-wallpaper]) #wallpaper::after { background: rgba(var(--night-tint), .69); }
+
+/* Compact disclosure rows are the secondary layer, not another hero card. */
+.compact-details { margin-block-start: 10px; border-radius: 20px; }
+.compact-details > summary { min-height: 52px; padding: 10px 14px; font-weight: 600; }
+.disclosure-label { display: flex; align-items: center; gap: 10px; }
+.disclosure-label > .icon { color: var(--md-sys-color-primary); flex-shrink: 0; width: 19px; height: 19px; }
+.compact-details > .disclosure-body { padding: 2px 12px 12px; min-width: 0; }
+.disclosure-body > .section:first-child { margin-block-start: 0; }
+.disclosure-body > .section + .section { margin-block-start: 14px; }
+.compact-details > summary:focus-visible, .background-options > summary:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: -3px;
+  border-radius: 12px;
+}
+.background-options > summary { cursor: pointer; min-height: 48px; list-style: none; }
+.background-options > summary::-webkit-details-marker { display: none; }
+.background-options > summary > .icon { width: 18px; flex-shrink: 0; margin-inline-start: auto; }
+.background-options[open] > summary > .icon { transform: rotate(180deg); }
+:root[data-contrast=high] .compact-details > summary:focus-visible,
+:root[data-contrast=high] .background-options > summary:focus-visible {
+  outline-color: var(--md-sys-color-on-surface);
+  outline-offset: -3px;
+}
+:root[data-contrast=high] .compact-details {
+  background: var(--md-sys-color-surface) !important;
+  box-shadow: none;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
