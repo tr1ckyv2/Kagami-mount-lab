@@ -143,3 +143,19 @@ reports only `match`, `mismatch`, `failed`, or `unavailable` to stderr. It
 does not print paths, source addresses, or contents. Even a successful
 comparison never publishes the Rust output. This mode is for parity testing,
 not benchmarking time savings or enabling the new backend.
+
+## Use Rust as the first-choice feed processor on the migration branch
+
+A test deployment can select `KAGAMI_HOSTS_ENGINE=rust` for a refresh or
+retry and supply the matching Android CLI in the module's `bin` directory.
+The versioned `--feed-sort-v1` entry point performs the actual normalize
+and sort stage in Rust. On successful nonempty output, Awk and sort are
+not run for that source. Downloader, publication, timestamps, and cache
+validation retain their existing ownership.
+
+If the tool is absent, rejects the snapshot, times out, or returns no usable
+output, the partial candidate is discarded and the existing transform
+runs. No more Rust attempts are made in that refresh. The default remains
+legacy, and the optional comparison mode is ignored while Rust-first is
+selected. Neither an Android-linked helper nor the new path is enabled by
+the normal package. Set the engine back to legacy to bypass it entirely.

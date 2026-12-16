@@ -188,3 +188,14 @@ timeout/refresh path has been verified on a device.
 3. Migrate ordinary mount planning data independently of privileged apply
    operations. Keep live mounting and boot recovery unchanged until there is
    a separate rollback and device validation plan.
+
+### First direct replacement: Hosts normalization and sort
+
+In this branch's opt-in Rust-first refresh, the Rust CLI owns the full
+per-source transform; it is not a wrapper around Awk or sort. Linux
+integration tests drive the real refresh entry point, prove the actual
+Rust executable produced the published candidate while Awk normalization
+was not called, and check legacy fallback on missing helper, empty or
+partial output, and timeout. An initial rejection disables Rust for the
+remainder of that refresh. Default boot/refresh and Android packaging
+are unchanged; an NDK link and on-device acceptance remain open.

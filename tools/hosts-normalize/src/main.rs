@@ -61,7 +61,7 @@ fn main() -> ExitCode {
     let mode = args.next();
     let result = match mode.as_deref() {
         None => normalize(io::stdin().lock(), BufWriter::new(io::stdout().lock())),
-        Some(flag) if flag == "--sorted" && args.next().is_none() => {
+        Some(flag) if (flag == "--sorted" || flag == "--feed-sort-v1") && args.next().is_none() => {
             normalize_sorted(io::stdin().lock(), BufWriter::new(io::stdout().lock()))
         }
         Some(flag) if flag == "--merge-sorted" => merge_files(args),

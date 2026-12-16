@@ -6,6 +6,7 @@ import argparse
 import os
 from pathlib import Path
 import subprocess
+import shutil
 import tempfile
 import unittest
 
@@ -62,6 +63,80 @@ printf '200:0'
         self.assertEqual(self.run_action("append").stdout, b"0.0.0.0 a.example\n0.0.0.0 b.example\n")
         self.assertFalse(list((self.root / "hosts-cache").glob(".download.*")))
 
+    def enable_rust_primary(self):
+        self.env["KAGAMI_HOSTS_ENGINE"] = "rust"
+        awks = self.root / "normalizer.calls"
+        self.env["AWK_CALLS"] = str(awks)
+        self.env["REAL_AWK"] = shutil.which("awk")
+        self.executable(self.root / "awk", """#!/bin/sh
+case "$1" in
+  *'if(!found) exit 42'*) printf '%s\\n' run >> "$AWK_CALLS";;
+esac
+exec "$REAL_AWK" "$@"
+""")
+        return awks
+
+    def test_rust_primary_uses_real_rust_without_awk_normalization(self):
+        calls = self.enable_rust_primary()
+        self.stub.write_bytes(BINARY.read_bytes())
+        self.stub.chmod(0o700)
+        self.assert_result(None)
+        self.assertFalse(calls.exists())
+        self.feed.write_bytes(b"NEW.example\n")
+        self.run_action("refresh")
+        self.assertEqual(self.run_action("append").stdout, b"0.0.0.0 new.example\n")
+        self.assertFalse(calls.exists())
+
+    def test_rust_primary_falls_back_and_breaks_retry_loop(self):
+        calls = self.enable_rust_primary()
+        (self.module / "hosts-sources.txt").write_text(
+            "https://fixture.invalid/hosts\nhttps://another.invalid/hosts\n")
+        rust_calls = self.root / "rust.calls"
+        self.env["RUST_CALLS"] = str(rust_calls)
+        self.executable(self.stub, """#!/bin/sh
+[ "$1" = --feed-sort-v1 ] || exit 9
+printf '%s\\n' run >> "$RUST_CALLS"
+printf 'partial'
+exit 2
+""")
+        self.assert_result(None)
+        self.assertEqual(rust_calls.read_text().splitlines(), ["run"])
+        self.assertEqual(calls.read_text().splitlines(), ["run", "run"])
+
+    def test_rust_primary_preserves_status_and_previous_cache_on_empty_input(self):
+        calls = self.enable_rust_primary()
+        self.stub.write_bytes(BINARY.read_bytes())
+        self.stub.chmod(0o700)
+        self.assert_result(None)
+        self.feed.write_bytes(b"# empty\n")
+        result = self.run_action("refresh", check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(b"failed invalid", self.run_action("status", "health-v2").stdout)
+        self.assertEqual(self.run_action("append").stdout, b"0.0.0.0 a.example\n0.0.0.0 b.example\n")
+        self.assertEqual(calls.read_text().splitlines(), ["run"])
+
+    def test_rust_primary_row_limit_retries_real_awk(self):
+        calls = self.enable_rust_primary()
+        self.stub.write_bytes(BINARY.read_bytes())
+        self.stub.chmod(0o700)
+        self.feed.write_bytes(b"a.example\n" * 400_001)
+        self.run_action("refresh")
+        self.assertEqual(self.run_action("append").stdout, b"0.0.0.0 a.example\n")
+        self.assertEqual(calls.read_text().splitlines(), ["run"])
+
+    def test_rust_primary_empty_success_missing_and_timeout_fall_back(self):
+        calls = self.enable_rust_primary()
+        self.assert_result(None)
+        self.executable(self.stub, "#!/bin/sh\nexit 0\n")
+        self.assert_result(None)
+        self.executable(self.root / "timeout", """#!/bin/sh
+[ "$1 $2 $3" = "-k 1 3" ] && [ "$5" = --feed-sort-v1 ] || exit 9
+printf 'partial'
+exit 124
+""")
+        self.assert_result(None)
+        self.assertEqual(calls.read_text().splitlines(), ["run", "run", "run"])
+
     def test_actual_rust_match(self):
         self.stub.write_bytes(BINARY.read_bytes())
         self.stub.chmod(0o700)
@@ -110,7 +185,7 @@ printf '200:0'
     def test_timeout_wrapper_is_required_and_does_not_affect_refresh(self):
         self.executable(self.stub, "#!/bin/sh\nexit 0\n")
         self.executable(self.root / "timeout", """#!/bin/sh
-[ "$1 $2 $3" = "-k 2 10" ] && [ "$5" = --sorted ] || exit 9
+[ "$1 $2 $3" = "-k 1 10" ] && [ "$5" = --sorted ] || exit 9
 printf 'partial'
 exit 124
 """)

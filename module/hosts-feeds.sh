@@ -139,32 +139,58 @@ download_failed() {
     esac
     return 1
 }
-# Bench-only observation. The helper cannot select or publish the cache;
-# compare against the output already produced by the authoritative pipeline.
-hosts_rust_shadow() (
+# Run only the separately supplied module-relative helper. A nonzero
+# result never transfers ownership of the cache candidate to Rust.
+hosts_rust_candidate() (
     helper=${0%/*}/bin/kagami-hosts-normalize
     if [ ! -f "$helper" ] || [ ! -x "$helper" ] || [ -L "$helper" ] ||
         ! command -v timeout >/dev/null 2>&1; then
-        printf '%s\n' 'Hosts Rust shadow: unavailable' >&2
-        exit 0
+        exit 127
     fi
+    rm -f "$2" || exit 1
+    ulimit -f 16384 || exit 1
+    timeout -k 1 "$3" "$helper" "$4" < "$1/raw" > "$2" 2>/dev/null
+)
+# Comparison mode never replaces the candidate produced by Awk and sort.
+hosts_rust_shadow() (
     candidate=$1/rust-shadow.sorted
-    if ! rm -f "$candidate"; then
-        printf '%s\n' 'Hosts Rust shadow: failed' >&2
-        exit 0
-    fi
     result=failed
-    if (ulimit -f 16384 && timeout -k 2 10 "$helper" --sorted) \
-        < "$1/raw" > "$candidate" 2>/dev/null; then
+    if hosts_rust_candidate "$1" "$candidate" 10 --sorted; then
         if cmp -s "$candidate" "$1/sorted"; then
             result=match
         elif [ "$?" -eq 1 ]; then
             result=mismatch
         fi
+    elif [ "$?" -eq 127 ] && [ ! -e "$candidate" ]; then
+        result=unavailable
     fi
     rm -f "$candidate" || :
     printf 'Hosts Rust shadow: %s\n' "$result" >&2
 )
+stage_feed_rows() {
+    # Rollout is explicit and local to this invocation. On first rejection,
+    # stop trying Rust for this refresh and use the established transform.
+    if [ "${KAGAMI_HOSTS_ENGINE:-legacy}" = rust ] &&
+        [ "${hosts_rust_rejected:-0}" = 0 ]; then
+        if hosts_rust_candidate "$1" "$1/rust-primary.sorted" 3 --feed-sort-v1 &&
+            [ -s "$1/rust-primary.sorted" ] &&
+            mv -f "$1/rust-primary.sorted" "$1/sorted"; then
+            return 0
+        fi
+        hosts_rust_rejected=1
+        rm -f "$1/rust-primary.sorted" || :
+    fi
+    # Keep normalization independent so parse errors are not masked by sort.
+    (ulimit -f 131072 && normalize < "$1/raw" > "$1/rows") || return "$?"
+    (ulimit -f 131072 && LC_ALL=C sort -u "$1/rows" > "$1/sorted") || return 1
+    if [ "${KAGAMI_HOSTS_ENGINE:-legacy}" != rust ] &&
+        [ "${KAGAMI_HOSTS_RUST_SHADOW:-0}" = 1 ] &&
+        [ "${hosts_rust_shadowed:-0}" = 0 ]; then
+        hosts_rust_shadowed=1
+        hosts_rust_shadow "$1" || :
+    fi
+    return 0
+}
 refresh_source() {
     reason=disk
     source_url=$1; cached=$2; work=$3
@@ -205,19 +231,10 @@ refresh_source() {
         result=$(ulimit -f 65536; fetch "$source_url" "$work/raw" "$work/headers" -L) || { download_failed "$?"; return 1; }
     fi
     case "$result" in 200:*) ;; *) reason=http; return 1 ;; esac
-    (ulimit -f 131072 && normalize < "$work/raw" > "$work/rows") || {
+    stage_feed_rows "$work" || {
         [ "$?" -ne 42 ] || reason=invalid
         return 1
     }
-    # New cache generations can be merged directly at boot. Check
-    # normalization independently so an upstream parse error is never masked
-    # by the success of sort.
-    (ulimit -f 131072 && LC_ALL=C sort -u "$work/rows" > "$work/sorted") || return 1
-    if [ "${KAGAMI_HOSTS_RUST_SHADOW:-0}" = 1 ] &&
-        [ "${hosts_rust_shadowed:-0}" = 0 ]; then
-        hosts_rust_shadowed=1
-        hosts_rust_shadow "$work" || :
-    fi
     if [ -f "$cached" ] && cmp -s "$work/sorted" "$cached"; then
         outcome=unchanged
         identity=$(cache_identity "$cached") || identity=''
@@ -359,6 +376,7 @@ case "${1:-}" in
         next=$(mktemp -d "$cache_root/.gen.XXXXXX")
         failed=0
         hosts_rust_shadowed=0
+        hosts_rust_rejected=0
         while IFS= read -r url; do
             hash=$(key "$url")
             [ "${#hash}" -eq 64 ] || exit 1
