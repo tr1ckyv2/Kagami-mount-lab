@@ -84,28 +84,6 @@ function storage(action, blob) {
 
 export const gallery = ['Tide', 'Iris', 'Jade', 'Ember'];
 
-async function downloadWallpaper(name) {
-  if (!gallery.includes(name)) throw new Error();
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 15000);
-  try {
-    const url = 'https://raw.githubusercontent.com/tr1ckyv2/Kagami-mount-lab/6cb125d84dfba2c3ea3d1338b5f5a90c1b78f403/' + name + '.jpg';
-    const response = await fetch(url, { signal: controller.signal, credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error' });
-    if (!response.ok || !response.body) throw new Error();
-    const reader = response.body.getReader();
-    const parts = [];
-    let size = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.length;
-      if (size > 1024 * 1024) { controller.abort(); throw new Error(); }
-      parts.push(value);
-    }
-    return new Blob(parts, { type: 'image/jpeg' });
-  } finally { clearTimeout(timer); }
-}
-
 export function backgroundController(state, render) {
   let currentUrl;
   const root = document.documentElement;
@@ -117,17 +95,18 @@ export function backgroundController(state, render) {
     let nextUrl;
     let phase = 'storage';
     try {
-      let blob;
-      if (action === 'download') {
-        phase = 'download';
-        file = await downloadWallpaper(file);
-        action = 'save';
+      let item;
+      if (action === 'read') item = await storage('read');
+      if (action === 'preset') {
+        if (!gallery.includes(file)) return;
+        item = file;
       }
-      if (action === 'read') blob = await storage('read');
       if (action === 'save') {
         phase = 'decode';
-        blob = await normalize(file);
+        item = await normalize(file);
       }
+      const preset = typeof item === 'string' && gallery.includes(item) ? item : '';
+      const blob = preset ? undefined : item;
       if (blob) {
         phase = 'decode';
         if (!(blob instanceof Blob) || blob.type !== 'image/jpeg' || blob.size > limit) throw new Error(invalid);
@@ -137,17 +116,19 @@ export function backgroundController(state, render) {
         await image.decode();
       }
       phase = 'storage';
-      if (action !== 'read') await storage(action, blob);
+      if (action !== 'read') await storage(action, item);
       if (nextUrl) root.style.setProperty('--wallpaper-image', 'url("' + nextUrl + '")');
       else root.style.removeProperty('--wallpaper-image');
-      root.toggleAttribute('data-wallpaper', !!nextUrl);
+      if (preset) root.dataset.wallpaperPreset = preset;
+      else delete root.dataset.wallpaperPreset;
+      root.toggleAttribute('data-wallpaper', Boolean(nextUrl || preset));
       if (currentUrl) URL.revokeObjectURL(currentUrl);
       currentUrl = nextUrl;
-      state.backgroundSet = !!currentUrl;
+      state.backgroundSet = Boolean(currentUrl || preset);
+      state.backgroundName = preset;
     } catch (error) {
       if (nextUrl) URL.revokeObjectURL(nextUrl);
-      state.backgroundError = phase === 'download' ? 'Download failed. Check your connection and try again.'
-        : phase === 'decode' ? (error.message === tooLarge ? tooLarge : invalid)
+      state.backgroundError = phase === 'decode' ? (error.message === tooLarge ? tooLarge : invalid)
         : 'Could not access background storage. Check WebView storage and free space.';
     } finally {
       state.backgroundBusy = false;

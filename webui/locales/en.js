@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "nav.features": "Features",
+  "nav.hosts": "Hosts",
+  "ui.advancedLogging": "Advanced logging",
   "newUx.accessibility": "Display accessibility",
   "newUx.chooseHelp": "Choose a README or text file",
   "newUx.conflictsHint": "Apply the filter again to scan this module snapshot.",
@@ -462,8 +465,8 @@ export default () => ({
   "appearance.backgroundStored": "Custom image · Stored on this device",
   "appearance.backgroundImage": "Background image",
   "appearance.backgroundLimits": "JPEG, PNG or WebP · Up to 12 MB and 16 MP",
-  "appearance.wallpapers": "Crystal Glass wallpapers",
-  "appearance.wallpapersHint": "Tap to download from GitHub and apply.",
+  "appearance.wallpapers": "Matte wallpapers",
+  "appearance.wallpapersHint": "Tap to apply. Works offline.",
   "appearance.changeImage": "Change image",
   "appearance.chooseImage": "Choose image",
   "appearance.resetImage": "Reset",

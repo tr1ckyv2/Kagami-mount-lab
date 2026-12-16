@@ -102,6 +102,45 @@ export function createNavigation({ onRoute, onDialogBack }) {
   };
 }
 
+// Touch navigation uses the same route and scroll restoration as the dock.
+export function installTabSwipe(scroller, navigation, blocked) {
+  const reserved = 'a, button, input, textarea, select, label, summary, pre, [contenteditable], [role="button"], [role="switch"], md-switch, md-icon-button, md-filled-button, md-filled-tonal-button, md-text-button';
+  let gesture;
+  const clear = () => { gesture = undefined; };
+  scroller.addEventListener('touchstart', event => {
+    clear();
+    if (event.touches.length !== 1 || navigation.route.view || blocked() || event.target.closest(reserved)) return;
+    const { identifier, clientX, clientY } = event.touches[0];
+    // Leave the system Back gesture alone at either physical edge.
+    const width = scroller.ownerDocument.documentElement.clientWidth;
+    if (clientX < 24 || clientX > width - 24) return;
+    gesture = { identifier, x: clientX, y: clientY, at: event.timeStamp,
+      route: navigation.route, scrollTop: scroller.scrollTop };
+  }, { passive: true });
+  scroller.addEventListener('touchmove', event => {
+    if (!gesture) return;
+    if (event.touches.length !== 1) return clear();
+    const { clientX, clientY } = event.touches[0];
+    const dx = Math.abs(clientX - gesture.x), dy = Math.abs(clientY - gesture.y);
+    if (dy > 12 && dy >= dx) clear();
+  }, { passive: true });
+  scroller.addEventListener('touchcancel', clear, { passive: true });
+  scroller.addEventListener('touchend', event => {
+    const start = gesture;
+    clear();
+    if (!start || event.touches.length || navigation.route !== start.route || blocked() ||
+      Math.abs(start.scrollTop - scroller.scrollTop) > 4 || event.timeStamp - start.at > 750) return;
+    const touch = Array.from(event.changedTouches).find(touch => touch.identifier === start.identifier);
+    if (!touch) return;
+    const dx = touch.clientX - start.x, dy = touch.clientY - start.y;
+    if (Math.abs(dx) < 72 || Math.abs(dx) < 1.6 * Math.abs(dy)) return;
+    const direction = scroller.ownerDocument.documentElement.dir === 'rtl' ? -1 : 1;
+    const index = TABS.findIndex(tab => tab.id === start.route.tab);
+    const next = TABS[index + (dx < 0 ? direction : -direction)];
+    if (next) navigation.tab(next.id);
+  }, { passive: true });
+}
+
 // Native scrolling stays in the workspace. Only the page stretches at its edges.
 export function installEdgeStretch(scroller) {
   const page = scroller.querySelector('.page');

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "nav.features": "الميزات",
+  "nav.hosts": "ملف Hosts",
+  "ui.advancedLogging": "التسجيل المتقدم",
   "newUx.accessibility": "تسهيلات العرض",
   "newUx.chooseHelp": "اختيار README أو ملف نصي",
   "newUx.conflictsHint": "أعد تطبيق المرشح لفحص القائمة الحالية.",
@@ -472,8 +475,8 @@ export default () => ({
   "appearance.backgroundStored": "صورة مخصصة · محفوظة على هذا الجهاز",
   "appearance.backgroundImage": "صورة الخلفية",
   "appearance.backgroundLimits": "JPEG أو PNG أو WebP · حتى 12 ميغابايت و16 ميغابكسل",
-  "appearance.wallpapers": "خلفيات Crystal Glass",
-  "appearance.wallpapersHint": "اضغط للتنزيل من GitHub والتطبيق.",
+  "appearance.wallpapers": "خلفيات مطفأة",
+  "appearance.wallpapersHint": "اضغط للتطبيق. تعمل دون اتصال.",
   "appearance.changeImage": "تغيير الصورة",
   "appearance.chooseImage": "اختيار صورة",
   "appearance.resetImage": "إعادة ضبط",

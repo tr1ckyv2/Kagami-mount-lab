@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "nav.features": "Fonctions",
+  "nav.hosts": "Fichier hosts",
+  "ui.advancedLogging": "Journalisation avancée",
   "newUx.accessibility": "Accessibilité de l’affichage",
   "newUx.chooseHelp": "Choisir un README ou un fichier texte",
   "newUx.conflictsHint": "Réappliquez le filtre pour analyser cette liste.",
@@ -472,8 +475,8 @@ export default () => ({
   "appearance.backgroundStored": "Image personnalisée · Stockée sur cet appareil",
   "appearance.backgroundImage": "Image de fond",
   "appearance.backgroundLimits": "JPEG, PNG ou WebP · 12 Mo et 16 Mpx max.",
-  "appearance.wallpapers": "Fonds d’écran Crystal Glass",
-  "appearance.wallpapersHint": "Touchez pour télécharger depuis GitHub et appliquer.",
+  "appearance.wallpapers": "Fonds d’écran mats",
+  "appearance.wallpapersHint": "Touchez pour appliquer. Fonctionne hors ligne.",
   "appearance.changeImage": "Changer d’image",
   "appearance.chooseImage": "Choisir une image",
   "appearance.resetImage": "Réinitialiser",

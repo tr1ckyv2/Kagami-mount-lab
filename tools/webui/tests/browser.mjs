@@ -239,6 +239,78 @@ try {
       assert.equal(await style(panel.locator("h2"), "backgroundColor"), "rgba(0, 0, 0, 0)");
     }, { touch: true });
 
+    await runCase(project, "root-tabs-support-deliberate-horizontal-swipes", async page => {
+      const cdp = await page.context().newCDPSession(page);
+      const tab = () => page.evaluate(() => new URL(location.href).searchParams.get("tab"));
+      async function swipe(x, y, dx, dy) {
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+        for (let i = 1; i <= 5; i++) {
+          await cdp.send("Input.dispatchTouchEvent", { type: "touchMove",
+            touchPoints: [{ x: x + dx * i / 5, y: y + dy * i / 5 }] });
+        }
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      }
+      await page.locator('[data-key="overview"]').waitFor();
+      await swipe(260, 46, -140, 2);
+      assert.equal(await tab(), "modules");
+      await swipe(126, 46, 140, 2);
+      assert.equal(await tab(), "status");
+      await swipe(260, 46, -40, 2);
+      await swipe(235, 254, -10, -110);
+      await swipe(374, 46, -140, 2);
+      assert.equal(await tab(), "status", "short, vertical and edge gestures should not navigate");
+      await navigate(page, "modules");
+      const input = page.locator('input[data-field="module-search"]');
+      await input.tap();
+      await swipe(260, 46, -140, 0);
+      assert.equal(await tab(), "modules", "focused text field must not lose its tab");
+      await navigate(page, "settings");
+      await page.locator('[data-action="preference"][data-key="theme"]').tap();
+      await page.locator("#editor").waitFor();
+      await swipe(260, 240, -140, 0);
+      assert.equal(await tab(), "settings");
+      assert.equal(await page.locator("#editor").isVisible(), true);
+      await page.locator(selector("close-dialog")).tap();
+      await page.locator("#editor").waitFor({ state: "hidden" });
+      await openView(page, "workspaces");
+      await swipe(126, 46, 140, 0);
+      assert.equal(await tab(), "settings");
+      assert.match(page.url(), /view=workspaces/);
+    }, { touch: true });
+
+    await runCase(project, "daily-actions-come-before-advanced-settings", async page => {
+      const above = async (first, second) => assert.ok(await page.locator(first).evaluate(
+        (el, selector) => Boolean(el.compareDocumentPosition(document.querySelector(selector)) & Node.DOCUMENT_POSITION_FOLLOWING), second));
+      await page.locator('[data-key="overview"]').getByText(/Mount command this boot/).waitFor();
+      await navigate(page, "modules");
+      await above("#module-results", '[data-key="apk-management"]');
+      await navigate(page, "hosts");
+      await above('[data-key="hosts-live"]', '[data-key="dns-routing"]');
+      await navigate(page, "settings");
+      await above('[data-key="diagnose-export"]', '[data-key="logging-settings"]');
+      assert.equal(await page.locator('details[data-key="logging-settings"]').evaluate(el => el.open), false);
+    }, { touch: true });
+
+    await runCase(project, "matte-wallpapers-apply-offline-and-persist", async page => {
+      await navigate(page, "settings");
+      const wallpaper = page.locator("#wallpaper");
+      const background = () => wallpaper.evaluate(node => getComputedStyle(node).backgroundImage);
+      await page.context().setOffline(true);
+      for (const name of ["Tide", "Iris", "Jade", "Ember"]) {
+        const choice = page.getByRole("button", { name, exact: true });
+        await choice.tap();
+        await page.locator(`html[data-wallpaper-preset="${name}"]`).waitFor();
+        await page.getByRole("button", { name, exact: true, pressed: true }).waitFor();
+        assert.match(await background(), /gradient/);
+        assert.doesNotMatch(await background(), /url\(/);
+      }
+      await page.context().setOffline(false);
+      await page.reload({ waitUntil: "networkidle" });
+      await page.locator('html[data-wallpaper-preset="Ember"]').waitFor();
+      await page.locator(selector("reset-background")).tap();
+      await page.locator('html[data-wallpaper]').waitFor({ state: "detached" });
+    }, { touch: true });
+
     await runCase(project, "local-background", async (page) => {
       await navigate(page, "settings");
       const input = page.locator("#background-file");
@@ -1508,9 +1580,11 @@ try {
       await downloads.getByText(/Refresh failed; no cached list/).waitFor();
       await downloads.getByText(/Timed out/).waitFor();
       await downloads.getByText(/HTTP error/).waitFor();
+      await downloads.locator('[data-key="https://cache.test/list"] > summary').click();
       await downloads.getByRole("button", {name: "Retry source: https://cache.test/list"}).click();
       await page.waitForFunction(() => window.__kagamiFixture.commands.some(
         cmd => cmd.includes("hosts-feeds.sh retry 'https://cache.test/list'")));
+      await downloads.locator('[data-key="https://legacy.test/list"] > summary').click();
       await downloads.getByText("https://legacy.test/list", {exact: true}).waitFor();
       assert.equal(await page.evaluate(() => window.__kagamiFixture.commands
         .filter(command => command.includes("hosts-feeds.sh status health-v3")).length >= 1), true);

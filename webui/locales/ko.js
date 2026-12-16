@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "nav.features": "기능",
+  "nav.hosts": "Hosts",
+  "ui.advancedLogging": "고급 로그 설정",
   "newUx.accessibility": "디스플레이 접근성",
   "newUx.chooseHelp": "README 또는 텍스트 파일 선택",
   "newUx.conflictsHint": "현재 목록을 검사하려면 필터를 다시 적용하세요.",
@@ -472,8 +475,8 @@ export default () => ({
   "appearance.backgroundStored": "사용자 지정 이미지 · 이 기기에 저장됨",
   "appearance.backgroundImage": "배경 이미지",
   "appearance.backgroundLimits": "JPEG, PNG 또는 WebP · 최대 12 MB, 1600만 화소",
-  "appearance.wallpapers": "Crystal Glass 배경화면",
-  "appearance.wallpapersHint": "눌러서 GitHub에서 다운로드하고 적용합니다.",
+  "appearance.wallpapers": "무광 배경화면",
+  "appearance.wallpapersHint": "눌러서 적용하세요. 오프라인에서도 사용할 수 있습니다.",
   "appearance.changeImage": "이미지 변경",
   "appearance.chooseImage": "이미지 선택",
   "appearance.resetImage": "초기화",

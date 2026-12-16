@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "nav.features": "機能",
+  "nav.hosts": "Hosts",
+  "ui.advancedLogging": "詳細なログ設定",
   "newUx.accessibility": "表示のアクセシビリティ",
   "newUx.chooseHelp": "README またはテキストを選択",
   "newUx.conflictsHint": "この一覧を確認するにはフィルターを再適用してください。",
@@ -472,8 +475,8 @@ export default () => ({
   "appearance.backgroundStored": "カスタム画像 · この端末に保存",
   "appearance.backgroundImage": "背景画像",
   "appearance.backgroundLimits": "JPEG、PNG、WebP · 最大12 MB、1600万画素",
-  "appearance.wallpapers": "Crystal Glass の壁紙",
-  "appearance.wallpapersHint": "タップすると GitHub からダウンロードして適用します。",
+  "appearance.wallpapers": "マットな壁紙",
+  "appearance.wallpapersHint": "タップして適用。オフラインで使えます。",
   "appearance.changeImage": "画像を変更",
   "appearance.chooseImage": "画像を選択",
   "appearance.resetImage": "リセット",

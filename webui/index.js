@@ -14,7 +14,7 @@ import { enableEdgeToEdge, hasAsyncExec } from './assets/kernelsu.js';
 import { LANGUAGE_OPTIONS } from './i18n.js';
 import { createFrameNotifier, createStore } from './state.js';
 import { DNS_PROFILES } from './dns.js';
-import { createNavigation, installEdgeStretch } from './navigation.js';
+import { createNavigation, installEdgeStretch, installTabSwipe } from './navigation.js';
 import { supportReport } from './support-report.js';
 import { bootReport } from './boot-report.js';
 import { kernelDiagnosticSummary, kernelDiagnosticExport } from './kernel-diagnostics.js';
@@ -145,7 +145,10 @@ function mountApp() {
   document.getElementById('app').className = '';
   document.getElementById('app').innerHTML = `<nav class="side-nav" aria-label="Kagami Mount Lab"><div class="side-brand"><span class="brand-mark" aria-hidden="true"></span><span class="side-brand-name">Kagami Mount Lab</span></div><div id="side-links"></div></nav><div class="workspace"><div class="page"><header class="page-heading" id="page-heading"></header><main id="page-content" tabindex="-1"></main></div></div><nav class="bottom-nav" id="bottom-links" aria-label="Kagami Mount Lab"></nav>`;
   document.querySelector('.workspace').addEventListener('scroll', () => noteInteraction('scroll'), { passive: true });
-  resetEdgeStretch = installEdgeStretch(document.querySelector(".workspace"));
+  const workspace = document.querySelector('.workspace');
+  resetEdgeStretch = installEdgeStretch(workspace);
+  installTabSwipe(workspace, navigation, () => dialog.open || document.hidden ||
+    document.activeElement?.matches('input:not([type=radio]):not([type=checkbox]), textarea, [contenteditable]'));
   installDockTaps(document.getElementById('bottom-links'));
   mounted = true;
   render();
@@ -1051,7 +1054,7 @@ async function handleAction(target) {
   }
   if (action === 'retry-mutation') { await state.mutations[target.dataset.key]?.retry(); return; }
   if (action === 'choose-background') { document.getElementById('background-file').click(); return; }
-  if (action === 'gallery') { await updateBackground('download', target.dataset.name); return; }
+  if (action === 'gallery') { await updateBackground('preset', target.dataset.name); return; }
   if (action === 'reset-background') { await updateBackground('reset'); return; }
   if (action === 'preference') { editPreference(target.dataset.key); return; }
   if (action === 'hosts-hours') {

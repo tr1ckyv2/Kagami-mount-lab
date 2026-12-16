@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Initialized only when this WebUI locale is selected.
 export default () => ({
+  "nav.features": "功能",
+  "nav.hosts": "Hosts",
+  "ui.advancedLogging": "高级日志设置",
   "newUx.accessibility": "显示辅助功能",
   "newUx.chooseHelp": "选择 README 或文本文件",
   "newUx.conflictsHint": "重新应用筛选以扫描当前列表。",
@@ -462,8 +465,8 @@ export default () => ({
   "appearance.backgroundStored": "自定义图片 · 保存在此设备",
   "appearance.backgroundImage": "背景图片",
   "appearance.backgroundLimits": "JPEG、PNG 或 WebP · 最大 12 MB 和 1600 万像素",
-  "appearance.wallpapers": "Crystal Glass 壁纸",
-  "appearance.wallpapersHint": "点按以从 GitHub 下载并应用。",
+  "appearance.wallpapers": "哑光壁纸",
+  "appearance.wallpapersHint": "点按即可应用，支持离线使用。",
   "appearance.changeImage": "更换图片",
   "appearance.chooseImage": "选择图片",
   "appearance.resetImage": "重置",
