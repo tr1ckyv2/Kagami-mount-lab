@@ -41,3 +41,23 @@ Unicode and escaped names, row and owner budgets, the serialized byte
 budget, and the large synthetic tree. The tools can differ on partial
 traversals; check `complete` before treating either result as authoritative.
 The scanner is not wired into the Android status screen or a live device.
+
+## Experimental successful-boot inventory engine
+
+The existing `module/boot-history.sh` can use the Rust engine for capture and
+comparison when `KAGAMI_BOOT_INVENTORY_ENGINE=rust` is set and a matching
+`kagami-boot-inventory` executable is present in the module's `bin/` directory.
+Without the helper the legacy engine remains in use. This is not packaged or
+enabled by default.
+
+Both engines use the same on-disk `boot-inventory.v1` format. Capture keeps
+at most two completed inventories, skips repeat capture in the same boot,
+and writes the snapshot by atomic rename. Compare emits only added, changed,
+and removed counts. The Rust path bounds module metadata reads, rejects
+malformed or oversized records, and does not inspect payloads or mount files.
+
+```sh
+cargo build --locked --offline --manifest-path tools/module-inventory-rs/Cargo.toml
+python3 tools/module-inventory-rs/test_boot_cli.py \
+  tools/module-inventory-rs/target/debug/kagami-boot-inventory
+```
