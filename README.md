@@ -35,10 +35,11 @@ A KernelSU metamodule powered by **Kasumi Next’s kernel-level VFS engine** for
 
 [tr1ckyv2](https://github.com/tr1ckyv2) maintains Kagami Mount Lab. Based on [Kagami](https://github.com/Rouyashiki/Kagami) by [Anatdx](https://git.anatdx.com/Anatdx/kagami), with original WebUI work by [KOWX712](https://github.com/KOWX712) and YukiZygisk. Thanks to the Kasumi, YukiSU, and KernelSU contributors.
 
-### Theme and wallpaper attribution
+### Default wallpaper
 
-- **WebUI history:** Early versions referenced the Night Sky Glass theme shared by [LyraVoid / FinaSU](https://github.com/LyraVoid/FinaSU). The current Dusk Basin default uses its own palette, glass surface treatments and wallpaper. Third-party library notices remain separate.
-- **Dusk Basin wallpaper** ([SVG source](./webui/wallpapers/dusk-basin.svg)): Original Kagami Mount Lab illustration, covered by [Apache-2.0](./LICENSE). It replaces the previously bundled Night Sky image. User-supplied wallpaper support is unchanged.
+[Dusk Basin](./webui/wallpapers/dusk-basin.svg) is an original Kagami Mount Lab
+illustration, covered by [Apache-2.0](./LICENSE). User-supplied wallpaper
+support is unchanged.
 
 ## License
 
