@@ -256,8 +256,21 @@ export function moduleResults(s) {
     }
     entries = index.sorted;
   }
+  // A longer query cannot match a row rejected by its prefix. Keep only
+  // the last text result for large lists; policy/status filters stay fresh.
+  const indexedQuery = entries.length >= 128 && needle !== '';
+  if (indexedQuery) {
+    const last = index.query;
+    if (last?.base !== entries || last.needle !== needle) {
+      const source = last?.base === entries && needle.startsWith(last.needle) ? last.matches : entries;
+      index.query = { base: entries, needle, matches: source.filter(entry => entry.text.includes(needle)) };
+    }
+    entries = index.query.matches;
+  } else {
+    index.query = undefined;
+  }
   for (const { module, text } of entries) {
-    if (!text.includes(needle) || !moduleMatches(module, s.moduleFilter, predicate)) continue;
+    if ((!indexedQuery && !text.includes(needle)) || !moduleMatches(module, s.moduleFilter, predicate)) continue;
     let rowMarkup = index.rows.get(module);
     if (rowMarkup === undefined) {
       rowMarkup = moduleRow(module, readFailed);

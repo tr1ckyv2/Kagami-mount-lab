@@ -4,6 +4,7 @@ import { moduleFilters, moduleMatches, conflictModuleIds, moduleRole, savedViews
 import { readLocalHelp, MAX_HELP_BYTES } from '../../../webui/offline-help.js';
 import { getMessages } from '../../../webui/messages.js';
 import { LANGUAGE_OPTIONS } from '../../../webui/i18n.js';
+import { moduleResults } from '../../../webui/pages.js';
 
 test('module status keeps declared identity, staged updates and live mount evidence distinct', () => {
   const provider = { id: 'yukizygisk', disabled: true, pending: true, nativeOnly: true,
@@ -59,4 +60,43 @@ test('all locales define additional UX messages and stable filter choices', () =
     const messages = getMessages(value);
     for (const key of keys) assert.ok(messages[key], `${value} missing ${key}`);
   }
+});
+
+test('large module text search keeps prefix, edits, order, live filters and replacement snapshots independent', () => {
+  const modules = Array.from({ length: 180 }, (_, i) => ({
+    id: `module_${i}`, name: i % 5 ? `Other ${i}` : `Scan target ${i}`,
+    description: i % 11 ? 'fixture' : 'special fixture',
+    pending: i % 2 === 0,
+    runtime: { backend: 'overlay', state: i % 3 ? 'unmounted' : 'mounted' },
+  })).reverse();
+  const resource = { ready: true, data: modules };
+  const state = { resources: { modules: resource }, moduleOrder: 'default', moduleFilter: 'all' };
+  const ids = () => [...moduleResults(state).matchAll(/data-action="module-detail" data-id="([^"]+)"/g)].map(match => match[1]);
+  const check = (query, filter = 'all', order = 'default') => {
+    Object.assign(state, { moduleSearch: query, moduleFilter: filter, moduleOrder: order });
+    const expected = resource.data.filter(module =>
+      `${module.name} ${module.id} ${module.description}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()) &&
+      moduleMatches(module, filter, { readFailed: Boolean(resource.error) }),
+    );
+    if (order === 'name') {
+      const collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
+      expected.sort((a, b) => collator.compare(a.name, b.name));
+    }
+    assert.deepEqual(ids(), expected.map(module => module.id));
+  };
+  check('S');
+  check('Scan');
+  check('Scan target 1');
+  check('SCAN TARGET 1', 'pending');
+  check('scan target 1', 'active', 'name');
+  check('scan', 'all', 'name');
+  check('missing');
+  check('missing extended');
+  check('special');
+  check('');
+  resource.data = modules.map(module => ({ ...module, description: 'replacement snapshot' }));
+  check('replacement');
+  check('replacement snapshot', 'pending');
+  resource.error = 'fixture read error';
+  check('replacement snapshot', 'active');
 });
