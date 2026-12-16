@@ -192,3 +192,20 @@ boot/evidence checks and output formats are preserved; source evidence is
 rechecked before returning the reason. The Rust path rejects malformed or
 oversized evidence without printing a partial answer. It does not query DNS
 or inspect or modify live mounts.
+
+When all captured feed snapshots are marked sorted, experimental
+`hosts.sh prepare` merges and deduplicates them in the same Rust process that
+applies the allow/deny/manual rules. The merged feed is not staged in a
+separate file or piped through a second reducer. Canonical feed names are
+counted as they stream, without storing every name in the policy hash set.
+Old unmarked snapshots still use the established sort fallback. Malformed
+sorted feeds, timeouts and processing-budget errors cannot publish partial
+results; the module's default engine and packaging are unchanged.
+
+Rootless Linux benchmark of the real preparation entry point, with four
+synthetic sorted feeds (800,000 rows and 320,000 distinct feed domains):
+five measured runs per engine after one warmup yielded **399.7 ms** legacy
+median versus **151.7 ms** fused Rust median, with identical payload SHA-256
+and block counts. These are host fixture timings, not Android boot timings.
+Run `python3 tools/hosts-normalize/test_fused_prepare.py <release-bin> --benchmark`
+to repeat.

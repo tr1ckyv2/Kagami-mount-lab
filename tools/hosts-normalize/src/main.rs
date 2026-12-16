@@ -56,7 +56,7 @@ fn stage_files(mut args: impl Iterator<Item = OsString>) -> io::Result<usize> {
     stage_snapshots(Path::new(&destination), &paths)
 }
 
-fn prepare_hosts(mut args: impl Iterator<Item = OsString>) -> io::Result<()> {
+fn prepare_hosts(mut args: impl Iterator<Item = OsString>, sorted: bool) -> io::Result<()> {
     let bad_args = || {
         io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -65,7 +65,10 @@ fn prepare_hosts(mut args: impl Iterator<Item = OsString>) -> io::Result<()> {
     };
     let evidence = args.next().ok_or_else(bad_args)?;
     let count = args.next().ok_or_else(bad_args)?;
-    if args.next().is_some() {
+    let sources = args.take(MAX_MERGE_SOURCES + 1).collect::<Vec<_>>();
+    if (sorted && (sources.is_empty() || sources.len() > MAX_MERGE_SOURCES))
+        || (!sorted && !sources.is_empty())
+    {
         return Err(bad_args());
     }
     let open = |name| {
@@ -78,13 +81,38 @@ fn prepare_hosts(mut args: impl Iterator<Item = OsString>) -> io::Result<()> {
         }
         Ok(BufReader::new(File::open(path)?))
     };
-    let n = kagami_hosts_normalize::policy::reduce(
-        open("allow")?,
-        open("deny")?,
-        open("manual")?,
-        io::stdin().lock(),
-        BufWriter::new(io::stdout().lock()),
-    )?;
+    let (allow, deny, manual) = (open("allow")?, open("deny")?, open("manual")?);
+    let out = BufWriter::with_capacity(64 * 1024, io::stdout().lock());
+    let n = if sorted {
+        let folder = Path::new(&evidence).join("feeds");
+        let mut readers = Vec::with_capacity(sources.len());
+        for source in &sources {
+            let name = Path::new(source)
+                .strip_prefix(&folder)
+                .ok()
+                .and_then(Path::to_str)
+                .ok_or_else(bad_args)?;
+            if name.len() != 64
+                || !name
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+            {
+                return Err(bad_args());
+            }
+            let path = folder.join(name);
+            if !fs::symlink_metadata(&path)?.is_file() {
+                return Err(bad_args());
+            }
+            let file = File::open(path)?;
+            if !file.metadata()?.is_file() {
+                return Err(bad_args());
+            }
+            readers.push(BufReader::with_capacity(64 * 1024, file));
+        }
+        kagami_hosts_normalize::policy::reduce_sorted(allow, deny, manual, readers, out)?
+    } else {
+        kagami_hosts_normalize::policy::reduce(allow, deny, manual, io::stdin().lock(), out)?
+    };
     let mut counter = OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -95,8 +123,10 @@ fn prepare_hosts(mut args: impl Iterator<Item = OsString>) -> io::Result<()> {
 fn main() -> ExitCode {
     let mut args = env::args_os().skip(1);
     let mode = args.next();
-    if matches!(mode.as_deref(), Some(flag) if flag == "--prepare-hosts-v1") {
-        return match prepare_hosts(args) {
+    if matches!(mode.as_deref(), Some(flag) if flag == "--prepare-hosts-v1" || flag == "--prepare-sorted-hosts-v1")
+    {
+        let sorted = matches!(mode.as_deref(), Some(flag) if flag == "--prepare-sorted-hosts-v1");
+        return match prepare_hosts(args, sorted) {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
                 eprintln!("Hosts rule assembly failed: {error}");

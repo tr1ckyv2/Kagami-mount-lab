@@ -354,16 +354,18 @@ case "${1:-}" in
                 : > "$evidence/$list"
             fi
         done
-        # POSIX pipelines only return the last command's status. Record
-        # producer success separately before publishing the assembled payload.
-        (sh "${0%/*}/hosts-feeds.sh" append "$evidence" && printf 'ok\n' > "$rows") |
-        (
-            helper=${0%/*}/bin/kagami-hosts-normalize
-            if [ "${KAGAMI_HOSTS_ENGINE:-legacy}" = rust ] &&
-                [ -f "$helper" ] && [ -x "$helper" ] && [ ! -L "$helper" ] &&
-                command -v timeout >/dev/null 2>&1; then
-                exec timeout -k 1 15 "$helper" --prepare-hosts-v1 "$evidence" "$rows.count"
-            fi
+        helper=${0%/*}/bin/kagami-hosts-normalize
+        counter=$rows.count
+        if [ "${KAGAMI_HOSTS_ENGINE:-legacy}" = rust ] &&
+            [ -f "$helper" ] && [ -x "$helper" ] && [ ! -L "$helper" ] &&
+            command -v timeout >/dev/null 2>&1; then
+            counter=$evidence/count
+            sh "${0%/*}/hosts-feeds.sh" assemble "$evidence" >> "$tmp" ||
+                fail "Could not assemble Hosts rules."
+        else
+            # POSIX pipelines only return the last command's status. Record
+            # producer success separately before publishing the assembled payload.
+            (sh "${0%/*}/hosts-feeds.sh" append "$evidence" && printf 'ok\n' > "$rows") |
             awk -v base="$evidence" -v manual="$evidence/manual" -v counter="$rows.count" '
                 BEGIN {
                     while ((getline h < (base "/allow")) > 0) allow[h]=1
@@ -382,9 +384,10 @@ case "${1:-}" in
                     }
                 }
                 END {print n+0 > counter}
-            ' "$evidence/manual" -
-        ) >> "$tmp" || fail "Could not assemble Hosts rules."
-        [ "$(cat "$rows")" = ok ] || fail "Could not read cached blocklists."
+            ' "$evidence/manual" - >> "$tmp" || fail "Could not assemble Hosts rules."
+            [ "$(cat "$rows")" = ok ] || fail "Could not read cached blocklists."
+        fi
+        [ -f "$counter" ] && [ ! -L "$counter" ] || fail "Missing Hosts block count."
         chmod 0644 "$tmp"
         if [ -x /system/bin/chcon ]; then /system/bin/chcon u:object_r:system_file:s0 "$tmp"; fi
         cp "$evidence/stock" "$run/hosts.original"
@@ -392,7 +395,7 @@ case "${1:-}" in
         chmod 0600 "$evidence/full"
         mv -f "$evidence/full" "$run/hosts.full"
         mv -f "$tmp" "$dir/hosts"
-        mv "$rows.count" "$base/hosts.count"
+        mv "$counter" "$base/hosts.count"
         identity=$(stat -c '%i:%s:%Y' "$run/hosts.full") || fail "Could not identify prepared Hosts."
         printf '%s %s %s\n' "$boot" "$identity" "${evidence##*/}" > "$rows"
         published=$evidence

@@ -18,20 +18,24 @@ fn read_row(input: &mut impl BufRead, row: &mut Vec<u8>, total: &mut usize) -> i
     if *total > MAX_MERGE_INPUT_BYTES || len > MAX_ROW {
         return Err(invalid("sorted snapshot exceeds the merge input limit"));
     }
-    let domain = row
-        .strip_prefix(PREFIX)
-        .and_then(|rest| rest.strip_suffix(b"\n"))
-        .ok_or_else(|| invalid("noncanonical sorted Hosts row"))?;
-    if domain.iter().any(u8::is_ascii_uppercase) || !valid_domain(domain) {
-        return Err(invalid("noncanonical sorted Hosts domain"));
-    }
+
     Ok(true)
 }
 
 /// Merge already sorted, canonical Hosts snapshots using one row per input.
 /// On any error, discard the output; a partial stream may have been written.
 /// Does not publish to a cache, open files, or run external commands.
-pub fn merge_sorted<R: BufRead>(mut sources: Vec<R>, mut output: impl Write) -> io::Result<usize> {
+pub fn merge_sorted<R: BufRead>(sources: Vec<R>, mut output: impl Write) -> io::Result<usize> {
+    let count = visit_sorted(sources, |row| output.write_all(row))?;
+    output.flush()?;
+    Ok(count)
+}
+
+/// Visit each distinct, canonical row in C sort order, including its newline.
+pub(crate) fn visit_sorted<R: BufRead>(
+    mut sources: Vec<R>,
+    mut output: impl FnMut(&[u8]) -> io::Result<()>,
+) -> io::Result<usize> {
     if sources.is_empty() || sources.len() > MAX_MERGE_SOURCES {
         return Err(invalid("invalid number of sorted snapshot inputs"));
     }
@@ -54,11 +58,18 @@ pub fn merge_sorted<R: BufRead>(mut sources: Vec<R>, mut output: impl Write) -> 
             return Err(invalid("source rows are not sorted"));
         }
         if last != row {
+            let domain = row
+                .strip_prefix(PREFIX)
+                .and_then(|rest| rest.strip_suffix(b"\n"))
+                .ok_or_else(|| invalid("noncanonical sorted Hosts row"))?;
+            if domain.iter().any(u8::is_ascii_uppercase) || !valid_domain(domain) {
+                return Err(invalid("noncanonical sorted Hosts domain"));
+            }
             written += row.len();
             if written > MAX_OUTPUT_BYTES {
                 return Err(invalid("merged Hosts snapshot exceeds output limit"));
             }
-            output.write_all(&row)?;
+            output(&row)?;
             unique_rows += 1;
             last.clear();
             last.extend_from_slice(&row);
@@ -68,7 +79,6 @@ pub fn merge_sorted<R: BufRead>(mut sources: Vec<R>, mut output: impl Write) -> 
             pending.push(Reverse((row, id)));
         }
     }
-    output.flush()?;
     Ok(unique_rows)
 }
 

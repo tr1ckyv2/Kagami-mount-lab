@@ -426,9 +426,18 @@ case "${1:-}" in
         IFS= read -r published < "$cache_root/current"
         remove_unused_generations "$published"
         exit "$failed" ;;
-    append)
-        [ -d "$cache_root" ] || exit 0
+    append|assemble)
+        action=$1
         output=${2:-}
+        if [ "$action" = assemble ]; then
+            [ "$#" -eq 2 ] && [ -n "$output" ] || exit 2
+            helper=${0%/*}/bin/kagami-hosts-normalize
+            [ "${KAGAMI_HOSTS_ENGINE:-legacy}" = rust ] &&
+                [ -f "$helper" ] && [ -x "$helper" ] && [ ! -L "$helper" ] &&
+                command -v timeout >/dev/null 2>&1 || exit 2
+        elif [ ! -d "$cache_root" ]; then
+            exit 0
+        fi
         if [ -n "$output" ]; then
             # The prepare path passes an existing, private boot staging
             # directory. Never allow the privileged helper to write to an
@@ -438,6 +447,9 @@ case "${1:-}" in
             [ "$output" = "$base/run/.hosts-evidence.$suffix" ] || exit 2
             case "$suffix" in ''|*[!a-zA-Z0-9]*) exit 2 ;; esac
             [ -d "$output" ] && [ ! -L "$output" ] || exit 2
+            if [ "$action" = assemble ] && [ ! -d "$cache_root" ]; then
+                exec timeout -k 1 15 "$helper" --prepare-hosts-v1 "$output" "$output/count" < /dev/null
+            fi
             tmp=$output/feeds
             mkdir "$tmp"
         else
@@ -469,13 +481,29 @@ case "${1:-}" in
             fi
         done < "$tmp/list"
         exec 8>&-
-        [ "$#" -gt 0 ] || exit 0
-        if "$merge" && [ "$#" -eq 1 ]; then
-            cat "$1"
-        elif "$merge" && LC_ALL=C sort -m -u /dev/null >/dev/null 2>&1; then
-            LC_ALL=C sort -m -u "$@"
+        stream_snapshot() {
+            [ "$#" -gt 0 ] || return 0
+            if "$merge" && [ "$#" -eq 1 ]; then
+                cat "$1"
+            elif "$merge" && LC_ALL=C sort -m -u /dev/null >/dev/null 2>&1; then
+                LC_ALL=C sort -m -u "$@"
+            else
+                LC_ALL=C sort -u "$@"
+            fi
+        }
+        if [ "$action" = append ]; then
+            stream_snapshot "$@"
+        elif "$merge" && [ "$#" -gt 0 ]; then
+            # Merge, deduplicate and apply policy in one process. Rust checks
+            # the sorted-marker assumption before the parent can publish.
+            exec timeout -k 1 15 "$helper" --prepare-sorted-hosts-v1 "$output" "$output/count" "$@"
         else
-            LC_ALL=C sort -u "$@"
+            # Old snapshots lack canonical sort markers. Use the established
+            # producer and only accept the staged result if both commands pass.
+            (stream_snapshot "$@" && : > "$tmp/producer-ok") |
+                timeout -k 1 15 "$helper" --prepare-hosts-v1 "$output" "$output/count" || exit 1
+            [ -f "$tmp/producer-ok" ] || exit 1
+            rm -f "$tmp/producer-ok"
         fi ;;
     *) exit 2 ;;
 esac

@@ -44,62 +44,112 @@ fn record_blocked(blocked: &mut HashSet<Vec<u8>>, host: &[u8]) -> io::Result<()>
     Ok(())
 }
 
+struct Reducer<W> {
+    output: W,
+    allowed: HashSet<Vec<u8>>,
+    denied: HashSet<Vec<u8>>,
+    custom: HashSet<Vec<u8>>,
+    blocked: HashSet<Vec<u8>>,
+    canonical_blocked: usize,
+}
+
+impl<W: Write> Reducer<W> {
+    fn new(
+        allow: impl BufRead,
+        deny: impl BufRead,
+        manual: impl BufRead,
+        output: W,
+    ) -> io::Result<Self> {
+        let mut state = Self {
+            output,
+            allowed: HashSet::new(),
+            denied: HashSet::new(),
+            custom: HashSet::new(),
+            blocked: HashSet::new(),
+            canonical_blocked: 0,
+        };
+        rows(allow, MAX_RULE_BYTES, |host| {
+            state.allowed.insert(host.to_vec());
+            Ok(())
+        })?;
+        // Keep saved deny order, not AWK hash iteration order.
+        rows(deny, MAX_RULE_BYTES, |host| {
+            if !state.allowed.contains(host) && state.denied.insert(host.to_vec()) {
+                state.output.write_all(b"0.0.0.0 ")?;
+                state.output.write_all(host)?;
+                state.output.write_all(b"\n")?;
+                record_blocked(&mut state.blocked, host)?;
+            }
+            Ok(())
+        })?;
+        rows(manual, MAX_RULE_BYTES, |row| state.apply_row(row, true))?;
+        Ok(state)
+    }
+
+    fn apply_row(&mut self, row: &[u8], manual: bool) -> io::Result<()> {
+        let mut tokens = fields(row);
+        let (Some(ip), Some(host), None) = (tokens.next(), tokens.next(), tokens.next()) else {
+            return Ok(());
+        };
+        if self.allowed.contains(host) || self.denied.contains(host) {
+            return Ok(());
+        }
+        if manual {
+            if !self.custom.contains(host) {
+                self.custom.insert(host.to_vec());
+            }
+        } else if self.custom.contains(host) {
+            return Ok(());
+        }
+        if matches!(ip, b"0.0.0.0" | b"127.0.0.1" | b"::" | b"::1") {
+            record_blocked(&mut self.blocked, host)?;
+        }
+        self.output.write_all(row)?;
+        self.output.write_all(b"\n")
+    }
+
+    fn apply_distinct_canonical_row(&mut self, row: &[u8]) -> io::Result<()> {
+        // The merge visitor verified the prefix and newline, and emits
+        // exactly one canonical 0.0.0.0 row per domain.
+        let host = &row[crate::PREFIX.len()..row.len() - 1];
+        if self.allowed.contains(host) || self.denied.contains(host) || self.custom.contains(host) {
+            return Ok(());
+        }
+        if self.blocked.len() + self.canonical_blocked >= MAX_BLOCKED_NAMES {
+            return Err(invalid("too many distinct blocked hostnames"));
+        }
+        self.canonical_blocked += 1;
+        self.output.write_all(row)
+    }
+
+    fn finish(mut self) -> io::Result<usize> {
+        self.output.flush()?;
+        Ok(self.blocked.len() + self.canonical_blocked)
+    }
+}
+
 pub fn reduce(
     allow: impl BufRead,
     deny: impl BufRead,
-    mut manual: impl BufRead,
-    mut feed: impl BufRead,
-    mut output: impl Write,
+    manual: impl BufRead,
+    feed: impl BufRead,
+    output: impl Write,
 ) -> io::Result<usize> {
-    let mut allowed = HashSet::<Vec<u8>>::new();
-    let mut denied = HashSet::<Vec<u8>>::new();
-    let mut custom = HashSet::<Vec<u8>>::new();
-    let mut blocked = HashSet::<Vec<u8>>::new();
-    rows(allow, MAX_RULE_BYTES, |host| {
-        allowed.insert(host.to_vec());
-        Ok(())
-    })?;
-    // Retain the deny file's input order instead of AWK's unspecified
-    // associative-array order. Manual and feed rows keep their original order.
-    rows(deny, MAX_RULE_BYTES, |host| {
-        if !allowed.contains(host) && denied.insert(host.to_vec()) {
-            output.write_all(b"0.0.0.0 ")?;
-            output.write_all(host)?;
-            output.write_all(b"\n")?;
-            record_blocked(&mut blocked, host)?;
-        }
-        Ok(())
-    })?;
-    for manual_phase in [true, false] {
-        let mut emit = |row: &[u8]| {
-            let mut tokens = fields(row);
-            let (Some(ip), Some(host), None) = (tokens.next(), tokens.next(), tokens.next()) else {
-                return Ok(());
-            };
-            if allowed.contains(host) || denied.contains(host) {
-                return Ok(());
-            }
-            if manual_phase {
-                if !custom.contains(host) {
-                    custom.insert(host.to_vec());
-                }
-            } else if custom.contains(host) {
-                return Ok(());
-            }
-            if matches!(ip, b"0.0.0.0" | b"127.0.0.1" | b"::" | b"::1") {
-                record_blocked(&mut blocked, host)?;
-            }
-            output.write_all(row)?;
-            output.write_all(b"\n")
-        };
-        if manual_phase {
-            rows(&mut manual, MAX_RULE_BYTES, &mut emit)?;
-        } else {
-            rows(&mut feed, MAX_FEED_BYTES, &mut emit)?;
-        }
-    }
-    output.flush()?;
-    Ok(blocked.len())
+    let mut state = Reducer::new(allow, deny, manual, output)?;
+    rows(feed, MAX_FEED_BYTES, |row| state.apply_row(row, false))?;
+    state.finish()
+}
+
+pub fn reduce_sorted<R: BufRead>(
+    allow: impl BufRead,
+    deny: impl BufRead,
+    manual: impl BufRead,
+    feeds: Vec<R>,
+    output: impl Write,
+) -> io::Result<usize> {
+    let mut state = Reducer::new(allow, deny, manual, output)?;
+    crate::merge::visit_sorted(feeds, |row| state.apply_distinct_canonical_row(row))?;
+    state.finish()
 }
 
 #[cfg(test)]
