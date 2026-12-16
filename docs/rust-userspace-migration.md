@@ -127,3 +127,21 @@ oversized and invalid UTF-8 metadata and deliberately checks ASCII release
 digits rather than Python's wider Unicode decimal classes. Three Rust tests,
 the legacy source-health regression suite, Clippy, and an Android arm64 type
 check passed. No callers or release checks were switched over.
+
+### Hosts sort near the input budget
+
+Pass `--sorted --stress-sort` to `tools/hosts-normalize/compare.py` to
+exercise a shuffled 330,000-domain snapshot. It generates 7,920,000
+canonical output bytes, close to the 8 MiB sort limit. The Awk-plus-sort
+and Rust outputs and exit status matched. A separate unit test verifies
+a valid 253-byte domain emitted after a long run of duplicates near that
+same limit.
+A 400,001-duplicate case also checks that Rust rejects above its pre-dedup
+row cap with zero output while the legacy transform still produces one row.
+
+A compact four-byte sort index was also tried. Across 14 alternating runs
+on this fixture (Linux x86-64, release builds, local file I/O), the
+prototype lowered median per-process peak RSS from 13,912 to 11,264 KiB
+but raised median runtime from 80.3 to 96.9 ms. The compact index was not
+adopted; production and the offline sort strategy are unchanged. These
+are host measurements, not Android results.

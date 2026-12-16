@@ -66,10 +66,14 @@ def main():
     parser.add_argument("rust_binary", type=Path)
     parser.add_argument("--snapshot", type=Path, help="Optional saved feed; never uploaded")
     parser.add_argument("--sorted", action="store_true", help="Compare the complete normalize + sort stage")
+    parser.add_argument("--stress-sort", action="store_true",
+                        help="Also compare a deterministic 330,000-row snapshot near the sort byte limit")
     parser.add_argument("--trials", type=int, default=9)
     args = parser.parse_args()
     if not 1 <= args.trials <= 25:
         parser.error("--trials must be 1–25")
+    if args.stress_sort and not args.sorted:
+        parser.error("--stress-sort requires --sorted")
     commands = {"awk": oracle(), "rust": [os.fspath(args.rust_binary.resolve())]}
     empty = b"# empty\n## cosmetic\n127.0.0.1 localhost\n"
     mixed = (b"0.0.0.0 One.Example two.example # comment\r\n\tTHREE.example. 60 IN cname .\n"
@@ -88,6 +92,25 @@ def main():
                        (0, b"\n".join(expected_rows) + b"\n"), sorted_rows=args.sorted),
         "generated": check("generated", commands, corpus(), trials=args.trials, sorted_rows=args.sorted),
     }
+    if args.stress_sort:
+        size = 330_000
+        payload = b"".join(
+            f"t{(i * 982451653) % size:06d}.example\n".encode("ascii")
+            for i in range(size)
+        )
+        report["near_sort_limit"] = check("near sort limit", commands, payload,
+                                          trials=args.trials, sorted_rows=True)
+        if report["near_sort_limit"]["rows_out"] != size:
+            raise SystemExit("near sort limit: unexpected output row count")
+        # The row cap applies before deduplication. A rejected candidate
+        # must emit nothing; the isolated legacy transform can still succeed.
+        duplicates = b"a.test\n" * 400_001
+        legacy, _ = run(commands["awk"], duplicates, sort_after=True)
+        candidate, _ = run(commands["rust"], duplicates)
+        if legacy != (0, b"0.0.0.0 a.test\n") or candidate != (2, b""):
+            raise SystemExit("sort row cap: unexpected legacy or candidate result")
+        report["row_cap"] = {"input_rows": 400_001, "legacy_rows_out": 1,
+                             "rust_exit": 2, "rust_output_bytes": 0}
     if args.snapshot:
         with args.snapshot.open("rb") as f:
             payload = f.read(MAX_SNAPSHOT + 1)

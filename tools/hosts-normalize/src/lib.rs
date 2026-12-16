@@ -194,6 +194,20 @@ mod tests {
     }
 
     #[test]
+    fn sort_retains_max_length_rows_near_byte_budget() {
+        let long_domain = [63, 63, 63, 61].map(|length| "a".repeat(length)).join(".");
+        assert_eq!(long_domain.len(), 253);
+        let mut payload = "repeat.example\n".repeat((MAX_SORT_BYTES - 262) / 23);
+        payload.push_str(&long_domain);
+        let mut out = Vec::new();
+        assert_eq!(normalize_sorted(Cursor::new(payload), &mut out).unwrap(), 2);
+        assert_eq!(
+            out,
+            format!("0.0.0.0 {long_domain}\n0.0.0.0 repeat.example\n").as_bytes()
+        );
+    }
+
+    #[test]
     fn sorting_emits_nothing_if_the_budget_or_input_is_invalid() {
         for (payload, bytes, rows) in [
             (&b"a.test\nb.test\n"[..], 1, 10),
