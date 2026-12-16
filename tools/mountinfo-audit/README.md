@@ -25,3 +25,32 @@ mounts is inferred. See the [kernel mountinfo format description](https://www.ke
 See [the performance review](../../docs/performance-and-rust-review.md) for the
 integration and measurement gates. Do not use prototype counts as live mount
 proof.
+
+## Compare with the existing C++ display parser
+
+On Linux, build the host adapter and Rust release CLI, then pass a saved
+ordinary snapshot. Python 3.9 or newer runs the comparison offline.
+
+From the repository root:
+
+```sh
+g++ -std=c++20 -O3 -Wall -Wextra -Werror -Isrc \
+  tools/mountinfo-audit/tests/native_counts.cpp -o /tmp/kagami-native-counts
+cargo build --offline --release --manifest-path tools/mountinfo-audit/Cargo.toml
+python3 tools/mountinfo-audit/compare.py \
+  --cpp /tmp/kagami-native-counts \
+  --rust tools/mountinfo-audit/target/release/kagami-mountinfo-audit \
+  --snapshot mountinfo-snapshot.txt
+```
+
+Omit the snapshot for only synthetic fixtures. The comparison reports aggregate
+counts, empty-input overhead, p50/p95 process timings and Linux child RSS
+high-water marks. The timing includes process startup, reading and JSON output;
+it does not measure a warm daemon or an Android build. Very small workloads may
+show the same RSS because of launcher overhead and accounting granularity.
+The shared limit is 1 MiB. The adapter never mounts, unmounts or runs the daemon.
+
+Valid rows must produce identical counts. The malformed fixture intentionally
+demonstrates a difference: the native *display* parser can accept an incomplete
+row that the Rust auditor rejects. Replacing the native parser would change
+behavior on such inputs; equal totals on valid data are not a porting approval.

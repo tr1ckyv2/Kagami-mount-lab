@@ -128,3 +128,42 @@ live boot results. Do not add persistent cross-request caches around mount
 topology or switch the privileged daemon to concurrent dispatch without evidence
 that ordering and error recovery stay correct. On-device motion and blur costs
 remain open measurements.
+
+## Follow-up: repeatable comparisons
+
+- The log viewer reuses escaped full-log markup for one unmodified snapshot
+  (at most 128 Ki UTF-16 code units), without caching empty translated output.
+  It discards the cached text at the existing navigation, source and suspension
+  boundaries. Search, case preservation, copy text and 100-line rendering
+  groupings are unchanged. On Node 24, 600 renders alternating occasional
+  filters with repeated unchanged output for one 1,000-line fixture took
+  305.1 ms before and 31.6 ms after (median of 13 alternating trials, identical
+  HTML for every query). This isolates one intentionally cache-friendly
+  workload and is not a WebView FPS result.
+- The host WebUI harness now visits all six tabs, reports p95 as well as medians,
+  uses a 160-module fixture, and follows current Settings and Logs controls.
+  The run exercises a local appearance toggle, not a controller mutation.
+  Features frame samples are now labeled Features rather than attributed to
+  whichever supported tab was previously open. The exported categories remain
+  a fixed allowlist, opt-in and bounded.
+- The [Rust comparison runner](../tools/mountinfo-audit/README.md#compare-with-the-existing-c-display-parser)
+  calls the actual C++ display parser through an isolated host adapter. Both
+  tools counted the same 54 mounts from one 6,630-byte live Linux namespace
+  captured to a file (5 overlay, 36 tmpfs, 13 other). Over 31 alternating
+  runs, the whole C++ host process showed 4.20 ms p50 / 7.78 ms p95, and the
+  Rust process showed 1.73 ms p50 / 4.52 ms p95. Identical reported RSS
+  high-water marks (11.5 MiB) do not establish equivalent parser memory use.
+  Empty-input overhead is substantial, so this is not a parser-only comparison.
+  Escaped and unterminated valid rows matched as well; intentionally incomplete
+  rows still demonstrate different error policy. The raw snapshot is not saved
+  in this repository.
+- An Android comparison still needs the same device, WebView version, refresh
+  rate, thermal conditions and wallpaper. After reconnecting, keep the same
+  content and repeat the same Status → Modules → Features → Hosts → Settings
+  touch sequence with blur on and again in Performance mode, repeating vertical
+  scroll, card swipe, and search-clear. Use the opt-in diagnostic export for
+  slow-frame attribution and compare traces before drawing conclusions about
+  motion/blur. Distinguish this from native read latency: a shell/process
+  benchmark alone cannot isolate the daemon queue or Android scheduler. There
+  has been no on-device WebView, rollback, arm64 link/size or warm daemon result
+  in this pass. The existing runtime and package remain on C++.
