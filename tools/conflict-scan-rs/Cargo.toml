@@ -11,3 +11,4 @@ crate-type = ["staticlib"]
 
 [dependencies]
 libc = { git = "https://github.com/rust-lang/libc.git", rev = "9f598d245e18ecb243118cfde095f24598ec9d5b" }
+kagami-module-props = { path = "../module-props-rs" }

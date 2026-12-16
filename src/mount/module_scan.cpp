@@ -1,4 +1,7 @@
 #include "mount/module_scan.hpp"
+#if defined(KAGAMI_RUST_MODULE_METADATA)
+#include "mount/rust_module_metadata.hpp"
+#endif
 
 #include <algorithm>
 
@@ -55,6 +58,18 @@ bool ModuleScanner::read_properties(int fd, ModuleProperties& props, int& error)
             return false;
         }
     }
+#if defined(KAGAMI_RUST_MODULE_METADATA)
+    RustModuleFields fields{};
+    error = kagami_parse_module_fields(bytes, used, &fields);
+    if (error) {
+        return false;
+    }
+    const auto view = [](RustConflictBytes field) {
+        return field.len ? std::string_view(field.data, field.len) : std::string_view{};
+    };
+    props = {view(fields.name), view(fields.version), view(fields.author),
+             view(fields.description), fields.name.data != nullptr};
+#else
     std::string_view text(bytes, used);
     while (!text.empty()) {
         const auto newline = text.find('\n');
@@ -81,6 +96,7 @@ bool ModuleScanner::read_properties(int fd, ModuleProperties& props, int& error)
             break;
         text.remove_prefix(newline + 1);
     }
+#endif
     return true;
 }
 

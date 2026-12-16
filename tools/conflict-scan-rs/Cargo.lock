@@ -6,8 +6,13 @@ version = 3
 name = "kagami-conflict-scan"
 version = "0.1.0"
 dependencies = [
+ "kagami-module-props",
  "libc",
 ]
+
+[[package]]
+name = "kagami-module-props"
+version = "0.1.0"
 
 [[package]]
 name = "libc"
