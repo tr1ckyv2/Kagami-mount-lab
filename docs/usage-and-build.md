@@ -65,7 +65,8 @@ See also the [read-only update preview](./update-preview.md).
 python3 scripts/source-health.py
 cargo build --locked --offline --release --manifest-path tools/module-inventory-rs/Cargo.toml
 tools/module-inventory-rs/target/release/kagami-module-inventory ./copied-modules > inventory.json
-python3 scripts/rro-preflight.py ./AndroidManifest.xml > rro-report.json
+cargo run --locked --release --manifest-path tools/rro-preflight-rs/Cargo.toml -- \
+  ./AndroidManifest.xml > rro-report.json
 ```
 
 The inventory scanner checks copied module trees for predicted target overlaps, not live mounts. RRO preflight expects a decoded XML manifest, not an APK. See the [offline diagnostics comparison and benchmark](./diagnostics-comparison.md).

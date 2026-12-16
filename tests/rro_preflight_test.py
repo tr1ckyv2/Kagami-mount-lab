@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-SCRIPT = Path(__file__).resolve().parents[1] / "scripts/rro-preflight.py"
+SCRIPT = Path(__file__).with_name("rro_preflight_oracle.py")
 SPEC = importlib.util.spec_from_file_location("rro_preflight", SCRIPT)
 rro = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(rro)
