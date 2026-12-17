@@ -1988,10 +1988,14 @@ try {
         window.savedLanguageRadios = [...document.querySelectorAll("#editor input[type=radio]")];
         const inner = Object.getOwnPropertyDescriptor(Element.prototype, "innerHTML");
         window.reparsedLanguageInputs = 0;
+        window.reparsedDialogChrome = 0;
+        window.savedDialogSubmit = document.querySelector('#editor [data-action="dialog-save"]');
+        window.savedCloseIcon = document.querySelector('#editor [data-action="close-dialog"] svg');
         Object.defineProperty(Element.prototype, "innerHTML", {
           ...inner,
           set(markup) {
             inner.set.call(this, markup);
+            if (this.id === "dialog-actions" || this.dataset.action === "close-dialog") window.reparsedDialogChrome++;
             if (this.id === "dialog-body") window.reparsedLanguageInputs += this.querySelectorAll('input[name="value"][value="fr"]').length
               ? this.querySelectorAll('input[type="radio"]').length : 0;
           },
@@ -2011,6 +2015,9 @@ try {
           reused: radios.filter((radio, i) => radio === window.savedLanguageRadios[i]).length,
           count: radios.length,
           reparsed: window.reparsedLanguageInputs,
+          chromeParses: window.reparsedDialogChrome,
+          sameSubmit: window.savedDialogSubmit === document.querySelector('#editor [data-action="dialog-save"]'),
+          sameCloseIcon: window.savedCloseIcon === document.querySelector('#editor [data-action="close-dialog"] svg'),
           selected: radios.find(radio => radio.checked)?.value,
           focused: document.activeElement.value,
         };
@@ -2019,6 +2026,9 @@ try {
       assert.ok(result.count > 1);
       assert.equal(result.reused, result.count);
       assert.equal(result.reparsed, 0);
+      assert.equal(result.chromeParses, 0);
+      assert.equal(result.sameSubmit, true);
+      assert.equal(result.sameCloseIcon, true);
       assert.equal(result.selected, "en");
       assert.equal(result.focused, "en");
     });

@@ -249,3 +249,11 @@ saved radio choice instead of retaining an unsubmitted selection.
 In the Chromium language → theme → language test, reopening reuses
 all nine inputs and parses zero replacement inputs, versus nine before.
 Native radio focus and RTL behavior are covered by the browser suite.
+
+The language list is now rendered only once. On reopen, native radio
+group behavior restores the saved choice with at most one checked
+write; autofocus changes only when the saved locale changes. The
+shared dialog close icon and unchanged ordinary actions are retained.
+Progress and mandatory-acknowledgment editors still get fresh actions.
+For the same language → theme → language fixture, close/action HTML
+assignments fell from four to zero across the two opens.

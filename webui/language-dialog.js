@@ -1,21 +1,31 @@
 // SPDX-License-Identifier: MIT
-import { html, live, render, repeat } from './assets/material.js';
+import { html, render, repeat } from './assets/material.js';
 import { LANGUAGE_OPTIONS } from './i18n.js';
 
 const lists = new WeakMap();
 
 export function renderLanguageOptions(body, selected) {
-  let list = lists.get(body);
-  if (!list) {
-    list = body.ownerDocument.createElement('div');
+  let cached = lists.get(body);
+  if (!cached) {
+    const list = body.ownerDocument.createElement('div');
     list.className = 'radio-list';
-    lists.set(body, list);
+    render(repeat(LANGUAGE_OPTIONS, option => option.value, option => html`<label class="radio-option"><span
+      class="row-copy"><strong>${option.label}</strong></span><input type="radio" name="value"
+      value=${option.value}></label>`), list);
+    const radios = new Map(Array.from(list.querySelectorAll('input'), input => [input.value, input]));
+    cached = { list, radios, autofocus: null };
+    lists.set(body, cached);
   }
-  // Native radio state may contain a cancelled draft. Reset checked properties
-  // against the saved locale even when the template's previous values match.
-  render(repeat(LANGUAGE_OPTIONS, option => option.value, option => html`<label class="radio-option"><span
-    class="row-copy"><strong>${option.label}</strong></span><input type="radio" name="value"
-    value=${option.value} .checked=${live(selected === option.value)}
-    ?autofocus=${selected === option.value}></label>`), list);
+  const { list, radios } = cached;
+  const choice = radios.get(selected) ?? radios.values().next().value;
+  // A native radio group clears the draft choice when the saved radio is
+  // checked. Static labels and other radio parts never need another Lit pass.
+  if (!choice.checked) choice.checked = true;
+  if (cached.autofocus !== choice) {
+    if (cached.autofocus) cached.autofocus.autofocus = false;
+    choice.autofocus = true;
+    cached.autofocus = choice;
+  }
   if (body.firstChild !== list) body.replaceChildren(list);
+  return choice;
 }

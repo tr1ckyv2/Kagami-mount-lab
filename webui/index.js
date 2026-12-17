@@ -399,20 +399,28 @@ function showDialog({ logClass, title, body, submit, confirm = t('common.save'),
   noteInteraction('dialog-open', undefined, 'dialog.' + logClass);
   dialogModel = { logClass, submit, requiredAck, showProgress, keepOpen, busy: false, resume: null };
   const heading = document.getElementById('dialog-title');
-  heading.textContent = title;
+  if (heading.textContent !== title) heading.textContent = title;
   const dialogBody = document.getElementById('dialog-body');
-  if (typeof body === 'function') body(dialogBody);
-  else dialogBody.innerHTML = body;
+  const focusTarget = typeof body === 'function' ? body(dialogBody) : null;
+  if (typeof body !== 'function') dialogBody.innerHTML = body;
   document.getElementById('dialog-error').hidden = true;
   const close = dialog.querySelector('[data-action="close-dialog"]');
-  close.innerHTML = icon('x');
-  close.setAttribute('aria-label', t('ui.close'));
+  if (!close.firstElementChild) close.innerHTML = icon('x');
+  const closeLabel = t('ui.close');
+  if (close.getAttribute('aria-label') !== closeLabel) close.setAttribute('aria-label', closeLabel);
   close.hidden = requiredAck;
-  document.getElementById('dialog-actions').innerHTML = `${requiredAck ? '' : button('dialog-cancel', cancel, { type: 'button' }, 'text')}${button('dialog-save', confirm, { type: 'submit' }, 'filled')}`;
+  const actionMarkup = `${requiredAck ? '' : button('dialog-cancel', cancel, { type: 'button' }, 'text')}${button('dialog-save', confirm, { type: 'submit' }, 'filled')}`;
+  const actions = document.getElementById('dialog-actions');
+  if (showProgress || requiredAck) {
+    // Progress and first-run dialogs may mutate their buttons independently.
+    invalidatePatchedHtml(actions);
+    actions.innerHTML = actionMarkup;
+  } else {
+    patchHtml(actions, actionMarkup, true);
+  }
   // Let the browser focus a non-editable control when opening, so Android
   // does not open the keyboard until the user focuses a text field.
-  const languageRadio = logClass === 'language' ? dialog.querySelector('input[type="radio"]:checked') : null;
-  close.autofocus = !languageRadio && !requiredAck;
+  close.autofocus = !focusTarget && !requiredAck;
   heading.autofocus = requiredAck;
   navigation.openDialog();
   dialog.showModal();
