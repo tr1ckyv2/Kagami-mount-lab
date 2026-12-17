@@ -46,9 +46,7 @@ fn record_blocked(blocked: &mut HashSet<Vec<u8>>, host: &[u8]) -> io::Result<()>
 
 struct Reducer<W> {
     output: W,
-    allowed: HashSet<Vec<u8>>,
-    denied: HashSet<Vec<u8>>,
-    custom: HashSet<Vec<u8>>,
+    suppressed: HashSet<Vec<u8>>,
     blocked: HashSet<Vec<u8>>,
     canonical_blocked: usize,
 }
@@ -62,19 +60,18 @@ impl<W: Write> Reducer<W> {
     ) -> io::Result<Self> {
         let mut state = Self {
             output,
-            allowed: HashSet::new(),
-            denied: HashSet::new(),
-            custom: HashSet::new(),
+            suppressed: HashSet::new(),
             blocked: HashSet::new(),
             canonical_blocked: 0,
         };
         rows(allow, MAX_RULE_BYTES, |host| {
-            state.allowed.insert(host.to_vec());
+            state.suppressed.insert(host.to_vec());
             Ok(())
         })?;
         // Keep saved deny order, not AWK hash iteration order.
         rows(deny, MAX_RULE_BYTES, |host| {
-            if !state.allowed.contains(host) && state.denied.insert(host.to_vec()) {
+            if !state.suppressed.contains(host) {
+                state.suppressed.insert(host.to_vec());
                 state.output.write_all(b"0.0.0.0 ")?;
                 state.output.write_all(host)?;
                 state.output.write_all(b"\n")?;
@@ -82,24 +79,28 @@ impl<W: Write> Reducer<W> {
             }
             Ok(())
         })?;
-        rows(manual, MAX_RULE_BYTES, |row| state.apply_row(row, true))?;
+        // Manual rows may share a hostname and must all be emitted. They only
+        // suppress matching feed rows after the manual stage has finished.
+        let mut custom = HashSet::new();
+        rows(manual, MAX_RULE_BYTES, |row| {
+            state.apply_row(row, Some(&mut custom))
+        })?;
+        state.suppressed.extend(custom);
         Ok(state)
     }
 
-    fn apply_row(&mut self, row: &[u8], manual: bool) -> io::Result<()> {
+    fn apply_row(&mut self, row: &[u8], manual: Option<&mut HashSet<Vec<u8>>>) -> io::Result<()> {
         let mut tokens = fields(row);
         let (Some(ip), Some(host), None) = (tokens.next(), tokens.next(), tokens.next()) else {
             return Ok(());
         };
-        if self.allowed.contains(host) || self.denied.contains(host) {
+        if self.suppressed.contains(host) {
             return Ok(());
         }
-        if manual {
-            if !self.custom.contains(host) {
-                self.custom.insert(host.to_vec());
+        if let Some(custom) = manual {
+            if !custom.contains(host) {
+                custom.insert(host.to_vec());
             }
-        } else if self.custom.contains(host) {
-            return Ok(());
         }
         if matches!(ip, b"0.0.0.0" | b"127.0.0.1" | b"::" | b"::1") {
             record_blocked(&mut self.blocked, host)?;
@@ -112,7 +113,7 @@ impl<W: Write> Reducer<W> {
         // The merge visitor verified the prefix and newline, and emits
         // exactly one canonical 0.0.0.0 row per domain.
         let host = &row[crate::PREFIX.len()..row.len() - 1];
-        if self.allowed.contains(host) || self.denied.contains(host) || self.custom.contains(host) {
+        if self.suppressed.contains(host) {
             return Ok(());
         }
         if self.blocked.len() + self.canonical_blocked >= MAX_BLOCKED_NAMES {
@@ -136,7 +137,7 @@ pub fn reduce(
     output: impl Write,
 ) -> io::Result<usize> {
     let mut state = Reducer::new(allow, deny, manual, output)?;
-    rows(feed, MAX_FEED_BYTES, |row| state.apply_row(row, false))?;
+    rows(feed, MAX_FEED_BYTES, |row| state.apply_row(row, None))?;
     state.finish()
 }
 
@@ -196,5 +197,25 @@ mod tests {
             out,
             b"0.0.0.0 first.example\n:: custom.example\n::1 custom.example\n  127.0.0.1\tnew.example  \n::1 new.example\n"
         );
+    }
+
+    #[test]
+    fn sorted_and_unsorted_feeds_share_precedence_without_deduping_manual_rows() {
+        let allow: &[u8] = b"allow.example\n";
+        let deny: &[u8] = b"deny.example\nallow.example\ndeny.example\n";
+        let manual: &[u8] =
+            b":: deny.example\n:: allow.example\n192.0.2.9 manual.example\n::1 manual.example\n";
+        let feed: &[u8] =
+            b"0.0.0.0 allow.example\n0.0.0.0 deny.example\n0.0.0.0 manual.example\n0.0.0.0 remaining.example\n";
+        let expected = b"0.0.0.0 deny.example\n192.0.2.9 manual.example\n::1 manual.example\n0.0.0.0 remaining.example\n";
+        let mut out = Vec::new();
+        assert_eq!(reduce(allow, deny, manual, feed, &mut out).unwrap(), 3);
+        assert_eq!(out, expected);
+        out.clear();
+        assert_eq!(
+            reduce_sorted(allow, deny, manual, vec![feed], &mut out).unwrap(),
+            3
+        );
+        assert_eq!(out, expected);
     }
 }
