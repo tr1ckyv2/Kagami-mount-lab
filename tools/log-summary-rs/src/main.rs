@@ -10,6 +10,7 @@ use std::{
     process::ExitCode,
 };
 
+mod diagnostic_fields;
 mod webui;
 
 const MAX_BYTES: u64 = 512 * 1024;
@@ -218,10 +219,23 @@ fn summarize(input: Window, mut output: impl Write) -> io::Result<()> {
 
 fn main() -> ExitCode {
     let mut args = env::args_os().skip(1);
-    let Some(path) = args.next().filter(|_| args.next().is_none()) else {
+    let Some(path) = args.next() else {
         eprintln!("Usage: kagami-log-summary LOG");
         return ExitCode::from(2);
     };
+    if let Some(mode @ ("--diagnostic-fields-v1" | "--diagnostic-value-v1")) = path.to_str() {
+        let Some(choice) = args.next().filter(|_| args.next().is_none()) else {
+            return ExitCode::from(2);
+        };
+        return ExitCode::from(u8::from(
+            diagnostic_fields::scan(mode, &choice, io::stdin().lock(), io::stdout().lock())
+                .is_err(),
+        ));
+    }
+    if args.next().is_some() {
+        eprintln!("Usage: kagami-log-summary LOG");
+        return ExitCode::from(2);
+    }
     let result = match path.to_str() {
         Some("--webui-snapshot-v1") => Some(webui::render(io::stdin().lock(), io::stdout().lock())),
         Some("--webui-timing-v1") => Some(webui::timing(io::stdin().lock(), io::stdout().lock())),

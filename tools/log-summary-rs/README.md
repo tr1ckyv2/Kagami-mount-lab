@@ -37,3 +37,9 @@ cargo test --locked --offline --manifest-path tools/log-summary-rs/Cargo.toml \
 The same opt-in Rust path also formats the existing WebUI interaction timing
 and session event sections. It preserves the legacy input limits, event
 allow-list, and report text. Slow-frame detail remains unchanged.
+
+The Module, Recovery and Storage sections also use this existing opt-in helper
+for field extraction. The Rust path preserves the C-locale scalar matcher and
+allow-list. It falls back to the previous shell pipeline if the helper is
+unavailable or input falls outside the bounded byte path. No collection or
+privileged behavior changes.

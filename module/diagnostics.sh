@@ -50,7 +50,22 @@ note() {
 bounded() {
   if command -v timeout >/dev/null 2>&1; then timeout 12 "$@"; else "$@"; fi
 }
+diagnostic_match() (
+  helper=${0%/*}/bin/kagami-log-summary
+  [ "${KAGAMI_LOG_SUMMARY_ENGINE:-legacy}" = rust ] &&
+    [ -f "$helper" ] && [ -x "$helper" ] && [ ! -L "$helper" ] &&
+    command -v timeout >/dev/null 2>&1 || return 1
+  printf '%s\n' "$3" | timeout -k 1 8 "$helper" "$1" "$2" 2>/dev/null
+)
 value() {
+  case "$2" in
+    mount_stage_result|mounting_disabled|boot_attempts|max_attempts|percent)
+      local matched
+      if matched=$(diagnostic_match --diagnostic-value-v1 "$2" "$1"); then
+        [ -z "$matched" ] || printf '%s\n' "$matched"
+        return 0
+      fi ;;
+  esac
   printf '%s\n' "$1" | grep -oE "\"$2\"[[:space:]]*:[[:space:]]*(true|false|null|[0-9]+|\"[a-zA-Z0-9_.+-]{1,32}\")" |
     head -n 1 | sed 's/^[^:]*:[[:space:]]*//; s/"//g'
 }
@@ -63,8 +78,15 @@ date -u '+UTC=%Y-%m-%dT%H:%M:%SZ'
 json_fields() {
   title=$1; keys=$2; shift 2
   printf '\n[%s]\n' "$title"
-  local rc
+  local rc matched
   if raw=$(bounded "$b" "$@" 2>/dev/null); then
+    case "$title" in
+      Module|Recovery|Storage)
+        if matched=$(diagnostic_match --diagnostic-fields-v1 "$title" "$raw"); then
+          if [ -n "$matched" ]; then printf '%s\n' "$matched"; else note SKIP "${title}_FIELDS_NOT_RECOGNIZED"; fi
+          return 0
+        fi ;;
+    esac
     printf '%s\n' "$raw" |
       grep -oE "\"($keys)\"[[:space:]]*:[[:space:]]*(true|false|null|[0-9]+|\"[a-zA-Z0-9_.+-]{1,32}\")" ||
       note SKIP "${title}_FIELDS_NOT_RECOGNIZED"
