@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 use crate::{invalid, valid_domain, MAX_OUTPUT_BYTES, PREFIX};
 use std::cmp::Reverse;
-use std::collections::BinaryHeap;
+use std::collections::{binary_heap::PeekMut, BinaryHeap};
 use std::io::{self, BufRead, Read, Write};
 
 pub const MAX_MERGE_SOURCES: usize = 32;
@@ -39,6 +39,9 @@ pub(crate) fn visit_sorted<R: BufRead>(
     if sources.is_empty() || sources.len() > MAX_MERGE_SOURCES {
         return Err(invalid("invalid number of sorted snapshot inputs"));
     }
+    // Larger heaps retain the established pop/push path: only small
+    // batches showed repeatable gains in the merge benchmark.
+    let replace_root = sources.len() <= 4;
     let mut pending = BinaryHeap::with_capacity(sources.len());
     let mut total = 0;
     for (id, input) in sources.iter_mut().enumerate() {
@@ -52,12 +55,16 @@ pub(crate) fn visit_sorted<R: BufRead>(
     let mut last = Vec::with_capacity(MAX_ROW);
     let mut written = 0;
     let mut unique_rows = 0;
-    while let Some(Reverse((mut row, id))) = pending.pop() {
-        let advanced = read_row(&mut sources[id], &mut next, &mut total)?;
-        if advanced && next < row {
+    loop {
+        let Some(mut head) = pending.peek_mut() else {
+            break;
+        };
+        let Reverse((row, id)) = &*head;
+        let advanced = read_row(&mut sources[*id], &mut next, &mut total)?;
+        if advanced && &next < row {
             return Err(invalid("source rows are not sorted"));
         }
-        if last != row {
+        if &last != row {
             let domain = row
                 .strip_prefix(PREFIX)
                 .and_then(|rest| rest.strip_suffix(b"\n"))
@@ -69,14 +76,22 @@ pub(crate) fn visit_sorted<R: BufRead>(
             if written > MAX_OUTPUT_BYTES {
                 return Err(invalid("merged Hosts snapshot exceeds output limit"));
             }
-            output(&row)?;
+            output(row)?;
             unique_rows += 1;
             last.clear();
-            last.extend_from_slice(&row);
+            last.extend_from_slice(row);
         }
-        if advanced {
-            std::mem::swap(&mut row, &mut next);
-            pending.push(Reverse((row, id)));
+        if advanced && replace_root {
+            // Advancing a source only increases its priority key. Replace
+            // the root and restore the heap once instead of popping and pushing.
+            let Reverse((row, _)) = &mut *head;
+            std::mem::swap(row, &mut next);
+        } else {
+            let Reverse((mut row, id)) = PeekMut::pop(head);
+            if advanced {
+                std::mem::swap(&mut row, &mut next);
+                pending.push(Reverse((row, id)));
+            }
         }
     }
     Ok(unique_rows)
