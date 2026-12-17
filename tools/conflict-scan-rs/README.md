@@ -109,7 +109,8 @@ c++ -O2 -std=c++17 -Isrc -Iinclude "$p/log_rotation_fixture.cpp" $sources -o /tm
 c++ -O2 -std=c++17 -DKAGAMI_RUST_LOG_ROTATION=1 -Isrc -Iinclude \
   "$p/log_rotation_fixture.cpp" $sources "$p/target/release/libkagami_conflict_scan.a" \
   -ldl -lm -pthread -o /tmp/log-rust
-python3 "$p/test_log_rotation.py" /tmp/log-cpp /tmp/log-rust
+rustc --edition 2021 "$p/test_log_rotation.rs" -o /tmp/test-log-rotation
+/tmp/test-log-rotation /tmp/log-cpp /tmp/log-rust
 ```
 
 The rootless fixture covers same-boot idempotence, simulated interruptions on
