@@ -4,9 +4,13 @@
 use super::{borrowed, Bytes};
 use std::{
     ffi::OsStr,
-    fs::{self, OpenOptions},
+    fs::{self, File, OpenOptions},
     io,
-    os::unix::{ffi::OsStrExt, fs::OpenOptionsExt, io::AsRawFd},
+    os::unix::{
+        ffi::OsStrExt,
+        fs::OpenOptionsExt,
+        io::{AsRawFd, FromRawFd},
+    },
     path::Path,
     ptr,
 };
@@ -165,4 +169,59 @@ pub unsafe extern "C" fn kagami_parse_module_fields(
     // SAFETY: valid, writable storage supplied by the synchronous caller.
     unsafe { ptr::write(out, result) };
     0
+}
+
+/// Read only the existing display fields from an already open module directory.
+/// Returns -1 when file metadata is unavailable, keeping the caller's previous
+/// output untouched, and a positive errno for a hard error.
+/// # Safety
+/// The descriptor remains valid for the call. Scratch must point to writable
+/// storage of capacity bytes, and out to a disjoint writable Fields record.
+/// Result views must not outlive the caller's scratch buffer.
+#[no_mangle]
+pub unsafe extern "C" fn kagami_read_module_fields_at(
+    directory: libc::c_int,
+    scratch: *mut u8,
+    capacity: usize,
+    out: *mut Fields,
+) -> i32 {
+    const LIMIT: usize = kagami_module_props::MAX_BYTES;
+    if scratch.is_null() || out.is_null() || capacity < LIMIT + 1 {
+        return libc::ENOBUFS;
+    }
+    // SAFETY: fixed NUL-terminated pathname and a live directory descriptor.
+    let fd = unsafe {
+        libc::openat(
+            directory,
+            b"module.prop\0".as_ptr().cast(),
+            libc::O_RDONLY | libc::O_CLOEXEC | libc::O_NONBLOCK,
+        )
+    };
+    if fd < 0 {
+        return -1;
+    }
+    // SAFETY: openat returned a new owned descriptor.
+    let file = unsafe { File::from_raw_fd(fd) };
+    if !matches!(file.metadata(), Ok(info) if info.is_file()) {
+        return -1;
+    }
+    let mut used = 0;
+    loop {
+        // Read only to the initialized prefix bound. Use a raw pointer because
+        // caller-provided scratch outside that prefix need not be initialized.
+        let count =
+            unsafe { libc::read(file.as_raw_fd(), scratch.add(used).cast(), LIMIT + 1 - used) };
+        if count < 0 && io::Error::last_os_error().kind() == io::ErrorKind::Interrupted {
+            continue;
+        }
+        if count <= 0 {
+            break;
+        }
+        used += count as usize;
+        if used > LIMIT {
+            return libc::EOVERFLOW;
+        }
+    }
+    // SAFETY: only bytes written by read are parsed, and out remains writable.
+    unsafe { kagami_parse_module_fields(scratch, used, out) }
 }

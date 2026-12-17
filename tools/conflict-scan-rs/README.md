@@ -229,3 +229,9 @@ The standalone `live_counts_fixture.cpp` can be compiled with
 `-DKAGAMI_RUST_CONFLICT_SCAN=1`, link the matching archive and pass
 `-ldl -lm -pthread`. Run each binary with its own empty temporary directory
 and compare stdout; the fixture creates only synthetic files and symlinks.
+
+With the same module metadata selection, Rust also reads the four display
+fields from the already-open module directory. It uses the caller's existing
+scratch buffer and preserves nonblocking handling and the 1 MiB cap.
+Module eligibility and payload handling are unchanged. The module metadata
+fixture above checks both the native and Rust-linked readers.

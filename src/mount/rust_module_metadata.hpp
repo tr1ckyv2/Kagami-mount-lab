@@ -16,4 +16,6 @@ extern "C" int kagami_read_module_index(RustConflictBytes installed, RustConflic
                                         void* context) noexcept;
 extern "C" int kagami_parse_module_fields(const char* data, std::size_t len,
                                           RustModuleFields* fields) noexcept;
+extern "C" int kagami_read_module_fields_at(int directory, char* scratch, std::size_t capacity,
+                                            RustModuleFields* fields) noexcept;
 }  // namespace kagami::mount
