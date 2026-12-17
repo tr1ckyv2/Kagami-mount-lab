@@ -141,6 +141,23 @@ pub fn reduce(
     state.finish()
 }
 
+pub fn reduce_legacy<'a>(
+    allow: impl BufRead,
+    deny: impl BufRead,
+    manual: impl BufRead,
+    feed: impl IntoIterator<Item = &'a [u8]>,
+    output: impl Write,
+) -> io::Result<usize> {
+    let mut state = Reducer::new(allow, deny, manual, output)?;
+    for row in feed {
+        if row.len() >= MAX_LINE_BYTES {
+            return Err(invalid("Hosts input exceeds its processing budget"));
+        }
+        state.apply_row(row, None)?;
+    }
+    state.finish()
+}
+
 pub fn reduce_sorted<R: BufRead>(
     allow: impl BufRead,
     deny: impl BufRead,

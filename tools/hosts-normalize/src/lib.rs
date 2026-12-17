@@ -3,6 +3,7 @@
 
 use std::io::{self, BufRead, Read, Write};
 pub mod inspect;
+pub mod legacy;
 pub mod manual;
 pub mod merge;
 pub mod policy;

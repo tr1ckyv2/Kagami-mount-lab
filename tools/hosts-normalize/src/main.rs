@@ -56,7 +56,14 @@ fn stage_files(mut args: impl Iterator<Item = OsString>) -> io::Result<usize> {
     stage_snapshots(Path::new(&destination), &paths)
 }
 
-fn prepare_hosts(mut args: impl Iterator<Item = OsString>, sorted: bool) -> io::Result<()> {
+enum Feed {
+    Stdin,
+    Sorted,
+    Legacy,
+}
+
+fn prepare_hosts(mut args: impl Iterator<Item = OsString>, feed: Feed) -> io::Result<bool> {
+    let files = !matches!(feed, Feed::Stdin);
     let bad_args = || {
         io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -66,8 +73,8 @@ fn prepare_hosts(mut args: impl Iterator<Item = OsString>, sorted: bool) -> io::
     let evidence = args.next().ok_or_else(bad_args)?;
     let count = args.next().ok_or_else(bad_args)?;
     let sources = args.take(MAX_MERGE_SOURCES + 1).collect::<Vec<_>>();
-    if (sorted && (sources.is_empty() || sources.len() > MAX_MERGE_SOURCES))
-        || (!sorted && !sources.is_empty())
+    if (files && (sources.is_empty() || sources.len() > MAX_MERGE_SOURCES))
+        || (!files && !sources.is_empty())
     {
         return Err(bad_args());
     }
@@ -83,7 +90,7 @@ fn prepare_hosts(mut args: impl Iterator<Item = OsString>, sorted: bool) -> io::
     };
     let (allow, deny, manual) = (open("allow")?, open("deny")?, open("manual")?);
     let out = BufWriter::with_capacity(64 * 1024, io::stdout().lock());
-    let n = if sorted {
+    let n = if files {
         let folder = Path::new(&evidence).join("feeds");
         let mut readers = Vec::with_capacity(sources.len());
         for source in &sources {
@@ -109,7 +116,14 @@ fn prepare_hosts(mut args: impl Iterator<Item = OsString>, sorted: bool) -> io::
             }
             readers.push(BufReader::with_capacity(64 * 1024, file));
         }
-        kagami_hosts_normalize::policy::reduce_sorted(allow, deny, manual, readers, out)?
+        if matches!(feed, Feed::Sorted) {
+            kagami_hosts_normalize::policy::reduce_sorted(allow, deny, manual, readers, out)?
+        } else {
+            let Some(rows) = kagami_hosts_normalize::legacy::LegacyRows::read(readers)? else {
+                return Ok(false);
+            };
+            kagami_hosts_normalize::policy::reduce_legacy(allow, deny, manual, rows.sorted(), out)?
+        }
     } else {
         kagami_hosts_normalize::policy::reduce(allow, deny, manual, io::stdin().lock(), out)?
     };
@@ -117,7 +131,8 @@ fn prepare_hosts(mut args: impl Iterator<Item = OsString>, sorted: bool) -> io::
         .write(true)
         .create_new(true)
         .open(count)?;
-    writeln!(counter, "{n}")
+    writeln!(counter, "{n}")?;
+    Ok(true)
 }
 
 mod compare_feed;
@@ -165,11 +180,16 @@ fn main() -> ExitCode {
         };
     }
 
-    if matches!(mode.as_deref(), Some(flag) if flag == "--prepare-hosts-v1" || flag == "--prepare-sorted-hosts-v1")
-    {
-        let sorted = matches!(mode.as_deref(), Some(flag) if flag == "--prepare-sorted-hosts-v1");
-        return match prepare_hosts(args, sorted) {
-            Ok(()) => ExitCode::SUCCESS,
+    let feed = match mode.as_deref().and_then(|flag| flag.to_str()) {
+        Some("--prepare-hosts-v1") => Some(Feed::Stdin),
+        Some("--prepare-sorted-hosts-v1") => Some(Feed::Sorted),
+        Some("--prepare-legacy-hosts-v1") => Some(Feed::Legacy),
+        _ => None,
+    };
+    if let Some(feed) = feed {
+        return match prepare_hosts(args, feed) {
+            Ok(true) => ExitCode::SUCCESS,
+            Ok(false) => ExitCode::from(42),
             Err(error) => {
                 eprintln!("Hosts rule assembly failed: {error}");
                 ExitCode::from(2)

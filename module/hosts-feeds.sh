@@ -613,8 +613,16 @@ case "${1:-}" in
             # the sorted-marker assumption before the parent can publish.
             exec timeout -k 1 15 "$helper" --prepare-sorted-hosts-v1 "$output" "$output/count" "$@"
         else
-            # Old snapshots lack canonical sort markers. Use the established
-            # producer and only accept the staged result if both commands pass.
+            # Sort unmarked snapshots by raw C-locale record order in Rust.
+            # The helper's budget result guarantees nothing was written yet.
+            if [ "$#" -gt 0 ] && [ "$#" -le 32 ]; then
+                if timeout -k 1 15 "$helper" --prepare-legacy-hosts-v1 "$output" "$output/count" "$@" </dev/null; then
+                    exit 0
+                else
+                    [ "$?" -eq 42 ] || exit 1
+                fi
+            fi
+            # Over-budget inputs retain the established external-sort path.
             (stream_snapshot "$@" && : > "$tmp/producer-ok") |
                 timeout -k 1 15 "$helper" --prepare-hosts-v1 "$output" "$output/count" || exit 1
             [ -f "$tmp/producer-ok" ] || exit 1
