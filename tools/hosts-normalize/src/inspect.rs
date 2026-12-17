@@ -90,7 +90,10 @@ fn contains(path: &Path, mut test: impl FnMut(&[u8]) -> bool) -> io::Result<bool
     let (file, _) = open(path)?;
     let mut matched = false;
     rows(file, SMALL_FILE, |row| {
-        matched |= test(row);
+        // Keep reading to enforce limits even after this file has matched.
+        if !matched {
+            matched = test(row);
+        }
         Ok(())
     })?;
     Ok(matched)
@@ -151,7 +154,9 @@ fn sources(dir: &Path, domain: &[u8]) -> io::Result<Vec<(String, String)>> {
         // the total remains bounded even if evidence changes while read.
         let mut matched = false;
         rows(file, bytes as usize, |row| {
-            matched |= fields(row).nth(1) == Some(domain);
+            if !matched {
+                matched = fields(row).nth(1) == Some(domain);
+            }
             Ok(())
         })?;
         budget -= bytes as usize;
@@ -194,4 +199,72 @@ pub fn why(dir: &Path, domain: &[u8], mut output: impl Write) -> io::Result<()> 
         writeln!(output, "feed {index} {origin}")?;
     }
     output.flush()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{path::PathBuf, time::SystemTime};
+
+    struct Evidence(PathBuf);
+    impl Evidence {
+        fn new() -> Self {
+            let nanos = SystemTime::UNIX_EPOCH.elapsed().unwrap().as_nanos();
+            let root = std::env::temp_dir()
+                .join(format!("kagami-hosts-why-{}-{nanos}", std::process::id()));
+            fs::create_dir(&root).unwrap();
+            let fixture = Self(root);
+            fs::create_dir(fixture.0.join("feeds")).unwrap();
+            fixture.write("stock", b"192.0.2.1 CHECK.EXAMPLE.\n");
+            fixture.write("allow", b"check.example\n");
+            fixture.write("deny", b"check.example\n");
+            fixture.write("manual", b"0.0.0.0 check.example\n");
+            fixture
+        }
+        fn write(&self, path: &str, bytes: &[u8]) {
+            fs::write(self.0.join(path), bytes).unwrap();
+        }
+    }
+    impl Drop for Evidence {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn first_match_per_file_preserves_all_source_evidence_and_priority() {
+        let f = Evidence::new();
+        let one = "a".repeat(64);
+        let two = "b".repeat(64);
+        let manifest = format!("2 two.example {two}\n1 one.example {one}\n");
+        f.write("feeds/sources", manifest.as_bytes());
+        f.write(
+            &format!("feeds/{two}"),
+            b"0.0.0.0 check.example\n0.0.0.0 other.example\n",
+        );
+        f.write(
+            &format!("feeds/{one}"),
+            b"0.0.0.0 other.example\n0.0.0.0 check.example\n",
+        );
+        let mut out = Vec::new();
+        why(&f.0, b"check.example", &mut out).unwrap();
+        assert_eq!(
+            out,
+            b"reason allow\nstock\nfeed 2 two.example\nfeed 1 one.example\n"
+        );
+    }
+
+    #[test]
+    fn a_match_does_not_bypass_the_rest_of_the_file_budget() {
+        let f = Evidence::new();
+        let id = "a".repeat(64);
+        f.write("feeds/sources", format!("1 one.example {id}\n").as_bytes());
+        let mut too_long = b"0.0.0.0 check.example\n".to_vec();
+        too_long.extend(std::iter::repeat(b'x').take(crate::MAX_LINE_BYTES + 1));
+        f.write(&format!("feeds/{id}"), &too_long);
+        let mut out = Vec::new();
+        let err = why(&f.0, b"check.example", &mut out).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+        assert!(out.is_empty());
+    }
 }
