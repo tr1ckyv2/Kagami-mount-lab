@@ -146,3 +146,19 @@ new delayed-dialog scenario added. Run the benchmark with:
 ```sh
 npm --prefix tools/webui run perf
 ```
+
+## Module search: reuse unchanged result rows
+
+[Lit’s keyed list documentation](https://lit.dev/docs/templates/lists/#the-repeat-directive)
+and [morphdom’s DOM reconciliation notes](https://github.com/patrick-steele-idem/morphdom#readme)
+describe two relevant shortcuts: keep stable nodes keyed by identity, and skip
+work on unchanged subtrees. For Kagami's flat module search list, keep the
+existing buttons and parse only rows that enter the result or change markup.
+A full page refresh clears this local state and still uses the existing
+reconciler. No runtime dependency was added.
+
+The Chromium regression narrows the result from 60 buttons to 15 without
+parsing any button HTML, then restores the 45 missing buttons without parsing
+the retained 15. It also checks node identity, search focus, refreshed labels
+and the same behavior in the offline bundle. Existing off-screen containment
+was left unchanged.

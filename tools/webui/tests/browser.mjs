@@ -2083,6 +2083,23 @@ try {
       assert.equal(await search.evaluate(input => input === document.activeElement), true);
       assert.equal(await list.count(), 60);
       assert.equal(await page.locator('[data-id="sample_1"]').count(), 0);
+      await page.evaluate(() => {
+        const descriptor = Object.getOwnPropertyDescriptor(Element.prototype, "innerHTML");
+        window.parsedModuleButtons = 0;
+        Object.defineProperty(Element.prototype, "innerHTML", { ...descriptor, set(html) {
+          descriptor.set.call(this, html);
+          if (this instanceof HTMLTemplateElement) window.parsedModuleButtons += this.content.querySelectorAll(".module-row").length;
+        }});
+        window.retainedNarrowModule = document.querySelector('[data-id="sample_10"]');
+      });
+      await search.fill("driver 1");
+      await page.waitForFunction(() => document.querySelectorAll(".module-row").length === 15);
+      assert.equal(await page.evaluate(() => window.parsedModuleButtons), 0);
+      assert.equal(await page.evaluate(() => window.retainedNarrowModule === document.querySelector('[data-id="sample_10"]')), true);
+      await search.fill("driver");
+      await page.waitForFunction(() => document.querySelectorAll(".module-row").length === 60);
+      assert.equal(await page.evaluate(() => window.parsedModuleButtons), 45);
+
       await page.evaluate(() => { window.__kagamiFixture.modules[0].name = "Renamed driver"; });
       await page.locator(selector("refresh")).click();
       await page.getByText("Renamed driver", { exact: true }).waitFor();

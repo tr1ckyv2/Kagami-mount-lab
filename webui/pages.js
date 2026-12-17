@@ -235,16 +235,16 @@ function moduleSearchIndex(snapshot, locale, readFailed) {
 function moduleRow(module, readFailed) {
   return `<button type="button" class="list-row module-row" data-action="module-detail" data-id="${e(module.id)}" data-key="${e(module.id)}"><span class="row-symbol">${icon('layers')}</span><span class="row-copy"><strong title="${e(module.name)}">${e(module.name)}</strong><small>${e(module.id)}${module.version ? ` · ${e(module.version)}` : ''}</small><span class="module-meta">${moduleBadges(module, readFailed)}</span></span>${icon('chevron-right', 'chevron')}<md-ripple></md-ripple></button>`;
 }
-export function moduleResults(s) {
+export function moduleResultView(s) {
   const resource = s.resources.modules;
   const readFailed = Boolean(resource.error);
-  if (!resource.ready || (s.moduleFilter === 'active' && readFailed)) return '';
+  if (!resource.ready || (s.moduleFilter === 'active' && readFailed)) return { fallback: '' };
   const needle = s.moduleSearch.toLocaleLowerCase();
   const index = moduleSearchIndex(resource.data ?? emptyModuleSnapshot, getLanguage(), readFailed);
   const conflictsResource = s.resources.conflicts;
   const conflicts = s.moduleFilter === 'conflict' && conflictsResource?.ready && !conflictsResource.loading &&
     !conflictsResource.error && s.moduleConflictSnapshot === resource.data ? conflictModuleIds(conflictsResource.data) : null;
-  if (s.moduleFilter === 'conflict' && !conflicts) return notice(t('newUx.conflictsUnavailable'), t('newUx.conflictsHint'));
+  if (s.moduleFilter === 'conflict' && !conflicts) return { fallback: notice(t('newUx.conflictsUnavailable'), t('newUx.conflictsHint')) };
   const rows = [];
   const predicate = { readFailed, conflicts };
   let entries = index.entries;
@@ -273,13 +273,21 @@ export function moduleResults(s) {
     if ((!indexedQuery && !text.includes(needle)) || !moduleMatches(module, s.moduleFilter, predicate)) continue;
     let rowMarkup = index.rows.get(module);
     if (rowMarkup === undefined) {
-      rowMarkup = moduleRow(module, readFailed);
+      rowMarkup = { id: module.id, html: moduleRow(module, readFailed) };
       index.rows.set(module, rowMarkup);
     }
     rows.push(rowMarkup);
   }
-  return `<p class="supporting" role="status">${e(t('newUx.matchCount', { count: rows.length }))}</p>` +
-    (rows.length ? list(rows.join('')) : empty(t(s.moduleSearch || s.moduleFilter !== 'all' ? 'ui.noResults' : 'modules.noModules')));
+  return { heading: t('newUx.matchCount', { count: rows.length }), rows,
+    emptyMarkup: rows.length ? '' : empty(t(s.moduleSearch || s.moduleFilter !== 'all' ? 'ui.noResults' : 'modules.noModules')) };
+}
+export function moduleResultsMarkup(view) {
+  if (!view.rows) return view.fallback;
+  return `<p class="supporting" role="status">${e(view.heading)}</p>` +
+    (view.rows.length ? list(view.rows.map(row => row.html).join('')) : view.emptyMarkup);
+}
+export function moduleResults(s) {
+  return moduleResultsMarkup(moduleResultView(s));
 }
 function modules(s) {
   return `<div class="toolbar" data-key="module-toolbar">${search('module-search', s.moduleSearch, t('modules.search'))}${iconButton('module-filter', 'filter', t('ui.filter'))}${iconButton('module-views', 'save', t('newUx.views'))}</div>
