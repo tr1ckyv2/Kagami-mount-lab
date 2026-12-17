@@ -9,6 +9,7 @@ const PAYLOAD_BUDGET: usize = 192 * 1024 * 1024;
 const EVIDENCE_BUDGET: usize = 192 * 1024 * 1024;
 const SMALL_FILE: usize = 256 * 1024;
 const MAX_SOURCES: usize = 16;
+const IP_SAMPLE_LIMIT: usize = 8;
 
 fn open(path: &Path) -> io::Result<(BufReader<File>, u64)> {
     let metadata = fs::symlink_metadata(path)?;
@@ -53,7 +54,12 @@ pub fn status(path: &Path, domain: &[u8], mut output: impl Write) -> io::Result<
     let (file, _) = open(path)?;
     let (mut blocked, mut redirected) = (false, false);
     let mut first = Vec::<Vec<u8>>::new();
+    let mut settled = false;
     rows(file, PAYLOAD_BUDGET, |row| {
+        if settled {
+            // Continue reading for limit and I/O checks, not for more matches.
+            return Ok(());
+        }
         if let Some(ip) = matching_host(row, domain).filter(|ip| {
             ip.len() <= 45
                 && ip.iter().any(|b| matches!(b, b'.' | b':'))
@@ -66,9 +72,10 @@ pub fn status(path: &Path, domain: &[u8], mut output: impl Write) -> io::Result<
             } else {
                 redirected = true;
             }
-            if first.len() < 8 && !first.iter().any(|v| v == ip) {
+            if first.len() < IP_SAMPLE_LIMIT && !first.iter().any(|v| v == ip) {
                 first.push(ip.to_vec());
             }
+            settled = blocked && redirected && first.len() == IP_SAMPLE_LIMIT;
         }
         Ok(())
     })?;
@@ -264,6 +271,38 @@ mod tests {
         f.write(&format!("feeds/{id}"), &too_long);
         let mut out = Vec::new();
         let err = why(&f.0, b"check.example", &mut out).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+        assert!(out.is_empty());
+    }
+
+    #[test]
+    fn full_ip_sample_still_allows_a_later_mixed_verdict() {
+        use std::fmt::Write as _;
+        let f = Evidence::new();
+        let mut rows = String::new();
+        let mut expected = String::from("mixed\n");
+        for i in 1..=IP_SAMPLE_LIMIT {
+            writeln!(rows, "192.0.2.{i} CHECK.EXAMPLE. # alias").unwrap();
+            writeln!(expected, "192.0.2.{i}").unwrap();
+        }
+        rows.push_str("192.0.2.9 check.example\n127.0.0.1 check.example\n::1 check.example\n");
+        f.write("payload", rows.as_bytes());
+        let mut out = Vec::new();
+        status(&f.0.join("payload"), b"check.example", &mut out).unwrap();
+        assert_eq!(out, expected.as_bytes());
+    }
+
+    #[test]
+    fn settled_status_still_checks_remaining_line_lengths() {
+        let f = Evidence::new();
+        let mut bytes = b"0.0.0.0 check.example\n".to_vec();
+        for i in 1..IP_SAMPLE_LIMIT {
+            bytes.extend_from_slice(format!("192.0.2.{i} check.example\n").as_bytes());
+        }
+        bytes.resize(bytes.len() + crate::MAX_LINE_BYTES + 1, b'x');
+        f.write("payload", &bytes);
+        let mut out = Vec::new();
+        let err = status(&f.0.join("payload"), b"check.example", &mut out).unwrap_err();
         assert_eq!(err.kind(), io::ErrorKind::InvalidData);
         assert!(out.is_empty());
     }
