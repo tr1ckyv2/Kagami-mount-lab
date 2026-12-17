@@ -437,14 +437,23 @@ function kernelDiagnosticPage(s) {
     + section(t('ui.diagnostics'), info(sections.at(-1)[2]) + (history.length ? `<h3>${e(t('kernelDiag.history'))}</h3>` + info(history) : '')
       + `<div class="toolbar kernel-diagnostic-actions">${button('refresh', t('ui.refresh'), { disabled: loading })}${button('copy-kernel-summary', t('kernelDiag.copy'))}${button('export-diagnostics', t('kernelDiag.export'), { disabled: !canExport })}</div>`, { key: 'kernel-diagnostic-actions' });
 }
-function kasumi(s) {
+export function kasumiOverview(s) {
+  const model = kernelDiagnostics(s.resources, s.kernelDiagnostics);
+  return { connection: model.link, link: t(linkKey[model.link]), availability: t(moduleKey[model.availability]),
+    mismatch: model.protocol === 'mismatch', builtin: model.availability === 'builtin',
+    protocol: protocolLabel(model.protocol), checked: diagnosticTime(model.lastCheckedAt) };
+}
+export function legacyKasumiLinks(s) {
   const lkm = data(s, 'lkm');
+  return disclose(t('ui.advancedOptions'), 'kasumi-links', list(viewRow('lkm', '', lkm.builtin ? t('ui.builtin') : t('ui.external'), 'cpu') + viewRow('hide', '', t('hideRules.subtitle'), 'eye-off') + viewRow('rules', '', '', 'list') + viewRow('diagnostics', '', t('kasumi.hooks.title'), 'terminal')), 'cpu');
+}
+function kasumi(s) {
   const model = kernelDiagnostics(s.resources, s.kernelDiagnostics);
   return `${error(s, 'system')}${error(s, 'config')}
     ${model.protocol === 'mismatch' ? notice(t('status.kasumiMismatch'), '', 'danger') : ''}
     <div class="runtime-overview ${model.protocol === 'mismatch' ? 'danger' : ''}" data-key="kasumi-status"><span class="runtime-symbol">${icon('cpu')}</span><div><h2>Kasumi Next</h2><p>${e(t(linkKey[model.link]))}${model.availability === 'builtin' ? ` · ${e(t('ui.builtin'))}` : ''}</p></div></div>
     ${kernelCompatibility(s, model)}
-    ${disclose(t('ui.advancedOptions'), 'kasumi-links', list(viewRow('lkm', '', lkm.builtin ? t('ui.builtin') : t('ui.external'), 'cpu') + viewRow('hide', '', t('hideRules.subtitle'), 'eye-off') + viewRow('rules', '', '', 'list') + viewRow('diagnostics', '', t('kasumi.hooks.title'), 'terminal')), 'cpu')}`;
+    ${legacyKasumiLinks(s)}`;
 }
 function dnsRouting(s) {
   const resource = s.resources.dns;
@@ -755,17 +764,18 @@ function policySection(s) {
     <div class="toolbar">${button('policy-add-deny', 'Add app to deny list', { disabled }, 'tonal', 'plus')}</div>
     ${Object.keys(s.mutations).filter((key) => key.startsWith('config:policy')).map((key) => mutation(s, key)).join('')}`, { key: 'kasumi-policy' });
 }
-function featuresPage(s) {
-  const system = data(s, 'system');
+export function legacyFeatureEvidence(s) {
   const resource = s.resources.featureDiagnostics;
   const rows = featureDiagnosticRows(s);
   const diagnostic = resource?.loading ? `<p role="status">${e(t('Checking features…'))}</p>`
     : resource?.error ? error(s, 'featureDiagnostics')
     : rows ? list(rows)
     : `<p class="supporting">${e(t('Run feature diagnostics to check the current kernel state.'))}</p>`;
-  return `${error(s, 'config')}${error(s, 'system')}
-    ${section(t('Feature diagnostics'), `<p class="supporting">${e(t('Run a read-only check of each feature on the running kernel and show whether its control is applied.'))}</p><div class="toolbar">${button('features-diagnose', t('Run feature diagnostics'), { disabled: resource?.loading }, 'tonal', 'refresh-cw')}</div>${diagnostic}`, { key: 'feature-diagnostics' })}
-    ${disclose(t('ui.advancedOptions'), 'feature-advanced', `
+  return `<div class="toolbar">${button('features-diagnose', t('Run feature diagnostics'), { disabled: resource?.loading }, 'tonal', 'refresh-cw')}</div>${diagnostic}`;
+}
+export function legacyFeatureControls(s) {
+  const system = data(s, 'system');
+  return `
     ${section(t('ui.behavior'), settings(s, ['kasumi_enabled', 'enable_stealth']), { key: 'feature-engine' })}
     ${policySection(s)}
     ${section(t('ui.protection'), settings(s, ['enable_mount_hide', 'enable_overlay_xattr_hide', 'enable_maps_spoof', 'enable_statfs_spoof', 'enable_selinux_fix']), { key: 'feature-visibility' })}
@@ -774,7 +784,12 @@ function featuresPage(s) {
     ${evasionRulesSection(s)}
     ${section(t('Lifecycle'), settings(s, ['enable_quiesce']), { key: 'feature-lifecycle' })}
     ${section(t('ui.features'), `<div class="chips">${(system.features?.names || []).map(name => badge(name)).join('') || e(t('ui.empty'))}</div>`, { key: 'feature-list' })}
-    <details class="section disclosure" data-key="hooks"><summary>${e(t('kasumi.hooks.title'))}${icon('chevron-down')}</summary><pre class="terminal" dir="ltr">${e(system.hooks || t('ui.noHooks'))}</pre></details>`)}`;
+    <details class="section disclosure" data-key="hooks"><summary>${e(t('kasumi.hooks.title'))}${icon('chevron-down')}</summary><pre class="terminal" dir="ltr">${e(system.hooks || t('ui.noHooks'))}</pre></details>`;
+}
+function featuresPage(s) {
+  return `${error(s, 'config')}${error(s, 'system')}
+    ${section(t('Feature diagnostics'), `<p class="supporting">${e(t('Run a read-only check of each feature on the running kernel and show whether its control is applied.'))}</p>${legacyFeatureEvidence(s)}`, { key: 'feature-diagnostics' })}
+    ${disclose(t('ui.advancedOptions'), 'feature-advanced', legacyFeatureControls(s))}`;
 }
 function diagnostics(s) {
   const system = data(s, 'system');

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { guard, html, live, nothing, render, repeat } from './assets/material.js';
-import { t, modeLabel, getLanguage } from './ui.js';
-import { FIELDS, configReady, configValue, logResultView, moduleFilterLabel, hostsPageModel, statusPageModel, diagnosticHistoryRows, mountOutcomesModel, kasumiOfflineModel, kernelDiagnosticView, mountHealthView } from './pages.js';
+import { t, modeLabel, getLanguage, patchHtml } from './ui.js';
+import { FIELDS, configReady, configValue, logResultView, moduleFilterLabel, hostsPageModel, statusPageModel, diagnosticHistoryRows, mountOutcomesModel, kasumiOfflineModel, kernelDiagnosticView, mountHealthView, kasumiOverview, legacyKasumiLinks, legacyFeatureEvidence, legacyFeatureControls } from './pages.js';
 import { patchLogSearch } from './log-view.js';
 import { projectLinks, releaseLink } from './about-links.js';
 import { buildNumber } from './updates.js';
@@ -170,16 +170,18 @@ function conflicts(s) {
 }
 function mountOutcomes(s) {
   const { scope, availability, link, fields, rows } = mountOutcomesModel(s);
+  const locale = getLanguage();
   return html`${support(scope)}<div class="mount-outcome-kasumi" data-key="mount-outcome-kasumi"
     data-lkm-status=${availability} data-engine-link=${link}>${info(fields)}</div>
     ${rows === null ? resourceState({ resources: { modules: { ...s.resources.modules, ready: false } } }, 'modules')
-      : rows.length ? list(repeat(rows, row => row.module.id, ({ module, summary, reason, badges: b }) => html`
-        <article class="mount-outcome" data-key=${module.id} data-module=${module.id}>
+      : rows.length ? list(repeat(rows, row => row.module.id, ({ module, summary, reason, badges: b }) =>
+        guard([locale, module.id, module.name, summary, reason, b.pending, b.framework, b.frameworkTone, b.state, b.label, b.tone],
+          () => html`<article class="mount-outcome" data-key=${module.id} data-module=${module.id}>
           ${actionRow('module-detail', module.name, 'layers', { subtitle: summary, key: 'detail', id: module.id })}
           <div class="mount-outcome-status" data-key="outcome-status">${b.pending ? badge(b.pending) : nothing}
             ${b.framework ? badge(b.framework, b.frameworkTone) : nothing}
             <span data-key="runtime-status" data-runtime-state=${b.state}>${badge(b.label, b.tone)}</span>
-            ${reason ? html`<small>${t(reason)}</small>` : nothing}</div></article>`)) : empty(t('ui.empty'), 'layers')}`;
+            ${reason ? html`<small>${t(reason)}</small>` : nothing}</div></article>`))) : empty(t('ui.empty'), 'layers')}`;
 }
 
 function reportInputs(compare) {
@@ -195,7 +197,7 @@ function reportInputs(compare) {
 function offlineComparison(s) {
   const input = section('offline-compare', t('offline.diff.title'), html`${support(t('offline.diff.description'))}
     ${reportInputs(true)}${s.offlineCompareError ? notice(t(s.offlineCompareError), nothing, true) : nothing}`);
-  return html`${input}${offlineComparisonResult(s)}`;
+  return html`${input}${guard([getLanguage(), s.offlineComparison, s.offlineComparePaths], () => offlineComparisonResult(s))}`;
 }
 function offlineComparisonResult(s) {
   const diff = s.offlineComparison;
@@ -257,7 +259,7 @@ function offlineReportResult(s) {
   return html`${section('offline-summary', t('offline.summary'), html`
     ${report.complete === false ? notice(t('offline.incomplete'), nothing, true) : nothing}
     ${report.details_truncated ? notice(t('offline.truncated')) : nothing}
-    ${info([...Object.entries(report.counts).map(([name, value]) => [t('offline.count.' + name), value]), [t('offline.elapsed'), report.elapsed_ms]])}
+    ${guard([getLanguage(), report], () => info([...Object.entries(report.counts).map(([name, value]) => [t('offline.count.' + name), value]), [t('offline.elapsed'), report.elapsed_ms]]))}
     ${reportToolbar(copy, !hasConflicts ? nothing : report.conflicts.length
       ? tonalButton('offline-toggle', t(s.offlineShowPaths ? 'offline.hidePaths' : 'offline.showPaths')) : support(t('offline.hiddenPaths')))}
     ${rows.length ? html`${support(t('offline.pathNotice'))}${list(repeat(rows, entry => entry.target, entry =>
@@ -265,17 +267,19 @@ function offlineReportResult(s) {
     ${offlineComparison(s)}`;
 }
 
-function kernelDiagnosticsPage(s) {
-  const { sections, history, loading, canExport } = kernelDiagnosticView(s);
+function mountHealthLit(s) {
   const { check, details, fields, description } = mountHealthView(s);
   const pending = Boolean(check?.pending);
-  const health = html`<div class="mount-health-panel" data-key="mount-health-panel">${support(t('mountHealth.scope'))}
+  return html`<div class="mount-health-panel" data-key="mount-health-panel">${support(t('mountHealth.scope'))}
     <md-filled-tonal-button data-action="check-mount-health" aria-busy=${String(pending)}
       ?disabled=${s.preview || pending}>${t('mountHealth.check')}</md-filled-tonal-button>
     ${pending ? html`<p role="status">${t('ui.loading')}</p>` : nothing}
     ${details ? html`<div role="status" data-key="mount-health-result">${support(description)}${info(fields)}</div>` : nothing}</div>`;
+}
+function kernelDiagnosticsPage(s) {
+  const { sections, history, loading, canExport } = kernelDiagnosticView(s);
   return html`${sections.slice(0, -1).map(([key, title, fields]) => section(key, title, info(fields)))}
-    ${section('kernel-mount-health', t('mountHealth.check'), health)}
+    ${section('kernel-mount-health', t('mountHealth.check'), mountHealthLit(s))}
     ${section('kernel-diagnostic-actions', t('ui.diagnostics'), html`${info(sections.at(-1)[2])}
       ${history.length ? html`<h3>${t('kernelDiag.history')}</h3>${info(history)}` : nothing}
       <div class="toolbar kernel-diagnostic-actions">${tonalButton('refresh', t('ui.refresh'), loading)}
@@ -439,11 +443,43 @@ function status(s) {
       actionRow('open-view', t('nav.logs'), 'logs', { view: 'logs', key: 'link-logs', subtitle: t('logs.systemLog') }),
       actionRow('open-view', t('offline.title'), 'logs', { view: 'offline-report', key: 'link-offline-report', subtitle: t('offline.description') })]))}`;
 }
-const primary = { status, hosts, settings };
+function kasumiPrimary(s) {
+  const { link, connection, availability, mismatch, builtin, protocol, checked } = kasumiOverview(s);
+  const locale = getLanguage();
+  return html`${resourceState(s, 'system')}${resourceState(s, 'config')}
+    ${guard([locale, link, mismatch, builtin], () => html`${mismatch ? notice(t('status.kasumiMismatch'), nothing, true) : nothing}
+      <div class=${'runtime-overview' + (mismatch ? ' danger' : '')} data-key="kasumi-status">
+        <span class="runtime-symbol">${glyph('cpu')}</span><div><h2>Kasumi Next</h2>
+        <p>${link}${builtin ? ' · ' + t('ui.builtin') : nothing}</p></div></div>`)}
+    ${section('kernel-compatibility', t('kernelDiag.title'), html`<div class="kernel-diagnostic-surface" data-key="kernel-overview"
+      data-connection=${connection}>
+      ${guard([locale, availability, protocol, checked], () => info([[t('kernelDiag.module'), availability],
+        [t('kernelDiag.protocol'), protocol], [t('kernelDiag.checked'), checked]]))}
+      ${list(actionRow('open-view', t('kernelDiag.view'), 'activity', { view: 'kernel-diagnostics', key: 'link-kernel-diagnostics' }))}
+      ${mountHealthLit(s)}</div>`)}
+    <div data-legacy-surface="kasumi-links" style="display:contents"></div>`;
+}
+
+function featuresPrimary(s) {
+  return html`${resourceState(s, 'config')}${resourceState(s, 'system')}
+    ${guard([getLanguage()], () => section('feature-diagnostics', t('Feature diagnostics'), html`
+      ${support(t('Run a read-only check of each feature on the running kernel and show whether its control is applied.'))}
+      <div data-legacy-surface="feature-evidence" style="display:contents"></div>`))}
+    ${disclose('feature-advanced', t('ui.advancedOptions'), 'sliders-horizontal',
+      html`<div data-legacy-surface="feature-controls" style="display:contents"></div>`)}`;
+}
+
+const primary = { status, hosts, settings, kasumi: kasumiPrimary, features: featuresPrimary };
+const legacySurfaces = { kasumi: [['kasumi-links', legacyKasumiLinks]],
+  features: [['feature-evidence', legacyFeatureEvidence], ['feature-controls', legacyFeatureControls]] };
 export function hasNativePrimary(tab) { return Object.hasOwn(primary, tab); }
 export function renderNativePrimary(root, state) {
   if (state.route.view || !hasNativePrimary(state.route.tab)) return false;
-  render(primary[state.route.tab](state), root);
+  const { tab } = state.route;
+  render(primary[tab](state), root);
+  for (const [name, markup] of legacySurfaces[tab] ?? []) {
+    patchHtml(root.querySelector(`[data-legacy-surface="${name}"]`), markup(state), true);
+  }
   return true;
 }
 

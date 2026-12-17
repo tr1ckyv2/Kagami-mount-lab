@@ -297,7 +297,29 @@ function patchSparseRegions(element, before, after, start, end) {
 export function invalidatePatchedHtml(element) {
   clearRendered(element);
 }
-export function patchHtml(element, markup, skipUnchanged = false) {
+// Opt in only for small, trusted, repeatedly used shell fragments, such as
+// ordinary dialog buttons. Cache inert DOM, never an attached node or a draft.
+const shellTemplates = new WeakMap();
+function parseRegion(element, markup, reuse) {
+  const owner = element.ownerDocument ?? document;
+  const cacheable = reuse && markup.length <= 1024;
+  let cache = cacheable ? shellTemplates.get(owner) : undefined;
+  if (cache?.has(markup)) {
+    const content = cache.get(markup);
+    cache.delete(markup);
+    cache.set(markup, content);
+    return content.cloneNode(true);
+  }
+  const template = owner.createElement('template');
+  template.innerHTML = markup;
+  if (cacheable) {
+    if (!cache) shellTemplates.set(owner, cache = new Map());
+    if (cache.size === 8) cache.delete(cache.keys().next().value);
+    cache.set(markup, template.content.cloneNode(true));
+  }
+  return template.content;
+}
+export function patchHtml(element, markup, skipUnchanged = false, reuseShell = false) {
   if (skipUnchanged && renderedMarkup.get(element) === markup) return;
   const previous = skipUnchanged ? renderedRegions.get(element) : undefined;
   const chunks = skipUnchanged ? splitTopLevel(markup) : null;
@@ -318,9 +340,7 @@ export function patchHtml(element, markup, skipUnchanged = false) {
       const start = prefix < before.length ? element.childNodes[prefix] : null;
       const stop = suffix ? element.childNodes[before.length - suffix] : null;
       if (middle) {
-        const template = document.createElement('template');
-        template.innerHTML = middle;
-        morphChildren(element, template.content, start, stop);
+        morphChildren(element, parseRegion(element, middle, reuseShell), start, stop);
       } else {
         let cursor = start;
         while (cursor && cursor !== stop) { const next = cursor.nextSibling; cursor.remove(); cursor = next; }
@@ -329,9 +349,7 @@ export function patchHtml(element, markup, skipUnchanged = false) {
     }
   }
   if (!patched) {
-    const template = document.createElement('template');
-    template.innerHTML = markup;
-    morphChildren(element, template.content);
+    morphChildren(element, parseRegion(element, markup, reuseShell));
   }
   if (skipUnchanged) {
     renderedMarkup.set(element, markup);

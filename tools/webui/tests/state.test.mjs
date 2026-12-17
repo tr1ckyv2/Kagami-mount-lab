@@ -1046,3 +1046,40 @@ test('support report uses available evidence only and never copies private input
   assert.equal(unavailable.hosts, null);
   assert.equal(unavailable.offline_kmi, null);
 });
+
+test('small legacy shell fragments reuse inert templates without sharing live nodes', () => {
+  let parses = 0;
+  const owner = {
+    activeElement: null,
+    createElement() {
+      const content = fakeElement('DIV');
+      return { content, set innerHTML(markup) {
+        parses++;
+        content.insertBefore(fakeElement('MD-TEXT-BUTTON', { 'data-key': 'cancel', 'data-label': markup }), null);
+      } };
+    },
+  };
+  const parent = fakeElement('DIV');
+  const other = fakeElement('DIV');
+  parent.ownerDocument = other.ownerDocument = owner;
+  const previous = globalThis.document;
+  globalThis.document = owner;
+  try {
+    for (let i = 0; i < 100; i++) patchHtml(parent, i % 2 ? 'cancel B' : 'cancel A', true, true);
+    assert.equal(parses, 2);
+    assert.equal(parent.firstChild.getAttribute('data-label'), 'cancel B');
+    parent.firstChild.setAttribute('data-label', 'locally changed');
+    patchHtml(other, 'cancel B', true, true);
+    assert.equal(parses, 2);
+    assert.notEqual(other.firstChild, parent.firstChild);
+    assert.equal(other.firstChild.getAttribute('data-label'), 'cancel B');
+    patchHtml(other, 'cancel A', true);
+    assert.equal(parses, 3, 'non-opted-in renderers do not reuse cached templates');
+    for (let i = 0; i < 9; i++) patchHtml(parent, 'next ' + i, true, true);
+    patchHtml(parent, 'cancel B', true, true);
+    assert.equal(parses, 13, 'old entries are evicted');
+  } finally {
+    if (previous === undefined) delete globalThis.document;
+    else globalThis.document = previous;
+  }
+});

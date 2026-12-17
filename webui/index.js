@@ -407,7 +407,7 @@ function showDialog({ logClass, title, body, submit, confirm = t('common.save'),
     invalidatePatchedHtml(actions);
     actions.innerHTML = actionMarkup;
   } else {
-    patchHtml(actions, actionMarkup, true);
+    patchHtml(actions, actionMarkup, true, true);
   }
   // Let the browser focus a non-editable control when opening, so Android
   // does not open the keyboard until the user focuses a text field.

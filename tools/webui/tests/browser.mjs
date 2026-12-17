@@ -408,7 +408,7 @@ try {
         assert.match(await style(surface, "boxShadow"), /inset/);
       }
       await reveal(page, "feature-advanced");
-      const inner = advanced.locator('.disclosure-body > .section').first();
+      const inner = advanced.locator('[data-legacy-surface="feature-controls"] > .section').first();
       assert.equal(await style(inner, "backdropFilter"), "none");
       assert.equal(await style(panel, "borderRadius"), "26px");
       const toolbar = panel.locator(".toolbar");
@@ -1837,6 +1837,35 @@ try {
       await navigate(page, 'kasumi');
       assert.equal(await result.count(), 0, "the view must not present an old demand check");
       await assertNoOverflow(page);
+    }, { query: "?tab=kasumi" });
+
+    await runCase(project, "kasumi-overview-lit-refresh", async page => {
+      const overview = page.locator('[data-key="kernel-overview"]');
+      await overview.getByText("Compatible", { exact: true }).waitFor();
+      await page.waitForFunction(() => !document.querySelector('#page-heading [data-action="refresh"]').disabled);
+      await page.evaluate(() => {
+        const details = document.querySelector('[data-key="kasumi-links"]');
+        details.open = true;
+        window.__kasumiStable = { details, status: document.querySelector('[data-key="kasumi-status"]'), parsed: 0 };
+        const original = Object.getOwnPropertyDescriptor(Element.prototype, "innerHTML");
+        Object.defineProperty(Element.prototype, "innerHTML", { ...original, set(value) {
+          original.set.call(this, value);
+          if (this.tagName === "TEMPLATE" && this.content.querySelector('[data-key="kernel-overview"]')) {
+            window.__kasumiStable.parsed++;
+          }
+        } });
+        window.__kagamiFixture.failures["api system"] = 1;
+      });
+      await page.locator('#page-heading ' + selector("refresh")).click();
+      await page.locator('[data-key="kasumi-status"]').getByText("Stale", { exact: true }).waitFor();
+      const result = await page.evaluate(() => ({
+        parsed: window.__kasumiStable.parsed,
+        sameStatus: window.__kasumiStable.status === document.querySelector('[data-key="kasumi-status"]'),
+        sameOpenDetails: window.__kasumiStable.details === document.querySelector('[data-key="kasumi-links"]') &&
+          window.__kasumiStable.details.open,
+      }));
+      console.log("KASUMI OVERVIEW REFRESH", project, JSON.stringify(result));
+      assert.deepEqual(result, { parsed: 0, sameStatus: true, sameOpenDetails: true });
     }, { query: "?tab=kasumi" });
 
     await runCase(project, "kernel-diagnostics-read-only", async (page) => {
