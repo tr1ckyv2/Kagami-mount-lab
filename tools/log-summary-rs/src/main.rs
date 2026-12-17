@@ -145,21 +145,26 @@ fn window(path: &Path) -> io::Result<Window> {
     })
 }
 
-fn summarize(input: Window, mut output: impl Write) -> io::Result<()> {
-    let raw = &input.bytes[input.start..];
+fn recent_lines(raw: &[u8]) -> (&[u8], bool) {
     let raw = raw.strip_suffix(b"\n").unwrap_or(raw);
-    let actual_lines = if raw.is_empty() {
-        0
-    } else {
-        raw.iter().filter(|b| **b == b'\n').count() + 1
-    };
+    let mut before_limit = 0;
+    for (offset, &byte) in raw.iter().enumerate().rev() {
+        if byte == b'\n' {
+            before_limit += 1;
+            if before_limit == MAX_LINES {
+                return (&raw[offset + 1..], false);
+            }
+        }
+    }
+    (raw, before_limit + 1 < MAX_LINES)
+}
+
+fn summarize(input: Window, mut output: impl Write) -> io::Result<()> {
+    let (raw, fewer_than_limit) = recent_lines(&input.bytes[input.start..]);
     let mut counts = [[0_u16; 8]; 3];
     let mut events = VecDeque::with_capacity(MAX_EVENTS);
     let mut lower = Vec::new();
-    for line in raw
-        .split(|b| *b == b'\n')
-        .skip(actual_lines.saturating_sub(MAX_LINES))
-    {
+    for line in raw.split(|b| *b == b'\n') {
         let sev = if contains(line, b"[ERROR]") {
             0
         } else if contains(line, b"[WARN]") {
@@ -185,7 +190,7 @@ fn summarize(input: Window, mut output: impl Write) -> io::Result<()> {
             writeln!(output, "{} {}={count}", SEVERITY[severity], AREA[area])?;
         }
     }
-    if input.clipped && actual_lines < MAX_LINES {
+    if input.clipped && fewer_than_limit {
         writeln!(output, "Log window limited by byte budget.")?;
     }
     writeln!(output, "Recent warning/error sequence (up to 160):")?;
@@ -206,6 +211,73 @@ fn main() -> ExitCode {
         Err(_) => {
             eprintln!("Log summary unavailable.");
             ExitCode::from(1)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn backwards_selection_matches_full_count_on_boundaries() {
+        for count in [0, 1, 2, 1198, 1199, 1200, 1201, 1202, 9999] {
+            for separator in [b"\n".as_slice(), b"\r\n", b"\n\n"] {
+                for final_separator in [false, true] {
+                    let mut input = Vec::new();
+                    for i in 0..count {
+                        if i != 0 {
+                            input.extend_from_slice(separator);
+                        }
+                        input.extend_from_slice(i.to_string().as_bytes());
+                    }
+                    if final_separator {
+                        input.extend_from_slice(separator);
+                    }
+                    let raw = input.strip_suffix(b"\n").unwrap_or(&input);
+                    let old_count = if raw.is_empty() {
+                        0
+                    } else {
+                        raw.split(|&b| b == b'\n').count()
+                    };
+                    let expected: Vec<_> = raw
+                        .split(|&b| b == b'\n')
+                        .skip(old_count.saturating_sub(MAX_LINES))
+                        .collect();
+                    let (selected, fewer) = recent_lines(&input);
+                    assert_eq!(fewer, old_count < MAX_LINES);
+                    assert_eq!(
+                        selected.split(|&b| b == b'\n').collect::<Vec<_>>(),
+                        expected
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn clipped_notice_preserves_exact_threshold_and_event_order() {
+        let row = b"[INFO] hosts update\n";
+        for (info, notices) in [(1197, true), (1198, false), (1199, false)] {
+            let mut raw = row.repeat(info);
+            raw.extend_from_slice(b"early-boot +10.0 [WARN] hosts timed out\n");
+            raw.extend_from_slice(b"early-boot +10.1 [ERROR] DNS not found\n");
+            let mut out = Vec::new();
+            summarize(
+                Window {
+                    bytes: raw,
+                    start: 0,
+                    clipped: true,
+                },
+                &mut out,
+            )
+            .unwrap();
+            let out = String::from_utf8(out).unwrap();
+            assert_eq!(out.contains("Log window limited by byte budget."), notices);
+            assert!(out.contains(&format!("INFO hosts={}", info.min(1198))));
+            assert!(out.ends_with(
+                "early-boot +10.0 WARN hosts timeout\nearly-boot +10.1 ERROR dns missing_file\n"
+            ));
         }
     }
 }
