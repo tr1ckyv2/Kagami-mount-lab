@@ -175,3 +175,17 @@ The browser regression narrows a 1,000-line log, searches for a missing match
 and restores the full text. It checks that HTML-looking text stays literal,
 that ordinary search does not parse any terminal template, and that input focus
 survives in both the source and bundled WebUI.
+
+## Custom wallpaper imports: smaller header reads and shorter bitmap lifetime
+
+PNG and WebP dimensions are read from a 32-byte header when the bytes confirm
+the format. JPEG and unknown formats retain the old bounded header scan.
+The original bitmap closes after drawing, before the JPEG encoding begins,
+and the temporary canvas is cleared when encoding finishes or fails. The
+size limit, fill color, scaling, JPEG quality, decode check and storage are
+unchanged.
+
+The browser regression imports PNG and WebP with alpha and downscaling. It
+checks the header read, resource cleanup and byte-for-byte parity with the
+original drawing and encoding path. This is an import optimization, not an
+FPS or peak-RAM measurement.

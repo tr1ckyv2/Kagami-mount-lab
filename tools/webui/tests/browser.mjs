@@ -542,6 +542,87 @@ try {
       await assertNoOverflow(page);
     });
 
+    await runCase(project, "wallpaper-bounded-decode-and-release", async page => {
+      await navigate(page, "settings");
+      await page.evaluate(async () => {
+        const source = document.createElement("canvas");
+        source.width = 2200;
+        source.height = 1200;
+        const color = source.getContext("2d");
+        const gradient = color.createLinearGradient(0, 0, 2200, 1200);
+        gradient.addColorStop(0, "#0f4168");
+        gradient.addColorStop(1, "#f1b48c");
+        color.fillStyle = gradient;
+        color.fillRect(32, 32, 2136, 1136);
+        const encoded = (canvas, type, quality) => new Promise(resolve => canvas.toBlob(resolve, type, quality));
+        const cases = {};
+        for (const mime of ["image/png", "image/webp"]) {
+          const blob = await encoded(source, mime);
+          const bitmap = await createImageBitmap(blob);
+          const baseline = document.createElement("canvas");
+          baseline.width = 1920;
+          baseline.height = Math.round(1200 * 1920 / 2200);
+          const pixels = baseline.getContext("2d");
+          pixels.fillStyle = "#162641";
+          pixels.fillRect(0, 0, baseline.width, baseline.height);
+          pixels.drawImage(bitmap, 0, 0, baseline.width, baseline.height);
+          const jpeg = await encoded(baseline, "image/jpeg", .86);
+          bitmap.close();
+          cases[mime] = { blob, jpeg };
+        }
+        window.wallpaperProbe = { cases };
+        const create = window.createImageBitmap.bind(window);
+        window.createImageBitmap = async (...args) => {
+          const result = await create(...args);
+          window.wallpaperProbe.bitmap = result;
+          return result;
+        };
+        const slice = Blob.prototype.slice;
+        Blob.prototype.slice = function(start, end, type) {
+          if (this instanceof File && this.name.startsWith("memory-fixture.")) {
+            window.wallpaperProbe.slices.push([start, end]);
+          }
+          return slice.call(this, start, end, type);
+        };
+        const toBlob = HTMLCanvasElement.prototype.toBlob;
+        HTMLCanvasElement.prototype.toBlob = function(callback, type, quality) {
+          if (type === "image/jpeg") {
+            const probe = window.wallpaperProbe;
+            probe.closedBeforeEncode = probe.bitmap.width === 0 && probe.bitmap.height === 0;
+            probe.output = this;
+            probe.dimensions = [this.width, this.height];
+          }
+          return toBlob.call(this, callback, type, quality);
+        };
+      });
+      for (const [mime, ext] of [["image/png", "png"], ["image/webp", "webp"]]) {
+        const old = await page.evaluate(() => document.documentElement.style.getPropertyValue("--wallpaper-image"));
+        await page.evaluate(([mime, ext]) => {
+          window.wallpaperProbe.slices = [];
+          const transfer = new DataTransfer();
+          transfer.items.add(new File([window.wallpaperProbe.cases[mime].blob], "memory-fixture." + ext, { type: mime }));
+          const input = document.getElementById("background-file");
+          input.files = transfer.files;
+          input.dispatchEvent(new Event("change", { bubbles: true }));
+        }, [mime, ext]);
+        await page.waitForFunction(old => {
+          const current = document.documentElement.style.getPropertyValue("--wallpaper-image");
+          return current.includes("blob:") && current !== old;
+        }, old);
+        assert.deepEqual(await page.evaluate(async mime => {
+          const p = window.wallpaperProbe;
+          const url = document.documentElement.style.getPropertyValue("--wallpaper-image").match(/blob:[^"\)]+/)[0];
+          const actual = new Uint8Array(await (await fetch(url)).arrayBuffer());
+          const expected = new Uint8Array(await p.cases[mime].jpeg.arrayBuffer());
+          return {
+            slices: p.slices, closedBeforeEncode: p.closedBeforeEncode, dimensions: p.dimensions,
+            released: [p.output.width, p.output.height],
+            exact: actual.length === expected.length && actual.every((byte, idx) => byte === expected[idx]),
+          };
+        }, mime), { slices: [[0, 32]], closedBeforeEncode: true, dimensions: [1920, 1047], released: [0, 0], exact: true });
+      }
+    });
+
     await runCase(project, "background-storage-unavailable", async (page) => {
       await page.addInitScript(() => Object.defineProperty(window, "indexedDB", {
         get() { throw new DOMException("Storage disabled", "SecurityError"); }

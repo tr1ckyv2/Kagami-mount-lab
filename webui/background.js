@@ -36,26 +36,46 @@ function dimensions(view) {
   throw new Error(invalid);
 }
 
+async function imageDimensions(file) {
+  // PNG and WebP store their dimensions at fixed offsets. The declared
+  // MIME type only selects the fast probe; the bytes still identify the format.
+  if (file.size >= 32 && (file.type === 'image/png' || file.type === 'image/webp')) {
+    const probe = new DataView(await file.slice(0, 32).arrayBuffer());
+    if ((probe.getUint32(0) === 0x89504e47 && probe.getUint32(12) === 0x49484452) ||
+        (probe.getUint32(0) === 0x52494646 && probe.getUint32(8) === 0x57454250)) {
+      return dimensions(probe);
+    }
+  }
+  // JPEG size markers may follow metadata segments.
+  return dimensions(new DataView(await file.slice(0, 512 * 1024).arrayBuffer()));
+}
+
 async function normalize(file) {
   if (file.size > limit) throw new Error(tooLarge);
-  const header = await file.slice(0, 512 * 1024).arrayBuffer();
-  const [w, h] = dimensions(new DataView(header));
+  const [w, h] = await imageDimensions(file);
   if (!w || !h || Math.max(w, h) > 8192 || w * h > 16000000) throw new Error(tooLarge);
-  const bitmap = await createImageBitmap(file);
+  const canvas = document.createElement('canvas');
   try {
-    const scale = Math.min(1, 1920 / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-    const context = canvas.getContext('2d');
-    context.fillStyle = '#162641';
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const bitmap = await createImageBitmap(file);
+    try {
+      const scale = Math.min(1, 1920 / Math.max(bitmap.width, bitmap.height));
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      const context = canvas.getContext('2d');
+      context.fillStyle = '#162641';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    } finally {
+      // The canvas owns the drawn pixels; the source need not stay live
+      // while WebView encodes and stores the smaller backdrop.
+      bitmap.close();
+    }
     const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.86));
     if (!blob) throw new Error(invalid);
     return blob;
   } finally {
-    bitmap.close();
+    canvas.width = 0;
+    canvas.height = 0;
   }
 }
 
