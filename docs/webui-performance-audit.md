@@ -189,3 +189,17 @@ The browser regression imports PNG and WebP with alpha and downscaling. It
 checks the header read, resource cleanup and byte-for-byte parity with the
 original drawing and encoding path. This is an import optimization, not an
 FPS or peak-RAM measurement.
+
+### Sparse Status refreshes
+
+Two disjoint updates (boot attempts and disk usage) used to parse everything between the
+changed cards, even though the KPI cards stayed identical. Inspired by DOM reuse in
+[Lit](https://lit.dev/docs/templates/directives/#repeat) and
+[morphdom](https://github.com/patrick-steele-idem/morphdom), Kagami's existing renderer
+now leaves sufficiently large stable islands out of template parsing. It retains the
+existing fallback for insertions, reorders, and browser parser normalization. No new
+runtime dependency is required.
+
+In a headless Chromium fixture, the unchanged metrics block was parsed once before
+and zero times after. The test counts parsed elements, not elapsed milliseconds or
+Android frame rate.

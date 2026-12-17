@@ -235,6 +235,51 @@ function morphChildren(parent, desired, first = parent.firstChild, stop = null) 
   }
   while (cursor && cursor !== stop) { const next = cursor.nextSibling; cursor.remove(); cursor = next; }
 }
+// For sparse telemetry updates, skip large stable islands between changes.
+// Only reconcile positionally after the browser confirms the changed roots
+// still match. Insertions, moves and parser normalization use the regular diff.
+function patchSparseRegions(element, before, after, start, end) {
+  if (before.length !== after.length) return false;
+  const spans = [];
+  let from = start, last = start;
+  for (let index = start + 1; index < end; index++) {
+    if (before[index] === after[index]) continue;
+    let gap = 0;
+    for (let stable = last + 1; stable < index; stable++) {
+      if (after[stable].startsWith('<')) gap += after[stable].length;
+    }
+    if (gap >= 384) {
+      spans.push([from, last + 1]);
+      if (spans.length >= 4) return false;
+      from = index;
+    }
+    last = index;
+  }
+  if (!spans.length) return false;
+  spans.push([from, end]);
+  let expected = 0;
+  let markup = '';
+  for (const [left, right] of spans) {
+    // Avoid joining loose text at span boundaries into a single DOM node.
+    if (!after[left].startsWith('<') || !after[right - 1].startsWith('<')) return false;
+    markup += after.slice(left, right).join('');
+    expected += right - left;
+  }
+  const template = document.createElement('template');
+  template.innerHTML = markup;
+  if (template.content.childNodes.length !== expected) return false;
+  const updates = [];
+  let next = template.content.firstChild;
+  for (const [left, right] of spans) {
+    for (let index = left; index < right; index++, next = next.nextSibling) {
+      const current = element.childNodes[index];
+      if (!sameKind(current, next)) return false;
+      if (before[index] !== after[index]) updates.push([current, next]);
+    }
+  }
+  for (const [current, next] of updates) reconcile(current, next);
+  return true;
+}
 export function invalidatePatchedHtml(element) {
   clearRendered(element);
 }
@@ -250,7 +295,9 @@ export function patchHtml(element, markup, skipUnchanged = false) {
     while (prefix < max && before[prefix] === chunks[prefix]) prefix++;
     let suffix = 0;
     while (suffix < max - prefix && before[before.length - 1 - suffix] === chunks[chunks.length - 1 - suffix]) suffix++;
-    if (prefix + suffix > 0) {
+    if (patchSparseRegions(element, before, chunks, prefix, chunks.length - suffix)) {
+      patched = true;
+    } else if (prefix + suffix > 0) {
       // Only the changed middle region is parsed. Unchanged top-level sections
       // keep their DOM nodes without a template parse, attribute sync or walk.
       const middle = chunks.slice(prefix, chunks.length - suffix).join('');

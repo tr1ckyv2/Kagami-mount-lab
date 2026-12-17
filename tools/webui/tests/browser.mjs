@@ -170,6 +170,43 @@ try {
   const { chromium } = await loadPlaywright();
   browser = await chromium.launch({ headless: true, ...(process.env.KAGAMI_BROWSER_EXECUTABLE_PATH ? { executablePath: process.env.KAGAMI_BROWSER_EXECUTABLE_PATH } : {}) });
   for (const project of projects) {
+    await runCase(project, "status-sparse-refresh-keeps-stable-cards-out-of-parser", async page => {
+      await page.locator('[data-key="storage"] progress[value="13"]').waitFor({ state: "attached" });
+      await page.waitForFunction(() => !document.querySelector('[data-action="refresh"]').disabled);
+      await page.evaluate(() => {
+        const fixture = window.__kagamiFixture;
+        fixture.recovery.boot_attempts = 2;
+        fixture.storage.percent = 44;
+        document.querySelector('[data-key="status-technical"]').open = true;
+        const original = Object.getOwnPropertyDescriptor(Element.prototype, "innerHTML");
+        window.__stableMetrics = document.querySelector('[data-key="metrics"]');
+        window.__statusTemplateNodes = 0;
+        window.__statusParsedMetrics = 0;
+        Object.defineProperty(Element.prototype, "innerHTML", {
+          ...original,
+          set(markup) {
+            original.set.call(this, markup);
+            if (this.tagName !== "TEMPLATE") return;
+            window.__statusTemplateNodes += this.content.querySelectorAll("*").length;
+            if (this.content.querySelector('[data-key="metrics"]')) window.__statusParsedMetrics++;
+          },
+        });
+      });
+      await page.locator(selector("refresh")).click();
+      await page.locator('[data-key="storage"] progress[value="44"]').waitFor({ state: "attached" });
+      assert.match(await page.locator('[data-key="boot-protection"]').textContent(), /2 \/ 3/);
+      const evidence = await page.evaluate(() => ({
+        nodes: window.__statusTemplateNodes,
+        parsedMetrics: window.__statusParsedMetrics,
+        same: window.__stableMetrics === document.querySelector('[data-key="metrics"]'),
+        detailsOpen: document.querySelector('[data-key="status-technical"]').open,
+      }));
+      console.log("STATUS REFRESH", project, JSON.stringify(evidence));
+      assert.ok(evidence.nodes > 0, "Changed telemetry must still render");
+      assert.equal(evidence.same, true);
+      assert.equal(evidence.detailsOpen, true);
+      assert.equal(evidence.parsedMetrics, 0, "An unchanged metrics card should not be parsed");
+    });
     await runCase(project, "glass-card-surfaces", async (page) => {
       async function checkSurface(selector, referenceSelector) {
         const card = page.locator(selector);

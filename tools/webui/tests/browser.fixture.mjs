@@ -38,6 +38,7 @@ export function installHostFixture(options = {}) {
     hosts: { mode: "off", domains: "", live: "not_prepared", prepared: "-", mounted: "-", ...options.hosts },
     dns: { profile: "off", custom: ["", ""], boot: "inactive", connection: "disconnected" },
     logs: "[INFO] Kagami fixture ready\n[WARN] Fixture warning\n[ERROR] Fixture failure detail\n",
+    storage: { size: "2.0G", used: "256M", avail: "1.7G", percent: 13, mode: "ext4" },
     recovery: { boot_attempts: 0, max_attempts: 3, mounting_disabled: Boolean(options.mountingDisabled) },
     evasion: options.evasion ? JSON.parse(JSON.stringify(options.evasion)) : { camo_rules: [], property_rules: [], whiteouts: [] },
     lkm: { loaded: true, builtin: false, autoload: false, kmi_override: "", detected_kmi: "android14-6.1", asset: "kasumi-android14-6.1.ko", last_error: "", unload: { allowed: true, can_unload: true, reason: "" } },
@@ -208,7 +209,7 @@ export function installHostFixture(options = {}) {
       });
       return json({ available: fixture.system.kasumi_available, installed_mask: 0, enabled_mask: 0, features });
     }
-    if (verb === "api storage") return json({ size: "2.0G", used: "256M", avail: "1.7G", percent: 13, mode: "ext4" });
+    if (verb === "api storage") return json(fixture.storage);
     if (verb === "api lkm") return json(fixture.lkm);
     if (verb === "recovery status") return json(fixture.recovery);
     if (verb === "recovery reset") { fixture.recovery.boot_attempts = 0; fixture.recovery.mounting_disabled = false; return json({ ok: true, action: "reset" }); }
