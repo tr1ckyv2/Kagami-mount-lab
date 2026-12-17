@@ -44,8 +44,15 @@ def validate(archive, release=False, no_lkm=False):
         required = set(REQUIRED)
         if no_lkm:
             required.discard("licenses/lkmloader-MIT.txt")
-            if "lkmloader" in files or any(name.startswith("kasumi/") for name in files):
-                raise ValueError("no-LKM package contains LKM files")
+            blocked = sorted(
+                name for name in names
+                if name == "kasumi" or name.startswith("kasumi/")
+                or "lkmloader" in name.split("/")
+                or name.endswith(".ko")
+                or name == "licenses/lkmloader-MIT.txt"
+            )
+            if blocked:
+                raise ValueError("no-LKM package contains LKM entries: " + ", ".join(blocked))
         if missing := required - files:
             raise ValueError(f"missing package files: {', '.join(sorted(missing))}")
         if any(names[name].file_size == 0 for name in required):
@@ -63,7 +70,9 @@ def validate(archive, release=False, no_lkm=False):
             raise ValueError("incomplete module metadata")
         if keys["id"] != "kagami_mount_lab":
             raise ValueError("unexpected module ID")
-        if release and not no_lkm:
+        if release and no_lkm:
+            raise ValueError("--release cannot be combined with --no-lkm")
+        if release:
             required = {"kasumi/KASUMI-NOTICE", "kasumi/KASUMI-LICENSE-GPL-2.0"}
             for kmi in KMIS:
                 required.add(f"kasumi/{kmi}_arm64_kasumi_next_lkm.ko")

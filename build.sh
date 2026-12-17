@@ -85,18 +85,6 @@ check_deps() {
     print_success "All dependencies found (cmake, ninja)"
 }
 
-check_lkm_deps() {
-    if [ "$USE_DDK" -eq 1 ]; then
-        command -v ddk &> /dev/null || { print_error "ddk is required with --ddk"; exit 1; }
-        return 0
-    fi
-    command -v make &> /dev/null || { print_error "make is required for Kasumi LKM builds"; exit 1; }
-    if [ -z "${KDIR:-}" ] || [ ! -f "${KDIR}/Makefile" ]; then
-        print_error "KDIR must point to a prepared Android kernel/DDK tree for Kasumi LKM builds"
-        exit 1
-    fi
-}
-
 # Bundle readable sources into the three-file WebUI distribution.
 build_webui() {
     [[ $NO_WEBUI -eq 1 ]] && return 0
@@ -110,21 +98,6 @@ build_webui() {
     print_success "WebUI bundled into build/webui"
 }
 
-# Build and stage a KMI-tagged Kasumi API 20 asset. The helper copies the
-# Kasumi source into build/ first, so an external checkout stays untouched.
-build_kasumi_lkm() {
-    check_lkm_deps
-    if [ -z "${KASUMI_KMI}" ]; then
-        print_error "Kasumi LKM builds require --kmi <androidNN-x.y>"
-        exit 1
-    fi
-    local args=(--kmi "${KASUMI_KMI}" --out "${PROJECT_ROOT}/module/kasumi")
-    [ -n "${KASUMI_SOURCE}" ] && args+=(--source "${KASUMI_SOURCE}")
-    [ "$USE_DDK" -eq 1 ] && args+=(--ddk)
-    print_info "Building Kasumi API 20 LKM for ${KASUMI_KMI}..."
-    "${PROJECT_ROOT}/scripts/build-kasumi-lkm.sh" "${args[@]}"
-}
-
 # Configure and build kagamid for a specific architecture
 build_arch() {
     local ARCH=$1
@@ -135,7 +108,6 @@ build_arch() {
     print_info "Building kagamid for ${ARCH}..."
     mkdir -p "${BUILD_SUBDIR}" "${OUT_DIR}"
 
-    print_info "Kasumi LKM bundle: $([[ $BUNDLE_LKM -eq 1 ]] && echo enabled || echo disabled)"
     cmake -B "${BUILD_SUBDIR}" \
         -G Ninja \
         -DCMAKE_TOOLCHAIN_FILE="${ANDROID_NDK}/build/cmake/android.toolchain.cmake" \
@@ -143,33 +115,17 @@ build_arch() {
         -DANDROID_PLATFORM=android-26 \
         -DCMAKE_BUILD_TYPE=Release \
         -DKAGAMI_PACKAGE_WEBUI="${PACKAGE_WEBUI}" \
-        -DKAGAMI_BUNDLE_LKM="$([[ $BUNDLE_LKM -eq 1 ]] && echo ON || echo OFF)" \
         ${VERBOSE} \
         "${PROJECT_ROOT}"
-    local TARGETS=(kagamid)
-    if [ "$BUNDLE_LKM" -eq 1 ]; then
-        TARGETS+=(lkmloader)
-    fi
-    cmake --build "${BUILD_SUBDIR}" --target "${TARGETS[@]}"
+    cmake --build "${BUILD_SUBDIR}" --target kagamid
 
     local BIN="${BUILD_SUBDIR}/kagamid-${ARCH}"
-    local LOADER="${BUILD_SUBDIR}/third_party/lkmloader/lkmloader"
     if [ -f "$BIN" ]; then
         cp "$BIN" "${OUT_DIR}/"
         print_success "Built kagamid-${ARCH} ($(du -h "$BIN" | cut -f1))"
     else
         print_error "Binary kagamid-${ARCH} not found!"
         exit 1
-    fi
-    if [ "$BUNDLE_LKM" -eq 1 ]; then
-        if [ ! -f "$LOADER" ]; then
-            print_error "Binary lkmloader not found!"
-            exit 1
-        fi
-        cp "$LOADER" "${OUT_DIR}/"
-        print_success "Built lkmloader ($(du -h "$LOADER" | cut -f1))"
-    else
-        print_info "Skipped lkmloader (built-in Kasumi package)"
     fi
 }
 
@@ -210,25 +166,10 @@ stamp_module_prop() {
 COMMAND="${1:-package}"
 shift || true
 NO_WEBUI=0
-BUILD_LKM=0
-BUNDLE_LKM=0
-USE_DDK=0
-KASUMI_SOURCE="${KASUMI_DIR:-}"
-KASUMI_KMI="${KASUMI_KMI:-}"
 VERBOSE=""
 while [[ $# -gt 0 ]]; do
     case $1 in
         --no-webui) NO_WEBUI=1; shift ;;
-        --with-lkm) BUILD_LKM=1; BUNDLE_LKM=1; shift ;;
-        --ddk) USE_DDK=1; shift ;;
-        --kasumi-dir)
-            [ $# -ge 2 ] || { print_error "--kasumi-dir requires a path"; exit 1; }
-            KASUMI_SOURCE="$2"; shift 2
-            ;;
-        --kmi)
-            [ $# -ge 2 ] || { print_error "--kmi requires an Android KMI tag"; exit 1; }
-            KASUMI_KMI="$2"; shift 2
-            ;;
         --verbose|-v) VERBOSE="--log-level=VERBOSE"; shift ;;
         *) shift ;;
     esac
@@ -243,7 +184,6 @@ echo ""
 
 case $COMMAND in
     arm64|package) check_deps; find_ndk ;;
-    lkm) check_lkm_deps ;;
 esac
 
 case $COMMAND in
@@ -263,9 +203,6 @@ case $COMMAND in
     arm64)
         build_arch "arm64-v8a"
         ;;
-    lkm)
-        build_kasumi_lkm
-        ;;
     version)
         compute_version
         print_info "Version: ${VERSION_NAME} (versionCode=${VERSION_CODE})"
@@ -273,7 +210,6 @@ case $COMMAND in
     package)
         compute_version
         stamp_module_prop
-        [ "$BUILD_LKM" -eq 1 ] && build_kasumi_lkm
         build_arch "arm64-v8a"
         print_info "Packaging (cmake)..."
         cmake --build "${BUILD_DIR}/arm64-v8a" --target package
@@ -282,8 +218,7 @@ case $COMMAND in
         rm -rf "${BUILD_DIR}"; print_success "Cleaned."
         ;;
     *)
-        echo "Usage: $0 {init|webui|native-check|arm64|lkm|version|package|clean} [--no-webui] [--with-lkm --ddk --kasumi-dir DIR --kmi androidNN-x.y] [--verbose]"
-        echo "This branch packages built-in Kasumi by default; --with-lkm adds lkmloader and LKM assets."
+        echo "Usage: $0 {init|webui|native-check|arm64|version|package|clean} [--no-webui] [--verbose]"
         exit 1
         ;;
 esac

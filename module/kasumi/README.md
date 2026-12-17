@@ -10,16 +10,11 @@ Kagami packages or loads.
 For a prepared Android kernel/DDK tree:
 
 ```sh
-./build.sh lkm --ddk \
-  --kasumi-dir /path/to/Kasumi --kmi android15-6.6
+scripts/build-kasumi-lkm.sh --ddk \
+  --source /path/to/Kasumi --kmi android15-6.6
 ```
 
-To include that asset in a module ZIP in the same command:
-
-```sh
-./build.sh package --with-lkm --ddk \
-  --kasumi-dir /path/to/Kasumi --kmi android15-6.6
-```
+This branch does not package LKM assets into the module ZIP.
 
 The helper copies the Kasumi source into Kagami's ignored `build/` directory,
 so it never creates generated objects in your Kasumi checkout. Kagami discovers

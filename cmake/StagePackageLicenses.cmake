@@ -11,10 +11,6 @@ function(stage_license source destination)
 endfunction()
 
 stage_license("${SOURCE_ROOT}/LICENSE" "${PACKAGE_ROOT}/LICENSE")
-if(NOT DEFINED INCLUDE_LKM OR INCLUDE_LKM)
-    stage_license("${SOURCE_ROOT}/third_party/lkmloader/LICENSE"
-                  "${PACKAGE_ROOT}/licenses/lkmloader-MIT.txt")
-endif()
 if(INCLUDE_WEBUI)
     foreach(name IN ITEMS webui material lit tslib lucide)
         stage_license("${SOURCE_ROOT}/webui/assets/LICENSE.${name}"

@@ -22,6 +22,12 @@ if args[0] == "prepare":
     sys.exit(int(os.environ.get("KAGAMI_TEST_PREPARE_EXIT", "0")))
 if args[:2] == ["config", "gen"]:
     Path(args[3]).write_text("default config\n", encoding="utf-8")
+if args[:2] == ["lkm", "set-autoload"]:
+    config = os.environ.get("KAGAMI_TEST_CONFIG")
+    if config and Path(config).is_file():
+        path = Path(config)
+        path.write_text(path.read_text(encoding="utf-8").replace(
+            '"lkm_autoload": true', '"lkm_autoload": false'), encoding="utf-8")
 """
 
 
@@ -201,11 +207,25 @@ def main():
             return result.returncode, recorded
 
         adb = root / "adb"
+        env["KAGAMI_TEST_CONFIG"] = str(adb / "kagami_mount_lab" / "config.json")
         installer = module / "installer.sh"
         installer.write_text('abort() { echo "$*"; exit 1; }\nui_print() { echo "$*"; }\n'
                              'getprop() { echo arm64-v8a; }\n' +
                              (source / "customize.sh").read_text().replace("/data/adb", str(adb)))
-        (module / "lkmloader").touch()
+        for invalid in ("lkmloader", "nested/lkmloader", "nested/old.ko"):
+            target = module / invalid
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text("stub", encoding="utf-8")
+            status, recorded = run("installer.sh", MODPATH=str(module))
+            assert status and not recorded
+            target.unlink()
+            if target.parent != module:
+                target.parent.rmdir()
+        (module / "kasumi").mkdir()
+        (module / "kasumi" / "old.ko").write_text("stub", encoding="utf-8")
+        status, recorded = run("installer.sh", MODPATH=str(module))
+        assert status and not recorded
+        shutil.rmtree(module / "kasumi")
         legacy_data = adb / "kagami"
         legacy_data.mkdir(parents=True)
         (legacy_data / "config.json").write_text("old settings")
@@ -223,6 +243,21 @@ def main():
         fresh_config.write_text("my settings")
         status, recorded = run("installer.sh", MODPATH=str(module))
         assert status == 0 and fresh_config.read_text() == "my settings"
+
+        base = adb / "kagami_mount_lab"
+        (base / "run").mkdir(parents=True, exist_ok=True)
+        stale_files = [base / "lkm_autoload", base / "lkm_kmi_override",
+                       base / "run" / "kasumi_next_lkm.owner"]
+        for stale_file in stale_files:
+            stale_file.write_text("stale", encoding="utf-8")
+        (base / "kasumi").mkdir()
+        (base / "kasumi" / "old.ko").write_text("stub", encoding="utf-8")
+        fresh_config.write_text('{\n  "lkm_autoload": true\n}\n', encoding="utf-8")
+        status, recorded = run("installer.sh", MODPATH=str(module))
+        assert status == 0
+        assert all(not path.exists() for path in stale_files)
+        assert not (base / "kasumi").exists()
+        assert '"lkm_autoload": false' in fresh_config.read_text(encoding="utf-8")
 
         status, recorded = run("late-load.sh", KSU_LATE_LOAD="1")
         assert status == 0

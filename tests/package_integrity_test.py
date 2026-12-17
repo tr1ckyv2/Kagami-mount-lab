@@ -21,10 +21,7 @@ class PackageIntegrityTest(unittest.TestCase):
             root = Path(directory) / "source with spaces"
             assets = root / "webui/assets"
             assets.mkdir(parents=True)
-            loader = root / "third_party/lkmloader"
-            loader.mkdir(parents=True)
             (root / "LICENSE").write_bytes(b"Kagami license\n")
-            (loader / "LICENSE").write_bytes(b"loader license\n")
             for name in ("webui", "material", "lit", "tslib", "lucide"):
                 (assets / f"LICENSE.{name}").write_text(f"{name} license\n")
 
@@ -36,11 +33,11 @@ class PackageIntegrityTest(unittest.TestCase):
             package = Path(directory) / "package with spaces"
             result = stage(package, "ON")
             self.assertEqual(result.returncode, 0, result.stderr)
+            staged = check.LICENSE_FILES - {"licenses/lkmloader-MIT.txt"}
             self.assertEqual({p.relative_to(package).as_posix() for p in package.rglob("*") if p.is_file()},
-                             check.LICENSE_FILES)
+                             staged)
             self.assertEqual((package / "LICENSE").read_bytes(), (root / "LICENSE").read_bytes())
-            self.assertEqual((package / "licenses/lkmloader-MIT.txt").read_bytes(),
-                             (loader / "LICENSE").read_bytes())
+            self.assertFalse((package / "licenses/lkmloader-MIT.txt").exists())
             for source in assets.iterdir():
                 self.assertEqual((package / "licenses/webui" / source.name).read_bytes(),
                                  source.read_bytes())
@@ -49,7 +46,7 @@ class PackageIntegrityTest(unittest.TestCase):
                            cwd=package, check=True)
             with zipfile.ZipFile(archive_path) as archive:
                 contents = {name.removeprefix("./"): name for name in archive.namelist()}
-                for path in check.LICENSE_FILES:
+                for path in staged:
                     self.assertEqual(archive.read(contents[path]), (package / path).read_bytes())
             (assets / "LICENSE.webui").write_bytes(b"")
             self.assertNotEqual(stage(package, "ON").returncode, 0)
@@ -128,6 +125,22 @@ class PackageIntegrityTest(unittest.TestCase):
                 write(files, ("module.prop", b"duplicate"))
             with self.assertRaises(ValueError):
                 check.validate(path)
+
+            no_lkm = {name: value for name, value in files.items()
+                      if name not in ("lkmloader", "licenses/lkmloader-MIT.txt")}
+            write(no_lkm)
+            check.validate(path, no_lkm=True)
+            with self.assertRaisesRegex(ValueError, "missing package files"):
+                check.validate(path)
+            with self.assertRaisesRegex(ValueError, "--release cannot be combined with --no-lkm"):
+                check.validate(path, release=True, no_lkm=True)
+            for blocked in ("android16-6.12_arm64_kasumi_next_lkm.ko", "lib/kasumi_next_lkm.ko",
+                            "kasumi", "kasumi/README.md", "bin/lkmloader", "lkmloader",
+                            "licenses/lkmloader-MIT.txt"):
+                with self.subTest(blocked=blocked):
+                    write({**no_lkm, blocked: b"x"})
+                    with self.assertRaisesRegex(ValueError, "no-LKM package contains LKM entries"):
+                        check.validate(path, no_lkm=True)
 
 
 if __name__ == "__main__":

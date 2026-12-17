@@ -2,6 +2,10 @@
 
 ui_print "- Installing Kagami Mount Lab"
 
+if [ -e "$MODPATH/kasumi" ] || [ -n "$(find "$MODPATH" -type f \( -name 'lkmloader' -o -name '*.ko' \) 2>/dev/null)" ]; then
+    abort "! This built-in Kasumi package must not contain lkmloader or .ko files."
+fi
+
 for legacy in /data/adb/modules/kagami /data/adb/modules_update/kagami; do
     if [ -e "$legacy" ] || [ -L "$legacy" ]; then
         abort "! Kagami (id=kagami) is installed or pending. Uninstall it, reboot, then install Kagami Mount Lab."
@@ -38,6 +42,15 @@ mkdir -p "$BASE_DIR"
 if [ ! -f "$BASE_DIR/config.json" ]; then
     "$MODPATH/kagamid" config gen -o "$BASE_DIR/config.json" || abort "! Failed to generate config"
 fi
+
+# This package has no LKM support. Clear state left by an LKM-based install.
+for stale in lkm_autoload lkm_kmi_override run/kasumi_next_lkm.owner; do
+    rm -f "$BASE_DIR/$stale" || abort "! Failed to remove old LKM state: $stale"
+done
+if [ -e "$BASE_DIR/kasumi" ] || [ -L "$BASE_DIR/kasumi" ]; then
+    rm -rf "$BASE_DIR/kasumi" || abort "! Failed to remove old Kasumi LKM assets"
+fi
+"$MODPATH/kagamid" lkm set-autoload off >/dev/null 2>&1 || true
 
 # Remove only aliases left by the old standalone module.
 for link in /data/adb/ksu/bin/kagamid /data/adb/ap/bin/kagamid; do
