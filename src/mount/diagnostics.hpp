@@ -11,8 +11,16 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#if defined(KAGAMI_RUST_CONFLICT_SCAN)
+#include "mount/rust_conflict_scan.hpp"
+#endif
 
 namespace kagami::mount::diagnostics {
+#if defined(KAGAMI_RUST_CONFLICT_SCAN)
+struct LiveCounts;
+extern "C" void kagami_observe_mount_count(LiveCounts*, RustConflictBytes target,
+                                           RustConflictBytes kind) noexcept;
+#endif
 
 // Counts entries in the current mount table, not files delivered by a directory
 // mount and not Kasumi mappings. A failed stat is visible as an unknown type.
@@ -25,6 +33,9 @@ struct LiveCounts {
     std::size_t tmpfs = 0;
 
     void observe(std::string_view target, std::string_view type) noexcept {
+#if defined(KAGAMI_RUST_CONFLICT_SCAN)
+        kagami_observe_mount_count(this, conflict_bytes(target), conflict_bytes(type));
+#else
         ++total;
         if (type == "overlay")
             ++overlay;
@@ -47,8 +58,11 @@ struct LiveCounts {
         } else {
             ++unclassified;
         }
+#endif
     }
 };
+
+static_assert(sizeof(LiveCounts) == 6 * sizeof(std::size_t), "LiveCounts FFI layout");
 
 struct MountStage {
     std::string result;

@@ -216,3 +216,16 @@ c++ -O2 -std=c++17 -DKAGAMI_RUST_BOOT_TIMING=1 -Iinclude -Isrc \
 rustc --edition 2021 "$p/test_boot_status.rs" -o /tmp/test-boot-status
 /tmp/test-boot-status /tmp/boot-status-native /tmp/boot-status-rust
 ```
+
+### Mount status counts
+
+With the existing native Rust archive selected, the status command uses
+Rust to classify and count each already-selected ordinary mount table row.
+The selection of owned rows, mount operations, and report fields are unchanged.
+The classifier uses non-following metadata checks and never opens payloads.
+
+The standalone `live_counts_fixture.cpp` can be compiled with
+`c++ -std=c++17 -Isrc` for the native path. For the Rust path, add
+`-DKAGAMI_RUST_CONFLICT_SCAN=1`, link the matching archive and pass
+`-ldl -lm -pthread`. Run each binary with its own empty temporary directory
+and compare stdout; the fixture creates only synthetic files and symlinks.

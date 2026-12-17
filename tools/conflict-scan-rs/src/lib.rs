@@ -5,6 +5,7 @@ mod backend_preview;
 mod boot_status;
 mod boot_timing;
 mod cleanup_preview;
+mod live_counts;
 mod log_rotation;
 mod module_metadata;
 mod partition_discovery;
