@@ -51,8 +51,8 @@ bool ModuleScanner::read_properties(int fd, ModuleProperties& props, int& error)
     const auto view = [](RustConflictBytes field) {
         return field.len ? std::string_view(field.data, field.len) : std::string_view{};
     };
-    props = {view(fields.name), view(fields.version), view(fields.author),
-             view(fields.description), fields.name.data != nullptr};
+    props = {view(fields.name), view(fields.version), view(fields.author), view(fields.description),
+             fields.name.data != nullptr};
 #else
     // Opening a FIFO for reading must not block discovery before fstat.
     const posix::Fd file(openat(fd, "module.prop", O_RDONLY | O_CLOEXEC | O_NONBLOCK));

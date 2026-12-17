@@ -21,8 +21,7 @@ struct BootTiming {
     std::uint32_t scan = 0;
 };
 
-inline BootTiming read_boot_timing_native(const std::filesystem::path& run,
-                                          std::string_view boot) {
+inline BootTiming read_boot_timing_native(const std::filesystem::path& run, std::string_view boot) {
     std::ifstream phases(run / "mount-times");
     const auto times = read_timing<3>(phases, boot);
     if (!times) {
@@ -34,7 +33,8 @@ inline BootTiming read_boot_timing_native(const std::filesystem::path& run,
 }
 
 #if defined(KAGAMI_RUST_BOOT_TIMING)
-extern "C" BootTiming kagami_read_boot_timing(RustConflictBytes run, RustConflictBytes boot) noexcept;
+extern "C" BootTiming kagami_read_boot_timing(RustConflictBytes run,
+                                              RustConflictBytes boot) noexcept;
 #endif
 
 inline BootTiming read_boot_timing(const std::filesystem::path& run, std::string_view boot) {

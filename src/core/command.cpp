@@ -390,8 +390,8 @@ int print_storage_json(output::Context& destination) {
         destination.error = ENOBUFS;
         return 1;
     }
-    output::out(destination, "\",\"percent\":", static_cast<int>(numbers.percent), ",\"mode\":", bounded::quoted(mode),
-                "}\n");
+    output::out(destination, "\",\"percent\":", static_cast<int>(numbers.percent),
+                ",\"mode\":", bounded::quoted(mode), "}\n");
     return 0;
 }
 
@@ -2217,8 +2217,8 @@ int handle_module(output::Context& destination, Arguments args) {
         std::vector<mount::RustConflictRoot> rust_roots;
         rust_roots.reserve(modules.size());
         for (const auto& module : modules) {
-            rust_roots.push_back({mount::conflict_bytes(module.id),
-                                  mount::conflict_bytes(module.path.native())});
+            rust_roots.push_back(
+                {mount::conflict_bytes(module.id), mount::conflict_bytes(module.path.native())});
         }
         std::vector<mount::RustConflictBytes> rust_parts;
         rust_parts.reserve(parts.size());
@@ -2226,7 +2226,8 @@ int handle_module(output::Context& destination, Arguments args) {
             rust_parts.push_back(mount::conflict_bytes(std::string_view(part)));
         }
         const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
-            deadline - std::chrono::steady_clock::now()).count();
+                                   deadline - std::chrono::steady_clock::now())
+                                   .count();
         if (remaining <= 0) {
             return timed_out();
         }

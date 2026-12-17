@@ -2,10 +2,10 @@
 #include "core/storage_summary.hpp"
 #include "mount/storage_capacity.hpp"
 
+#include <sys/statvfs.h>
 #include <cassert>
 #include <cstddef>
 #include <initializer_list>
-#include <sys/statvfs.h>
 
 using kagami::storage_summary::Numbers;
 
@@ -16,7 +16,7 @@ static_assert(offsetof(Numbers, measured) == 28);
 int main() {
     // The host fixture only reads the already-mounted filesystem counters.
     for (const char* path : {"/proc", "/sys", "/dev/shm", "/proc/qa-no-such-storage-path"}) {
-        struct statvfs stats {};
+        struct statvfs stats{};
         const auto status = statvfs(path, &stats);
         const auto actual = kagami::storage_summary::read(path);
         assert(actual.measured == static_cast<std::uint32_t>(status == 0));

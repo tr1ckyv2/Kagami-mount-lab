@@ -63,8 +63,8 @@ bool discover_module_partitions(const fs::path& modules, const fs::path& system_
     std::vector<RustPartitionMount> observations;
     observations.reserve(mounts.size());
     for (const auto& mount : mounts) {
-        observations.push_back({conflict_bytes(mount.root), conflict_bytes(mount.path),
-                                conflict_bytes(mount.source)});
+        observations.push_back(
+            {conflict_bytes(mount.root), conflict_bytes(mount.path), conflict_bytes(mount.source)});
     }
     std::vector<RustConflictBytes> active;
     active.reserve(runtime.modules.size());
@@ -80,9 +80,8 @@ bool discover_module_partitions(const fs::path& modules, const fs::path& system_
     }
     PartitionScan scanned;
     const int code = kagami_discover_readonly_partitions(
-        conflict_bytes(modules.native()), conflict_bytes(system_root.native()),
-        observations.data(), observations.size(), active.data(), active.size(),
-        wanted.data(), wanted.size(),
+        conflict_bytes(modules.native()), conflict_bytes(system_root.native()), observations.data(),
+        observations.size(), active.data(), active.size(), wanted.data(), wanted.size(),
         [](void* context, const char* bytes, std::size_t count, std::uint8_t invalid) {
             auto& result = *static_cast<PartitionScan*>(context);
             auto& output = invalid == 0 ? result.discovered : result.invalid;
@@ -90,7 +89,8 @@ bool discover_module_partitions(const fs::path& modules, const fs::path& system_
         },
         &scanned);
     if (code) {
-        error = "partition scan failed: " + std::error_code(code, std::generic_category()).message();
+        error =
+            "partition scan failed: " + std::error_code(code, std::generic_category()).message();
         return false;
     }
     result = std::move(scanned);

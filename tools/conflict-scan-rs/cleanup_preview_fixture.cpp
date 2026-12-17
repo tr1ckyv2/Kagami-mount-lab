@@ -12,17 +12,19 @@ int main() {
     using Sample = std::tuple<std::string, std::uint64_t, std::uint64_t, std::uint64_t>;
     const std::string header = "KAGAMI_MOUNTS_V2 current\n";
     std::vector<std::string> cases = {
-        "", header, "KAGAMI_MOUNTS_V2 prior\n1 2 3 \"/sample\"\n",
+        "",
+        header,
+        "KAGAMI_MOUNTS_V2 prior\n1 2 3 \"/sample\"\n",
         header + "1 2 3 \"/sample\"",
         header + "1 2 3 \"/sample\"\n2 0 3 \"/another\"\n",
         header + "1 2 3 \"/sample\"\n2 3 4 \"/sam\\ple\"\n",
         header + std::string("1 2 3 \"/\xff\"\n"),
         header + std::string("1 2 3 \"/a") + '\0' + "b\"\n",
     };
-    for (const auto* number : {"1", "+1", "01", "0", "-1", "18446744073709551615",
-                               "18446744073709551616", "1x"}) {
-        for (const auto* path : {"/valid", "/a b", "/quoted\\\"name", "/a\\\\b", "/../a",
-                                 "/x/..", "/./", "/x/", "/a//b", "not-absolute"}) {
+    for (const auto* number :
+         {"1", "+1", "01", "0", "-1", "18446744073709551615", "18446744073709551616", "1x"}) {
+        for (const auto* path : {"/valid", "/a b", "/quoted\\\"name", "/a\\\\b", "/../a", "/x/..",
+                                 "/./", "/x/", "/a//b", "not-absolute"}) {
             for (const auto* separator : {" ", "\t", "\v"}) {
                 cases.push_back(header + number + separator + "2 3 \"" + path + "\"\r\n");
             }

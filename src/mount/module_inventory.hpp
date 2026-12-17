@@ -40,7 +40,8 @@ public:
             runtime_count,
             [](void* context, const char* raw, std::size_t size, std::size_t count) -> int {
                 auto& receiver = *static_cast<Capture*>(context);
-                return receiver.destination.install_inventory(raw, size, count, receiver.runtime_count);
+                return receiver.destination.install_inventory(raw, size, count,
+                                                              receiver.runtime_count);
             },
             &capture);
         return error == 0;
@@ -152,7 +153,8 @@ private:
                 return EINVAL;
             }
             const auto length = static_cast<std::size_t>(terminator - position);
-            entries_[count_++] = {Argument(std::string_view(position, length)), false, marker == '1'};
+            entries_[count_++] = {Argument(std::string_view(position, length)), false,
+                                  marker == '1'};
             position += length + 1;
         }
         return count_ == names ? 0 : EINVAL;

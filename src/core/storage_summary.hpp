@@ -23,7 +23,7 @@ inline Numbers read(const char* target) noexcept {
 #if defined(KAGAMI_RUST_STORAGE_SUMMARY)
     return kagami_read_storage_numbers(target);
 #else
-    struct statvfs stats {};
+    struct statvfs stats{};
     if (statvfs(target, &stats) != 0) {
         return {};
     }

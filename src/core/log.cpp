@@ -82,7 +82,7 @@ bool prepare_locked(const std::string& path, const std::string& boot, std::strin
     }
     int fd = -1;
     const int result = kagami_prepare_diagnostic_log(mount::conflict_bytes(path),
-                                                       mount::conflict_bytes(boot), &fd);
+                                                     mount::conflict_bytes(boot), &fd);
     if (result != 0) {
         errno = result;
         return false;

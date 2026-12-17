@@ -16,7 +16,8 @@ int main(int argc, char** argv) {
             std::cerr << error << '\n';
             return 1;
         }
-        if (!index.append_runtime("observed") || !index.append_runtime("both")) return 2;
+        if (!index.append_runtime("observed") || !index.append_runtime("both"))
+            return 2;
         index.sort();
         for (const auto& item : index) {
             std::cout << (item.staged ? '1' : '0') << item.id.c_str() << '\n';

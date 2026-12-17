@@ -57,9 +57,11 @@ struct RustBackendPreview {
     std::uint32_t backend;
     std::uint32_t reason;
 };
-extern "C" RustBackendPreview kagami_explain_ordinary_backend(
-    std::uint32_t selected, std::uint32_t fallback, std::uint32_t draft,
-    std::uint32_t global_override, std::uint32_t flags) noexcept;
+extern "C" RustBackendPreview kagami_explain_ordinary_backend(std::uint32_t selected,
+                                                              std::uint32_t fallback,
+                                                              std::uint32_t draft,
+                                                              std::uint32_t global_override,
+                                                              std::uint32_t flags) noexcept;
 #endif
 
 inline BackendPreview explain_backend_selected(const BackendPlan& plan, const ModuleFacts& facts,
@@ -68,10 +70,11 @@ inline BackendPreview explain_backend_selected(const BackendPlan& plan, const Mo
 #if defined(KAGAMI_RUST_BACKEND_PREVIEW)
     constexpr std::array<std::string_view, 4> inputs = {"none", "overlay", "magic", "auto"};
     constexpr std::array<std::string_view, 5> backends = {"none", "overlay", "magic", "native",
-                                                         "unknown"};
+                                                          "unknown"};
     constexpr std::array<std::string_view, 9> reasons = {
         "metadata_unavailable", "module_inactive", "global_override", "disabled",
-        "no_partition_content", "direct_files", "automatic", "explicit", "requested_unavailable"};
+        "no_partition_content", "direct_files",    "automatic",       "explicit",
+        "requested_unavailable"};
     const auto encode = [&](std::string_view name) -> std::uint32_t {
         for (std::uint32_t i = 0; i < inputs.size(); ++i) {
             if (inputs[i] == name)
