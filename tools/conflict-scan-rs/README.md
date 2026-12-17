@@ -21,8 +21,9 @@ cargo build --locked --release --manifest-path "$p/Cargo.toml"
 c++ -O2 -std=c++17 -Isrc "$p/fixture.cpp" \
   "$p/target/release/libkagami_conflict_scan.a" -ldl -lm -pthread \
   -o /tmp/kagami-conflict-fixture
-python3 "$p/test_fixture.py" /tmp/kagami-conflict-fixture
-python3 "$p/test_fixture.py" /tmp/kagami-conflict-fixture --benchmark
+rustc --edition 2021 "$p/test_conflict_fixture.rs" -o /tmp/test-conflicts
+/tmp/test-conflicts /tmp/kagami-conflict-fixture
+/tmp/test-conflicts /tmp/kagami-conflict-fixture --benchmark
 ```
 
 The first Cargo build fetches the pinned libc crate. For the native command,
