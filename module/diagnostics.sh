@@ -113,16 +113,18 @@ if [ "$(value "$raw" loaded)" = false ] && [ "$(value "$raw" builtin)" != true ]
    [ "$(value "$raw" autoload)" = true ] && [ "$(getprop sys.boot_completed)" = 1 ]; then
   note WARN LKM_AUTOLOAD_ON_BUT_NOT_LOADED
 fi
+webui_report() {
+  helper=${0%/*}/bin/kagami-log-summary
+  [ "${KAGAMI_LOG_SUMMARY_ENGINE:-legacy}" = rust ] &&
+    [ -f "$helper" ] && [ -x "$helper" ] && [ ! -L "$helper" ] &&
+    command -v timeout >/dev/null 2>&1 || return 1
+  webui_report_text=$(printf '%s\n' "$2" | timeout -k 1 8 "$helper" "$1" 2>/dev/null) || return 1
+  if [ -n "$webui_report_text" ]; then printf '%s\n' "$webui_report_text"; fi
+}
 # This section contains the previous WebUI observation, not a new native read.
 # Do not copy arbitrary caller text into the support file.
 if [ -n "$ui_kernel" ] && [ "${#ui_kernel}" -le 512 ]; then
-  helper=${0%/*}/bin/kagami-log-summary
-  if [ "${KAGAMI_LOG_SUMMARY_ENGINE:-legacy}" = rust ] &&
-     [ -f "$helper" ] && [ -x "$helper" ] && [ ! -L "$helper" ] &&
-     command -v timeout >/dev/null 2>&1 &&
-     snapshot=$(printf '%s\n' "$ui_kernel" | timeout -k 1 8 "$helper" --webui-snapshot-v1 2>/dev/null); then
-    if [ -n "$snapshot" ]; then printf '%s\n' "$snapshot"; fi
-  else
+  if ! webui_report --webui-snapshot-v1 "$ui_kernel"; then
   printf '%s\n' "$ui_kernel" | awk -F'|' '
     function tri(v) { return v ~ /^(true|false|unknown)$/ }
     function num(v, max) { return v == "unknown" || (v ~ /^[0-9]+$/ && length(v) <= 6 && v + 0 <= max) }
@@ -248,6 +250,7 @@ for log in daemon.log daemon.log.old; do
     }'
 done
 if [ -n "$ui_frames" ] && [ "${#ui_frames}" -le 80 ]; then
+  if ! webui_report --webui-timing-v1 "$ui_frames"; then
   printf '%s\n' "$ui_frames" | awk '(NF == 5 || NF == 6) && /^[0-9 ]+$/ {
     print "[WebUI interaction timing — requestAnimationFrame]"
     print "Sampled intervals=" $1
@@ -259,6 +262,7 @@ if [ -n "$ui_frames" ] && [ "${#ui_frames}" -le 80 ]; then
       print "Worst interval (ms)=" $5
     }
   }'
+  fi
 fi
 if [ -n "$ui_hitches" ] && [ "${#ui_hitches}" -le 8192 ]; then
   printf '%s\n' "$ui_hitches" | tr '|' '\n' | awk '
@@ -276,11 +280,13 @@ if [ -n "$ui_hitches" ] && [ "${#ui_hitches}" -le 8192 ]; then
 fi
 if [ -n "$ui_events" ] && [ "${#ui_events}" -le 8192 ]; then
   printf '\n[WebUI session — last 100 events]\nUTC time | topic | result | duration_ms (render = JS only)\n'
+  if ! webui_report --webui-events-v1 "$ui_events"; then
   printf '%s\n' "$ui_events" | tr '|' '\n' | awk '
     NR <= 100 && NF == 4 && $1 ~ /^[0-9T:Z.-]+$/ &&
     $2 ~ /^(start|status|modules|kasumi|features|hosts|settings|render|config|system|storage|lkm|recovery|userRules|rules|meta|logs|conflicts|kasumiConflicts|dns|write|performance|script|promise|export)$/ &&
     $3 ~ /^(open|ok|error|saved|unknown|applyFailed|unconfirmed|on|off|started|failed|unverified)$/ &&
     $4 ~ /^(-|[0-9]+)$/ { print $1, $2, $3, $4 }'
+  fi
 fi
 printf '\n[Summary]\nCollector errors=%s\nWarnings=%s\nSkipped checks=%s\n' "$err" "$warn" "$skip"
 echo 'Log counts above are historical and not included in current findings.'

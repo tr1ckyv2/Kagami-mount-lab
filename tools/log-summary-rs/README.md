@@ -33,3 +33,7 @@ does not support the internal snapshot mode.
 cargo test --locked --offline --manifest-path tools/log-summary-rs/Cargo.toml \
   --test webui_snapshot
 ```
+
+The same opt-in Rust path also formats the existing WebUI interaction timing
+and session event sections. It preserves the legacy input limits, event
+allow-list, and report text. Slow-frame detail remains unchanged.

@@ -222,11 +222,14 @@ fn main() -> ExitCode {
         eprintln!("Usage: kagami-log-summary LOG");
         return ExitCode::from(2);
     };
-    if path == "--webui-snapshot-v1" {
-        return match webui::render(io::stdin().lock(), io::stdout().lock()) {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(_) => ExitCode::from(1),
-        };
+    let result = match path.to_str() {
+        Some("--webui-snapshot-v1") => Some(webui::render(io::stdin().lock(), io::stdout().lock())),
+        Some("--webui-timing-v1") => Some(webui::timing(io::stdin().lock(), io::stdout().lock())),
+        Some("--webui-events-v1") => Some(webui::events(io::stdin().lock(), io::stdout().lock())),
+        _ => None,
+    };
+    if let Some(result) = result {
+        return ExitCode::from(u8::from(result.is_err()));
     }
     match window(Path::new(&path)).and_then(|window| summarize(window, io::stdout().lock())) {
         Ok(()) => ExitCode::SUCCESS,

@@ -142,3 +142,128 @@ pub fn render(input: impl Read, mut output: impl Write) -> io::Result<()> {
     }
     output.flush()
 }
+
+fn payload(input: impl Read, max: usize) -> io::Result<Option<Vec<u8>>> {
+    let mut bytes = Vec::new();
+    input.take((max + 2) as u64).read_to_end(&mut bytes)?;
+    if bytes.last() == Some(&b'\n') {
+        bytes.pop();
+    }
+    Ok((bytes.len() <= max).then_some(bytes))
+}
+
+fn words(row: &str) -> impl Iterator<Item = &str> {
+    row.split([' ', '\t']).filter(|field| !field.is_empty())
+}
+
+pub fn timing(input: impl Read, mut output: impl Write) -> io::Result<()> {
+    let Some(bytes) = payload(input, 80)? else {
+        return Ok(());
+    };
+    for row in bytes.split(|&byte| byte == b'\n') {
+        if !row
+            .iter()
+            .all(|&byte| byte.is_ascii_digit() || byte == b' ')
+        {
+            continue;
+        }
+        let mut values = words(std::str::from_utf8(row).expect("ASCII timing record"));
+        let (Some(count), Some(fps), Some(slow50), Some(slow100), Some(worst)) = (
+            values.next(),
+            values.next(),
+            values.next(),
+            values.next(),
+            values.next(),
+        ) else {
+            continue;
+        };
+        let slow20 = values.next();
+        if values.next().is_some() {
+            continue;
+        }
+        writeln!(output, "[WebUI interaction timing — requestAnimationFrame]")?;
+        writeln!(output, "Sampled intervals={count}")?;
+        if count.bytes().any(|byte| byte != b'0') {
+            writeln!(output, "Estimated FPS={fps}")?;
+            if let Some(slow20) = slow20 {
+                writeln!(output, "Intervals >=20ms={slow20}")?;
+            }
+            writeln!(output, "Intervals >=50ms={slow50}\nIntervals >=100ms={slow100}\nWorst interval (ms)={worst}")?;
+        }
+    }
+    output.flush()
+}
+
+pub fn events(input: impl Read, mut output: impl Write) -> io::Result<()> {
+    let Some(bytes) = payload(input, 8192)? else {
+        return Ok(());
+    };
+    // Empty/invalid records still count against the historical 100-record cap.
+    for row in bytes.split(|&byte| matches!(byte, b'\n' | b'|')).take(100) {
+        let Ok(row) = std::str::from_utf8(row) else {
+            continue;
+        };
+        let mut cols = words(row);
+        let (Some(utc), Some(topic), Some(result), Some(duration), None) = (
+            cols.next(),
+            cols.next(),
+            cols.next(),
+            cols.next(),
+            cols.next(),
+        ) else {
+            continue;
+        };
+        if !utc
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || matches!(byte, b'T' | b':' | b'Z' | b'.' | b'-'))
+            || !matches!(
+                topic,
+                "start"
+                    | "status"
+                    | "modules"
+                    | "kasumi"
+                    | "features"
+                    | "hosts"
+                    | "settings"
+                    | "render"
+                    | "config"
+                    | "system"
+                    | "storage"
+                    | "lkm"
+                    | "recovery"
+                    | "userRules"
+                    | "rules"
+                    | "meta"
+                    | "logs"
+                    | "conflicts"
+                    | "kasumiConflicts"
+                    | "dns"
+                    | "write"
+                    | "performance"
+                    | "script"
+                    | "promise"
+                    | "export"
+            )
+            || !matches!(
+                result,
+                "open"
+                    | "ok"
+                    | "error"
+                    | "saved"
+                    | "unknown"
+                    | "applyFailed"
+                    | "unconfirmed"
+                    | "on"
+                    | "off"
+                    | "started"
+                    | "failed"
+                    | "unverified"
+            )
+            || !(duration == "-" || digits(duration))
+        {
+            continue;
+        }
+        writeln!(output, "{utc} {topic} {result} {duration}")?;
+    }
+    output.flush()
+}

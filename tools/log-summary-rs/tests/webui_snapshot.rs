@@ -97,3 +97,76 @@ fn incomplete_or_oversized_records_never_publish_partial_data() {
         assert!(native(&input).is_empty());
     }
 }
+
+fn legacy_part(marker: &str) -> &str {
+    SCRIPT
+        .split_once(marker)
+        .unwrap()
+        .1
+        .split_once("}'\n")
+        .unwrap()
+        .0
+}
+
+#[test]
+fn timing_matches_legacy_for_both_formats_and_multiple_rows() {
+    let prefix = "awk '(NF == 5 || NF == 6)";
+    let script = format!("(NF == 5 || NF == 6){}\n}}", legacy_part(prefix));
+    for bytes in [
+        b"10 72 1 2 84 3\n".as_slice(),
+        b"  002 60 0002 4 98  \n",
+        b"0 099 1 0 9 9\n",
+        b"10 2 3 4 5\n0 2 3 4 5\n",
+        b" 3\t3 4 5 6 7\n",
+        b"1 2 3 4 5\r\n",
+        b"1.0 2 3 4 5\n",
+        b"x 2 3 4 5\n",
+    ] {
+        let rust = run(
+            Command::new(env!("CARGO_BIN_EXE_kagami-log-summary")).arg("--webui-timing-v1"),
+            bytes,
+        );
+        assert_eq!(
+            rust,
+            run(Command::new("awk").arg(&script), bytes),
+            "{bytes:?}"
+        );
+    }
+}
+
+#[test]
+fn events_match_legacy_allow_list_and_physical_record_limit() {
+    let marker = "NR <= 100 && NF == 4";
+    let script = format!("{marker}{}\n}}", legacy_part(marker));
+    for raw in [
+        "2026-12-17T04:00:00Z render ok 001|2026-12-17T04:00:01Z start open -".to_owned(),
+        "  00.0Z\tstatus error 012 \n00.1Z hosts saved -|00.2Z invalid ok 1".to_owned(),
+        "00.0Z render PRIVATE 8|00.1Z workspaces ok -|00.2Z hosts ok 2 extra".to_owned(),
+        format!(
+            "{}1Z render ok 1|2Z render ok 2|3Z render ok 3",
+            "|".repeat(98)
+        ),
+        format!(
+            "{}1Z render ok 1|2Z render ok 2",
+            "invalid record|".repeat(100)
+        ),
+    ] {
+        let input = format!("{raw}\n");
+        let translated = input.replace('|', "\n");
+        let rust = run(
+            Command::new(env!("CARGO_BIN_EXE_kagami-log-summary")).arg("--webui-events-v1"),
+            input.as_bytes(),
+        );
+        assert_eq!(
+            rust,
+            run(Command::new("awk").arg(&script), translated.as_bytes()),
+            "{raw:?}"
+        );
+    }
+    let oversized = format!("{}1Z hosts saved 9\n", "x".repeat(8192));
+    let rust = run(
+        Command::new(env!("CARGO_BIN_EXE_kagami-log-summary")).arg("--webui-events-v1"),
+        oversized.as_bytes(),
+    );
+    assert!(rust.is_empty());
+}
