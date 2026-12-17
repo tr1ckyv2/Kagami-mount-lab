@@ -31,6 +31,38 @@ fn read_small<T>(path: &Path, parse: impl FnOnce(&str) -> T) -> Option<T> {
     read_setting(open(path, false).ok()?, parse)
 }
 
+fn hosts_enabled(mut input: impl Read) -> bool {
+    // Only the backend header controls scheduling. The following saved Hosts
+    // rows can be up to 16 KiB and do not belong to this decision.
+    const MAX_HEADER: usize = 128;
+    let mut bytes = [0; MAX_HEADER + 1];
+    let mut len = 0;
+    let header = loop {
+        if len == bytes.len() {
+            return false;
+        }
+        match input.read(&mut bytes[len..]) {
+            Ok(0) => break &bytes[..len],
+            Ok(n) => {
+                if let Some(offset) = bytes[len..len + n].iter().position(|&byte| byte == b'\n') {
+                    let end = len + offset + 1;
+                    if end > MAX_HEADER {
+                        return false;
+                    }
+                    break &bytes[..end];
+                }
+                len += n;
+            }
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(_) => return false,
+        }
+    };
+    std::str::from_utf8(header)
+        .ok()
+        .and_then(|text| text.lines().next())
+        .map_or(false, |mode| !mode.is_empty() && mode != "off")
+}
+
 fn active(base: &Path, module: &Path) -> bool {
     let unmarked = |marker: &str| {
         matches!(
@@ -140,11 +172,9 @@ pub fn run(base: &Path, module: &Path) -> io::Result<()> {
         let scheduled = read_small(&hours_path, |s| interval(Some(s)))
             .unwrap_or_else(|| interval(None))
             .filter(|_| {
-                read_small(
-                    &settings_path,
-                    |s| matches!(s.lines().next(), Some(mode) if !mode.is_empty() && mode != "off"),
-                )
-                .unwrap_or(false)
+                open(&settings_path, false)
+                    .map(hosts_enabled)
+                    .unwrap_or(false)
             });
         if let Some(interval) = scheduled {
             let wall = SystemTime::now()
@@ -208,6 +238,41 @@ mod tests {
         assert!(read_setting(&b"6\n\xff"[..], parse).is_none());
         assert_eq!(read_setting(&b"24"[..], parse).as_deref(), Some("24"));
         assert_eq!(read_setting(&b"0\n"[..], |s| interval(Some(s))), Some(None));
+    }
+
+    #[test]
+    fn hosts_schedule_reads_only_the_bounded_backend_header() {
+        let mut large = b"overlay\r\n".to_vec();
+        for _ in 0..300 {
+            large.extend_from_slice(b"0.0.0.0 manual.fixture.invalid\n");
+        }
+        assert!(hosts_enabled(large.as_slice()));
+        // Match the prior UTF-8/str::lines() interpretation on every
+        // previously accepted short header, including a bare CR at EOF.
+        for valid in [
+            b"overlay".as_slice(),
+            b"magic\n",
+            b"kasumi\r\n",
+            b"overlay\n\xff",
+            b"on\n",
+            b"off\r",
+        ] {
+            assert!(hosts_enabled(valid));
+        }
+        for inactive in [
+            b"".as_slice(),
+            b"\n",
+            b"off\r\n",
+            b"off\nkeep.invalid",
+            b"\xffoverlay\n",
+        ] {
+            assert!(!hosts_enabled(inactive));
+        }
+        assert!(hosts_enabled(vec![b'x'; 128].as_slice()));
+        assert!(!hosts_enabled(vec![b'x'; 129].as_slice()));
+        let mut overlong = vec![b'x'; 128];
+        overlong.push(b'\n');
+        assert!(!hosts_enabled(overlong.as_slice()));
     }
 
     #[test]
