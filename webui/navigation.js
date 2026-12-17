@@ -172,10 +172,35 @@ export function installEdgeStretch(scroller) {
   let lastY = null;
   let pull = 0;
   let pageHeight = 1;
+  let topEdge = false;
+  let painted = false;
+  let frame;
+  const cancelPaint = () => {
+    if (frame === undefined) return;
+    cancelAnimationFrame(frame);
+    frame = undefined;
+  };
+  function paint() {
+    frame = undefined;
+    if (!pull || reduceMotion()) return release();
+    // Read once per gesture before the first write. No style mutations
+    // between touch events that land in the same display frame.
+    if (!painted) {
+      pageHeight = Math.max(page.offsetHeight, 1);
+      page.style.transition = 'none';
+      painted = true;
+    }
+    const origin = topEdge ? 'center bottom' : 'center top';
+    if (page.style.transformOrigin !== origin) page.style.transformOrigin = origin;
+    const distance = 32 * pull / (pull + 80);
+    page.style.transform = 'scaleY(' + (1 - distance / pageHeight) + ')';
+  }
   function release() {
     lastY = null;
-    if (!pull) return;
+    cancelPaint();
     pull = 0;
+    if (!painted) return;
+    painted = false;
     page.style.transition = reduceMotion() ? '' : 'transform 260ms cubic-bezier(.2,.8,.3,1)';
     page.style.transform = '';
   }
@@ -200,18 +225,17 @@ export function installEdgeStretch(scroller) {
       if (pull) release();
       return;
     }
-    if (!pull) pageHeight = Math.max(page.offsetHeight, 1);
+    topEdge = top;
     pull = Math.min(180, pull + Math.abs(delta));
-    page.style.transition = 'none';
-    page.style.transformOrigin = top ? 'center bottom' : 'center top';
-    const distance = 32 * pull / (pull + 80);
-    page.style.transform = 'scaleY(' + (1 - distance / pageHeight) + ')';
+    if (frame === undefined) frame = requestAnimationFrame(paint);
   }, { passive: true });
   for (const type of ['touchend', 'touchcancel']) scroller.addEventListener(type, release, { passive: true });
   return () => {
     lastY = null;
-    if (!pull && !page.style.transition) return;
+    cancelPaint();
     pull = 0;
+    if (!painted && !page.style.transition) return;
+    painted = false;
     page.style.transition = '';
     page.style.transform = '';
     page.style.transformOrigin = '';

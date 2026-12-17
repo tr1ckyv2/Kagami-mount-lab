@@ -8,7 +8,7 @@
  */
 
 import { build } from 'esbuild';
-import { XMLBuilder, XMLParser } from 'fast-xml-parser';
+import { iconSprite } from './icon-sprite.mjs';
 import { minify } from 'html-minifier-terser';
 import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -27,20 +27,7 @@ const iconData = await readFile(path.join(source, 'icon.svg'));
 const iconUrl = `data:image/svg+xml;base64,${iconData.toString('base64')}`;
 const bannerData = await readFile(path.join(source, 'banner.jpg'));
 const bannerUrl = `data:image/jpeg;base64,${bannerData.toString('base64')}`;
-const parser = new XMLParser({ ignoreAttributes: false, preserveOrder: true });
-const builder = new XMLBuilder({ ignoreAttributes: false, preserveOrder: true });
-const spriteSource = await readFile(path.join(source, 'assets/icons.svg'), 'utf8');
-const spriteNotice = spriteSource.slice(0, spriteSource.indexOf('<svg'));
-const sprite = parser.parse(spriteSource);
-const svg = sprite.find((element) => element.svg);
-if (!svg) throw new Error('Missing WebUI icon sprite');
-Object.assign(svg[':@'], {
-  '@_width': '0', '@_height': '0', '@_aria-hidden': 'true',
-  '@_style': 'position:absolute;pointer-events:none',
-});
-for (const element of svg.svg) {
-  if (element.symbol) element[':@']['@_id'] = `kg-icon-${element[':@']['@_id']}`;
-}
+const sprite = iconSprite('inline');
 
 const notice = '/* Kagami WebUI. Derived from KOWX712/ksu-webui-demo and YukiZygisk. Authors: KOWX712 and Anatdx. */';
 const result = await build({
@@ -92,7 +79,7 @@ let html = await readFile(path.join(source, 'index.html'), 'utf8');
 html = replaceRequired(html, './icon.svg', iconUrl);
 html = replaceRequired(html, '<link rel="stylesheet" href="./styles.css">', '<style>__KG_BUNDLED_CSS__</style>');
 html = replaceRequired(html, '<script type="module" src="./index.js"></script>', '<script type="module">__KG_BUNDLED_JS__</script>');
-html = replaceRequired(html, '<body>', `<body>${licenseNotice}${spriteNotice}${builder.build(sprite)}`);
+html = replaceRequired(html, '<body>', `<body>${licenseNotice}${sprite}`);
 html = await minify(html, {
   collapseWhitespace: true,
   conservativeCollapse: true,

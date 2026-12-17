@@ -881,9 +881,17 @@ test('diagnostic classes never emit user data and mirror the export allowlist', 
 
 test('edge stretch uses native scrolling and skips irrelevant geometry reads', async t => {
   const { installEdgeStretch } = await import('../../../webui/navigation.js');
-  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'matchMedia');
-  t.after(() => { if (descriptor) Object.defineProperty(globalThis, 'matchMedia', descriptor); else delete globalThis.matchMedia; });
-  globalThis.matchMedia = () => ({ matches: false });
+  let pendingFrame;
+  const mocks = {
+    matchMedia: () => ({ matches: false }),
+    requestAnimationFrame: fn => { pendingFrame = fn; return 1; },
+    cancelAnimationFrame: () => { pendingFrame = undefined; },
+  };
+  for (const [key, value] of Object.entries(mocks)) {
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, key);
+    t.after(() => { if (descriptor) Object.defineProperty(globalThis, key, descriptor); else delete globalThis[key]; });
+    globalThis[key] = value;
+  }
   const handlers = new Map(), counts = { top: 0, client: 0, height: 0 };
   let scrollTop = 0;
   const page = { style: {}, offsetHeight: 700 };
@@ -895,7 +903,12 @@ test('edge stretch uses native scrolling and skips irrelevant geometry reads', a
     get scrollHeight() { counts.height++; return 700; },
   };
   installEdgeStretch(scroller);
-  const gesture = (type, y) => handlers.get(type)({ touches: [{ clientY: y }], target: { closest: () => false } });
+  const gesture = (type, y) => {
+    handlers.get(type)({ touches: [{ clientY: y }], target: { closest: () => false } });
+    const frame = pendingFrame;
+    pendingFrame = undefined;
+    frame?.();
+  };
   gesture('touchstart', 0);
   gesture('touchmove', 0);
   assert.deepEqual(counts, { top: 0, client: 0, height: 0 });

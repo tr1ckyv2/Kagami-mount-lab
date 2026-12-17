@@ -22,6 +22,10 @@ or WebGL conversion was added.
 
 ## Reproduce
 
+The WebUI bundle requires Node.js and host Rust/Cargo 1.65 or newer. Its offline
+Lucide sprite generator uses only the Rust standard library; Android WebView
+still renders the SVG and CSS.
+
 ```sh
 npm --prefix tools/webui ci
 npm --prefix tools/webui run bundle

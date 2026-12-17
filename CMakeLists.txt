@@ -278,8 +278,8 @@ if(ANDROID)
     endif()
 endif()
 
-# Keep readable sources separate from the self-contained distribution. Node
-# is only required when building the WebUI or a package that includes it.
+# Keep readable sources separate from the self-contained distribution. Node and Cargo
+# are only required when building the WebUI or a package that includes it.
 if(CMAKE_HOST_WIN32)
     find_program(KAGAMI_NPM_EXECUTABLE NAMES npm.cmd npm)
 else()
