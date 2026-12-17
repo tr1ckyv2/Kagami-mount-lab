@@ -26,25 +26,25 @@ if [ -d "$BASE" ] && [ -x "$MODDIR/kagamid" ]; then
     "$MODDIR/kagamid" daemon stop >/dev/null 2>&1 || true
 fi
 
-for LINK in /data/adb/ap/bin/kagami_mount_lab; do
-    if [ "$(readlink "$LINK" 2>/dev/null)" = "$MODDIR/kagamid" ]; then
-        rm -f "$LINK"
-    fi
-done
-[ -d "$BASE" ] || exit 0
-# Cancel pending retry workers before removing the current boot's DNS rules.
-rm -f "$BASE/dns.profile" || exit 1
-sh "$MODDIR/dns.sh" uninstall || {
-    echo "Kagami could not restore DNS settings; retaining data for recovery." >&2
-    exit 1
-}
-check_tree || exit 1
-# Leave the manual backup in place so reinstall can inspect it without importing it.
-checkpoint="$BASE/config.json.checkpoint"
-for entry in "$BASE"/* "$BASE"/.[!.]* "$BASE"/..?*; do
-    if [ "$entry" = "$checkpoint" ] && [ ! -L "$entry" ] && [ -f "$entry" ]; then
-        continue
-    fi
-    rm -rf "$entry" || exit 1
-done
-if [ ! -f "$checkpoint" ]; then rmdir "$BASE" || exit 1; fi
+if [ -d "$BASE" ]; then
+    # Cancel pending retry workers before removing the current boot's DNS rules.
+    rm -f "$BASE/dns.profile" || exit 1
+    sh "$MODDIR/dns.sh" uninstall || {
+        echo "Kagami could not restore DNS settings; retaining data for recovery." >&2
+        exit 1
+    }
+    check_tree || exit 1
+    # A checkpoint is module-private data. Do not retain it or traverse symlinks.
+    rm -rf "$BASE" || exit 1
+fi
+
+# Match the canonical installed target, not the path the manager used to invoke
+# uninstall.sh. Never traverse a redirected AP directory or remove a foreign link.
+AP=/data/adb/ap
+LINK="$AP/bin/kagami_mount_lab"
+TARGET=/data/adb/modules/kagami_mount_lab/kagamid
+if [ ! -L "$AP" ] && [ ! -L "$AP/bin" ] && [ -L "$LINK" ] &&
+   [ "$(readlink "$LINK")" = "$TARGET" ]; then
+    rm -f "$LINK" || exit 1
+fi
+exit 0

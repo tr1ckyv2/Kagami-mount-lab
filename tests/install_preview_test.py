@@ -79,7 +79,7 @@ class InstallPreview(unittest.TestCase):
         self.write()
         result = self.cli("--removal-snapshot", self.root)
         report = json.loads(result.stdout)["removal_preview"]
-        self.assertEqual(report["manual_checkpoint"]["policy"], "retain_regular_file")
+        self.assertEqual(report["manual_checkpoint"]["policy"], "remove_on_success")
         self.assertEqual(report["settings"]["policy"], "remove_on_success")
         self.assertNotIn("/external", result.stdout)
         self.assertEqual(checkpoint.read_text(), "fixture")

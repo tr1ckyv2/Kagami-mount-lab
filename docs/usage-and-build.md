@@ -27,7 +27,9 @@ Open **Hosts → Protocol selection** to choose a backend. If a conflicting Host
 
 The controller stores configuration and logs in `/data/adb/kagami_mount_lab`, separate from YukiSU's embedded controller. The previous boot's daemon log is retained as `daemon.log.old`.
 
-Uninstalling and rebooting removes cached lists, staged APKs and runtime data. A manual `config.json.checkpoint` survives removal. After reinstalling, use **Review and restore** to apply it. Exported files and manager-owned WebView storage are separate. Cleanup stops if a nested mount or a failed legacy DNS restore makes deletion unsafe.
+Remove Kagami through your manager and reboot to clear its systemless mounts and boot-only effects. A successful uninstall stops Kagami's daemon and deletes its private settings, manual checkpoint, lists, caches and staged APKs. Save anything you want to keep before uninstalling.
+
+Kagami does not delete other modules, Android users or their app data, exported files in Downloads, or the manager's WebView storage. It does not remove a driver built into the kernel or delete custom external paths. Other modules that depend on a metamodule may stop mounting. Cleanup refuses a mounted private data tree and retains recovery data if legacy DNS settings cannot be restored.
 
 ## Kasumi Next compatibility
 

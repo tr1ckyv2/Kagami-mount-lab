@@ -125,7 +125,7 @@ def removal_preview(root):
     return {
         "private_data_directory": base_kind,
         "settings": {"observation": saved_settings, "policy": "remove_on_success"},
-        "manual_checkpoint": {"observation": checkpoint, "policy": "retain_regular_file"},
+        "manual_checkpoint": {"observation": checkpoint, "policy": "remove_on_success"},
         "shared_or_external_mirror": "not_inspected",
         "live_mounts_and_dns_cleanup": "unmeasured",
         "removal": "not_attempted",

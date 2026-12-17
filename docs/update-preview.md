@@ -46,8 +46,8 @@ Neither option detects current device behavior or removes another provider.
 
 Add `--removal-snapshot PATH` to inspect a trusted offline copy of
 `/data/adb` for Kagami's private settings and manual checkpoint. This shows
-the uninstall script's intended treatment: private settings are removed on
-successful uninstall; a regular manual checkpoint is retained. The real
+the uninstall script's intended treatment: private settings and the manual checkpoint are both removed on
+successful uninstall. The real
 uninstaller can stop before cleanup (for example if DNS restoration fails).
 The preview neither evaluates live mount ownership nor inspects a shared
 mirror; it does not read custom filesystem paths out of config.
