@@ -88,17 +88,57 @@ class FusedTests(unittest.TestCase):
         self.assertEqual(f.calls.read_text().splitlines(),
                          ["--manual-entries-v1", "--prepare-sorted-hosts-v1"])
 
-    def test_unmarked_feed_uses_legacy_sort_before_the_rust_reducer(self):
+    def test_bounded_unmarked_feeds_use_fused_rust_sort_and_reduction(self):
         f = self.fixture
         f.source(b"0.0.0.0 z.example\n0.0.0.0 a.example\n", sorted_marker=False)
         f.source(b"0.0.0.0 b.example\n")
         result = f.prepare("rust")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertTrue(f.sort_calls.exists())
-        self.assertIn("--prepare-hosts-v1", f.calls.read_text().splitlines())
+        self.assertFalse(f.sort_calls.exists())
+        self.assertIn("--prepare-legacy-hosts-v1", f.calls.read_text().splitlines())
         self.assertTrue(f.payload.read_bytes().endswith(
             b"0.0.0.0 a.example\n0.0.0.0 b.example\n0.0.0.0 z.example\n"
         ))
+
+    def test_legacy_policy_priorities_preserve_mixed_feed_counts(self):
+        f = self.fixture
+        (f.base / "hosts.settings").write_text(
+            "overlay\n192.0.2.123 custom.example\n::1 custom.example\n"
+        )
+        f.source(
+            b"0.0.0.0 allow.example\n0.0.0.0 custom.example\n"
+            b"0.0.0.0 deny.example\n0.0.0.0 feed.example\n"
+            b"127.0.0.1 feed.example\n", sorted_marker=False
+        )
+        result = f.prepare("legacy")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((f.base / "hosts.count").read_text(), "3\n")
+        self.assertTrue(f.payload.read_bytes().endswith(
+            b"0.0.0.0 deny.example\n192.0.2.123 custom.example\n"
+            b"::1 custom.example\n0.0.0.0 feed.example\n127.0.0.1 feed.example\n"
+        ))
+
+    def test_stage_timing_is_opt_in_and_tied_to_current_snapshot(self):
+        f = self.fixture
+        f.source(b"0.0.0.0 feed.example\n")
+        timing = f.base / "run/hosts-prepare-times"
+        marker = f.base / "diagnostic-logging.enabled"
+        self.assertEqual(f.prepare("legacy").returncode, 0)
+        self.assertFalse(timing.exists())
+        marker.touch()
+        result = f.prepare("legacy")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        boot, identity, engine, *samples = timing.read_text().split()
+        self.assertEqual(engine, "legacy")
+        evidence = (f.base / "run/hosts-evidence.current").read_text().split()
+        self.assertEqual([boot, identity], evidence[:2])
+        self.assertEqual(len(samples), 3)
+        self.assertTrue(all(s.isdecimal() and int(s) % 10 == 0 for s in samples))
+        marker.unlink()
+        self.assertEqual(f.prepare("legacy").returncode, 0)
+        self.assertEqual([boot, identity], timing.read_text().split()[:2])
+        self.assertNotEqual(identity,
+                            (f.base / "run/hosts-evidence.current").read_text().split()[1])
 
     def test_invalid_sorted_cache_does_not_publish_partial_payload_or_counter(self):
         f = self.fixture

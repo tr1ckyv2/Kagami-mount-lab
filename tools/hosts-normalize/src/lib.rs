@@ -46,6 +46,14 @@ fn rpz_owner<'a>(owner: &'a [u8], mut rest: impl Iterator<Item = &'a [u8]>) -> O
 }
 
 fn valid_domain(domain: &[u8]) -> bool {
+    domain_ok::<false>(domain)
+}
+
+fn canonical_domain(domain: &[u8]) -> bool {
+    domain_ok::<true>(domain)
+}
+
+fn domain_ok<const LOWERCASE: bool>(domain: &[u8]) -> bool {
     if domain.len() > 253 || domain.iter().all(|b| *b == b'.' || b.is_ascii_digit()) {
         return false;
     }
@@ -56,9 +64,13 @@ fn valid_domain(domain: &[u8]) -> bool {
             && label.len() <= 63
             && label[0].is_ascii_alphanumeric()
             && label[label.len() - 1].is_ascii_alphanumeric()
-            && label
-                .iter()
-                .all(|b| b.is_ascii_alphanumeric() || *b == b'-')
+            && label.iter().all(|b| {
+                if LOWERCASE {
+                    b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'-'
+                } else {
+                    b.is_ascii_alphanumeric() || *b == b'-'
+                }
+            })
     };
     !last.eq_ignore_ascii_case(b"localhost")
         && label_ok(last)
@@ -188,6 +200,38 @@ fn normalize_sorted_bounded(
 mod tests {
     use super::*;
     use std::io::Cursor;
+
+    #[test]
+    fn canonical_validation_matches_general_validation_without_uppercase() {
+        let mut cases = vec![
+            b"example.test".to_vec(),
+            b"ABC.test".to_vec(),
+            b"a-.test".to_vec(),
+            b"127.0.0.1".to_vec(),
+            b"a.localhost".to_vec(),
+            b"a..test".to_vec(),
+            Vec::new(),
+        ];
+        for byte in u8::MIN..=u8::MAX {
+            for position in [0, 1, 3, 6] {
+                let mut name = b"ab.test".to_vec();
+                name[position] = byte;
+                cases.push(name);
+            }
+        }
+        for label_len in [1, 62, 63, 64, 253, 254] {
+            let mut name = vec![b'a'; label_len];
+            name.extend_from_slice(b".test");
+            cases.push(name);
+        }
+        for domain in cases {
+            assert_eq!(
+                canonical_domain(&domain),
+                valid_domain(&domain) && !domain.iter().any(u8::is_ascii_uppercase),
+                "domain: {domain:?}"
+            );
+        }
+    }
 
     #[test]
     fn canonical_sort_matches_c_locale_for_prefixes_and_duplicates() {

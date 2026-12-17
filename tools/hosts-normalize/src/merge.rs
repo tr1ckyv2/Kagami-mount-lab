@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-use crate::{invalid, valid_domain, MAX_OUTPUT_BYTES, PREFIX};
+use crate::{canonical_domain, invalid, MAX_OUTPUT_BYTES, PREFIX};
 use std::cmp::Reverse;
 use std::collections::{binary_heap::PeekMut, BinaryHeap};
 use std::io::{self, BufRead, Read, Write};
@@ -69,7 +69,7 @@ pub(crate) fn visit_sorted<R: BufRead>(
                 .strip_prefix(PREFIX)
                 .and_then(|rest| rest.strip_suffix(b"\n"))
                 .ok_or_else(|| invalid("noncanonical sorted Hosts row"))?;
-            if domain.iter().any(u8::is_ascii_uppercase) || !valid_domain(domain) {
+            if !canonical_domain(domain) {
                 return Err(invalid("noncanonical sorted Hosts domain"));
             }
             written += row.len();

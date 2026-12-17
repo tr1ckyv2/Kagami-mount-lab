@@ -9,6 +9,24 @@ visible_hosts=/proc/1/root/system/etc/hosts
 settings=$base/hosts.settings
 run=$base/run
 fail() { echo "$*" >&2; exit 1; }
+# Optional, coarse boot preparation timing. No clock processes on the hot path.
+hosts_clock() {
+    local uptime idle seconds fraction
+    IFS=' ' read -r uptime idle </proc/uptime || return 1
+    seconds=${uptime%.*}
+    fraction=${uptime#*.}
+    case "$seconds" in ''|*[!0-9]*) return 1 ;; esac
+    [ "${#seconds}" -le 8 ] || return 1
+    case "$fraction" in [0-9][0-9]) ;; *) return 1 ;; esac
+    hosts_ticks=$((seconds * 100 + 1$fraction - 100))
+}
+record_hosts_timing() (
+    [ -f "$base/diagnostic-logging.enabled" ] && [ ! -L "$base/diagnostic-logging.enabled" ] || exit 0
+    measurement=$(mktemp "$run/.hosts-times.XXXXXX") || exit 0
+    trap 'rm -f "$measurement"' EXIT
+    printf '%s %s %s %s %s %s\n' "$boot" "$identity" "$hosts_engine" "$1" "$2" "$3" > "$measurement" &&
+        mv -f "$measurement" "$run/hosts-prepare-times"
+)
 known_provider() {
     case "${1##*/}" in
         bindhosts|hosts|systemless_hosts|magisk-hosts|adaway|adaway_hosts) return 0 ;;
@@ -343,6 +361,12 @@ case "${1:-}" in
         trap 'rm -f "$tmp"; [ -z "$rows" ] || rm -f "$rows" "$rows.count"; [ -z "$evidence" ] || rm -rf "$evidence"' EXIT
         evidence=$(mktemp -d "$run/.hosts-evidence.XXXXXX")
         rows=$(mktemp "$run/.rows.XXXXXX")
+        measure_hosts=false
+        if [ -f "$base/diagnostic-logging.enabled" ] && [ ! -L "$base/diagnostic-logging.enabled" ] &&
+            hosts_clock; then
+            measure_hosts=true
+            hosts_start=$hosts_ticks
+        fi
         cp "$stock" "$evidence/stock"
         cp "$evidence/stock" "$tmp"
         printf '\n' >> "$tmp"
@@ -356,10 +380,13 @@ case "${1:-}" in
         done
         helper=${0%/*}/bin/kagami-hosts-normalize
         counter=$rows.count
+        hosts_engine=legacy
+        if "$measure_hosts"; then hosts_clock && hosts_inputs=$hosts_ticks || measure_hosts=false; fi
         if [ "${KAGAMI_HOSTS_ENGINE:-legacy}" = rust ] &&
             [ -f "$helper" ] && [ -x "$helper" ] && [ ! -L "$helper" ] &&
             command -v timeout >/dev/null 2>&1; then
             counter=$evidence/count
+            hosts_engine=rust
             sh "${0%/*}/hosts-feeds.sh" assemble "$evidence" >> "$tmp" ||
                 fail "Could not assemble Hosts rules."
         else
@@ -368,15 +395,19 @@ case "${1:-}" in
             (sh "${0%/*}/hosts-feeds.sh" append "$evidence" && printf 'ok\n' > "$rows") |
             awk -v base="$evidence" -v manual="$evidence/manual" -v counter="$rows.count" '
                 BEGIN {
-                    while ((getline h < (base "/allow")) > 0) allow[h]=1
+                    while ((getline h < (base "/allow")) > 0) excluded[h]=1
                     while ((getline h < (base "/deny")) > 0) deny[h]=1
-                    for (h in deny) if (!(h in allow)) {print "0.0.0.0",h; blocked[h]=1; n++}
+                    for (h in deny) {
+                        if (!(h in excluded)) {print "0.0.0.0",h; blocked[h]=1; n++}
+                        excluded[h]=1
+                    }
+                    split("", deny)
                 }
                 NF==2 {
                     h=$2
-                    if (h in allow || h in deny) next
-                    if (FILENAME==manual) custom[h]=1
-                    else if (h in custom) next
+                    if (h in excluded) next
+                    if (FILENAME==manual) {custom[h]=1; has_custom=1}
+                    else if (has_custom && (h in custom)) next
                     print
                     if (($1=="0.0.0.0" || $1=="127.0.0.1" || $1=="::" || $1=="::1") && !(h in blocked)) {
                         blocked[h]=1
@@ -388,6 +419,7 @@ case "${1:-}" in
             [ "$(cat "$rows")" = ok ] || fail "Could not read cached blocklists."
         fi
         [ -f "$counter" ] && [ ! -L "$counter" ] || fail "Missing Hosts block count."
+        if "$measure_hosts"; then hosts_clock && hosts_assembled=$hosts_ticks || measure_hosts=false; fi
         chmod 0644 "$tmp"
         if [ -x /system/bin/chcon ]; then /system/bin/chcon u:object_r:system_file:s0 "$tmp"; fi
         cp "$evidence/stock" "$run/hosts.original"
@@ -402,6 +434,13 @@ case "${1:-}" in
         evidence=''
         mv -f "$rows" "$run/hosts-evidence.current"
         printf '%s %s\n' "$boot" "$mode" > "$run/hosts-ready"
+        if "$measure_hosts" && hosts_clock &&
+            [ "$hosts_start" -le "$hosts_inputs" ] && [ "$hosts_inputs" -le "$hosts_assembled" ] &&
+            [ "$hosts_assembled" -le "$hosts_ticks" ]; then
+            record_hosts_timing "$(((hosts_inputs - hosts_start) * 10))" \
+                "$(((hosts_assembled - hosts_inputs) * 10))" \
+                "$(((hosts_ticks - hosts_assembled) * 10))" || :
+        fi
         for candidate in "$run"/.hosts-evidence.*; do
             [ -d "$candidate" ] && [ ! -L "$candidate" ] || continue
             suffix=${candidate##*.}

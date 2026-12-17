@@ -226,6 +226,22 @@ if [ -n "$boot" ] && [ "$marker" = "$boot" ]; then
   active="$run/hosts-payload/system/etc/hosts"
   stock="$run/hosts.original"
   full="$run/hosts.full"
+  hosts_timing="$run/hosts-prepare-times"
+  if [ -f "$hosts_timing" ] && [ ! -L "$hosts_timing" ] &&
+      [ -f "$full" ] && [ ! -L "$full" ] &&
+      hosts_identity=$(stat -c '%i:%s:%Y' "$full"); then
+    head -c 256 "$hosts_timing" | awk -v boot="$boot" -v identity="$hosts_identity" '
+      function milliseconds(s) { return s ~ /^[0-9]+$/ && length(s) <= 10 }
+      NR == 1 && NF == 6 && $1 == boot && $2 == identity &&
+          ($3 == "legacy" || $3 == "rust") &&
+          milliseconds($4) && milliseconds($5) && milliseconds($6) {
+        print "Hosts preparation engine=" $3
+        print "Hosts preparation inputs_ms=" $4
+        print "Hosts preparation assemble_ms=" $5
+        print "Hosts preparation snapshots_ms=" $6
+      }
+    '
+  fi
   if [ ! -r "$active" ] || [ ! -r "$stock" ] || [ ! -r "$full" ] || [ -L "$active" ]; then
     note WARN HOSTS_PREPARED_FILES_MISSING_OR_UNEXPECTED
   elif cmp -s "$active" "$stock" && cmp -s "$active" "$full"; then
