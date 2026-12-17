@@ -279,4 +279,24 @@ mod tests {
         assert_eq!(normalize(Cursor::new(input), &mut out).unwrap(), 5);
         assert_eq!(out, expected.as_bytes());
     }
+    #[test]
+    fn comment_detection_preserves_field_boundaries_and_control_checks() {
+        let input =
+            b"Plain.Example\r\n0.0.0.0 Embedded.Example#tag kept.example\t# note\r\n# full row\n";
+        let mut out = Vec::new();
+        assert_eq!(normalize(Cursor::new(input), &mut out).unwrap(), 2);
+        assert_eq!(out, b"0.0.0.0 plain.example\n0.0.0.0 kept.example\n");
+        for bad in [
+            b"a.example # bad\0\n".as_slice(),
+            b"# marker\x0b\n",
+            b"a.example\0\n",
+        ] {
+            assert_eq!(
+                normalize(Cursor::new(bad), io::sink())
+                    .unwrap_err()
+                    .to_string(),
+                "unsupported control byte in host snapshot"
+            );
+        }
+    }
 }
