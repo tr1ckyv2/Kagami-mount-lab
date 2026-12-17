@@ -23,3 +23,13 @@ The first Cargo build fetches the pinned libc crate. The test invokes the same
 diagnostics log section in a temporary directory and compares counts and event
 ordering with its existing AWK path. It also checks privacy on oversize input,
 named-pipe and symlink rejection, and legacy fallback.
+
+The same existing Rust selection also formats the allow-listed WebUI snapshot
+section of the support report. It does not read live diagnostics or change the
+report fields. The shell retains the AWK fallback if the helper is absent or
+does not support the internal snapshot mode.
+
+```sh
+cargo test --locked --offline --manifest-path tools/log-summary-rs/Cargo.toml \
+  --test webui_snapshot
+```

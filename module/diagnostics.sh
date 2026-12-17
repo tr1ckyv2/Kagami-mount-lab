@@ -116,6 +116,13 @@ fi
 # This section contains the previous WebUI observation, not a new native read.
 # Do not copy arbitrary caller text into the support file.
 if [ -n "$ui_kernel" ] && [ "${#ui_kernel}" -le 512 ]; then
+  helper=${0%/*}/bin/kagami-log-summary
+  if [ "${KAGAMI_LOG_SUMMARY_ENGINE:-legacy}" = rust ] &&
+     [ -f "$helper" ] && [ -x "$helper" ] && [ ! -L "$helper" ] &&
+     command -v timeout >/dev/null 2>&1 &&
+     snapshot=$(printf '%s\n' "$ui_kernel" | timeout -k 1 8 "$helper" --webui-snapshot-v1 2>/dev/null); then
+    if [ -n "$snapshot" ]; then printf '%s\n' "$snapshot"; fi
+  else
   printf '%s\n' "$ui_kernel" | awk -F'|' '
     function tri(v) { return v ~ /^(true|false|unknown)$/ }
     function num(v, max) { return v == "unknown" || (v ~ /^[0-9]+$/ && length(v) <= 6 && v + 0 <= max) }
@@ -135,6 +142,7 @@ if [ -n "$ui_kernel" ] && [ "${#ui_kernel}" -le 512 ]; then
     }
     END { if (NR == 1 && output != "") print output }
   '
+  fi
 fi
 json_fields Storage 'size|used|avail|percent|mode' api storage
 
