@@ -70,7 +70,8 @@ fn valid_domain(domain: &[u8]) -> bool {
 /// caller operation. On error, callers must discard any partial stdout.
 pub fn normalize(mut input: impl BufRead, mut output: impl Write) -> io::Result<usize> {
     let mut row = Vec::with_capacity(256);
-    let mut canonical = [0; 253];
+    let mut canonical = [0; PREFIX.len() + 253 + 1];
+    canonical[..PREFIX.len()].copy_from_slice(PREFIX);
     let mut read_bytes = 0;
     let mut written = 0;
     let mut count = 0;
@@ -105,12 +106,12 @@ pub fn normalize(mut input: impl BufRead, mut output: impl Write) -> io::Result<
                 if written > MAX_OUTPUT_BYTES {
                     return Err(invalid("host snapshot exceeds output limit"));
                 }
-                let canonical = &mut canonical[..domain.len()];
-                canonical.copy_from_slice(domain);
-                canonical.make_ascii_lowercase();
-                output.write_all(PREFIX)?;
-                output.write_all(canonical)?;
-                output.write_all(b"\n")?;
+                let end = PREFIX.len() + domain.len();
+                let name = &mut canonical[PREFIX.len()..end];
+                name.copy_from_slice(domain);
+                name.make_ascii_lowercase();
+                canonical[end] = b'\n';
+                output.write_all(&canonical[..=end])?;
                 count += 1;
             }
             Ok(())
@@ -263,5 +264,19 @@ mod tests {
             1
         );
         assert_eq!(normalize(Cursor::new(unsupported), &mut out).unwrap(), 0);
+    }
+
+    #[test]
+    fn mixed_domain_lengths_never_emit_stale_bytes_from_reused_row() {
+        let long = [63, 63, 63, 61].map(|len| "A".repeat(len)).join(".");
+        let input = format!("::1 {long} X.Y {long} A.B\r\nC.TEST. IN CNAME .");
+        let expected = format!(
+            "0.0.0.0 {}\n0.0.0.0 x.y\n0.0.0.0 {}\n0.0.0.0 a.b\n0.0.0.0 c.test\n",
+            long.to_ascii_lowercase(),
+            long.to_ascii_lowercase()
+        );
+        let mut out = Vec::new();
+        assert_eq!(normalize(Cursor::new(input), &mut out).unwrap(), 5);
+        assert_eq!(out, expected.as_bytes());
     }
 }
