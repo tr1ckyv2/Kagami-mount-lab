@@ -1,6 +1,6 @@
 {
-  "version": "v0.1.9",
-  "versionCode": 10230,
-  "zipUrl": "https://github.com/tr1ckyv2/Kagami-mount-lab/releases/download/v0.1.9/kagami_mount_lab-v0.1.9.zip",
-  "changelog": "https://raw.githubusercontent.com/tr1ckyv2/Kagami-mount-lab/main/release-notes/kernel-manager.md"
+  "version": "v0.2.0",
+  "versionCode": 10400,
+  "zipUrl": "https://github.com/tr1ckyv2/Kagami-mount-lab/releases/download/v0.2.0/kagami_mount_lab-v0.2.0.zip",
+  "changelog": "https://github.com/tr1ckyv2/Kagami-mount-lab/releases/latest"
 }
