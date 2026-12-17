@@ -150,6 +150,7 @@ export default () => ({
   "diag.lastResult": "النتيجة",
   "diag.lastFile": "ملف التقرير",
   "diag.result.saved": "حُفظ في التنزيلات",
+  "diag.saveToDownloads": "حفظ في التنزيلات",
   "diag.result.failed": "فشل التصدير",
   "diag.result.unverified": "لم يُؤكّد التصدير",
   "diag.title": "التشخيص",

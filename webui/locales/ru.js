@@ -150,6 +150,7 @@ export default () => ({
   "diag.lastResult": "Результат",
   "diag.lastFile": "Файл отчёта",
   "diag.result.saved": "Сохранено в папке «Загрузки»",
+  "diag.saveToDownloads": "Сохранить в папку «Загрузки»",
   "diag.result.failed": "Не удалось экспортировать",
   "diag.result.unverified": "Экспорт не подтверждён",
   "diag.title": "Диагностика",

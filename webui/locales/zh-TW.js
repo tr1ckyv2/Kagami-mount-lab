@@ -140,6 +140,7 @@ export default () => ({
   "diag.lastResult": "結果",
   "diag.lastFile": "報告檔案",
   "diag.result.saved": "已儲存到下載資料夾",
+  "diag.saveToDownloads": "儲存到下載資料夾",
   "diag.result.failed": "匯出失敗",
   "diag.result.unverified": "未確認是否已匯出",
   "diag.title": "診斷",

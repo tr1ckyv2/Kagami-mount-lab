@@ -150,6 +150,7 @@ export default () => ({
   "diag.lastResult": "결과",
   "diag.lastFile": "보고서 파일",
   "diag.result.saved": "다운로드 폴더에 저장됨",
+  "diag.saveToDownloads": "다운로드 폴더에 저장",
   "diag.result.failed": "내보내기 실패",
   "diag.result.unverified": "내보내기 확인 안 됨",
   "diag.title": "진단",
