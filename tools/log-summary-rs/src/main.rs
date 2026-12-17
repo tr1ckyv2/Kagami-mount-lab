@@ -29,29 +29,46 @@ fn contains(line: &[u8], word: &[u8]) -> bool {
     line.windows(word.len()).any(|part| part == word)
 }
 
+fn contains_folded(line: &[u8], word: &[u8]) -> bool {
+    let Some((first, suffix)) = word.split_first() else {
+        return true;
+    };
+    let upper = first.to_ascii_uppercase();
+    let lower = first.to_ascii_lowercase();
+    let Some(starts) = line.len().checked_sub(suffix.len()) else {
+        return false;
+    };
+    line[..starts].iter().enumerate().any(|(index, byte)| {
+        (*byte == lower || *byte == upper)
+            && line[index + 1..index + 1 + suffix.len()].eq_ignore_ascii_case(suffix)
+    })
+}
+
 fn any(line: &[u8], words: &[&[u8]]) -> bool {
-    words.iter().any(|word| contains(line, word))
+    words.iter().any(|word| contains_folded(line, word))
 }
 
 fn separated(line: &[u8], head: &[u8], tail: &[u8]) -> bool {
-    line.windows(head.len() + 1 + tail.len())
-        .any(|window| window.starts_with(head) && window.ends_with(tail))
+    line.windows(head.len() + 1 + tail.len()).any(|window| {
+        window[..head.len()].eq_ignore_ascii_case(head)
+            && window[head.len() + 1..].eq_ignore_ascii_case(tail)
+    })
 }
 
 fn classify(line: &[u8]) -> usize {
     if any(line, &[b"flock", b"bad file descriptor"]) {
         2
-    } else if contains(line, b"hosts") {
+    } else if contains_folded(line, b"hosts") {
         3
-    } else if contains(line, b"dns") {
+    } else if contains_folded(line, b"dns") {
         1
     } else if any(line, &[b"finit_module", b"[lkm]"]) {
         4
     } else if any(line, &[b"bootloop", b"recovery"]) {
         7
-    } else if contains(line, b"apk") {
+    } else if contains_folded(line, b"apk") {
         0
-    } else if contains(line, b"mount") {
+    } else if contains_folded(line, b"mount") {
         5
     } else {
         6
@@ -59,19 +76,19 @@ fn classify(line: &[u8]) -> usize {
 }
 
 fn reason(line: &[u8]) -> &'static str {
-    if contains(line, b"bad file descriptor") {
+    if contains_folded(line, b"bad file descriptor") {
         "bad_file_descriptor"
     } else if any(line, &[b"permission denied", b"operation not permitted"]) {
         "permission_denied"
     } else if separated(line, b"read", b"only file system") {
         "read_only_filesystem"
-    } else if contains(line, b"no space left") {
+    } else if contains_folded(line, b"no space left") {
         "no_space"
     } else if any(line, &[b"not found", b"no such file"]) {
         "missing_file"
     } else if any(line, &[b"timed out", b"timeout"]) {
         "timeout"
-    } else if contains(line, b"resource busy") {
+    } else if contains_folded(line, b"resource busy") {
         "busy"
     } else if separated(line, b"input", b"output error") {
         "io_error"
@@ -163,7 +180,6 @@ fn summarize(input: Window, mut output: impl Write) -> io::Result<()> {
     let (raw, fewer_than_limit) = recent_lines(&input.bytes[input.start..]);
     let mut counts = [[0_u16; 8]; 3];
     let mut events = VecDeque::with_capacity(MAX_EVENTS);
-    let mut lower = Vec::new();
     for line in raw.split(|b| *b == b'\n') {
         let sev = if contains(line, b"[ERROR]") {
             0
@@ -174,15 +190,13 @@ fn summarize(input: Window, mut output: impl Write) -> io::Result<()> {
         } else {
             continue;
         };
-        lower.clear();
-        lower.extend(line.iter().map(u8::to_ascii_lowercase));
-        let area = classify(&lower);
+        let area = classify(line);
         counts[sev][area] += 1;
         if sev != 1 {
             if events.len() == MAX_EVENTS {
                 events.pop_front();
             }
-            events.push_back((timestamp(line), sev, area, reason(&lower)));
+            events.push_back((timestamp(line), sev, area, reason(line)));
         }
     }
     for (severity, cells) in counts.iter().enumerate() {
@@ -279,5 +293,40 @@ mod tests {
                 "early-boot +10.0 WARN hosts timeout\nearly-boot +10.1 ERROR dns missing_file\n"
             ));
         }
+    }
+
+    #[test]
+    fn matches_are_ascii_only_and_preserve_priority_and_single_byte_gap() {
+        let mut text =
+            b"early-boot +1.0 [WARN] aPk MoUnT HoSTS FLoCk: TiMeOuT; OPERATION NOT PERMITTED\n"
+                .to_vec();
+        text.extend_from_slice(b"[ERROR] FiniT_MoDuLe: READ\xffONLY FILE SYSTEM\n");
+        text.extend_from_slice(b"[WARN] DNS: INPUT/OUTPUT ERROR\n");
+        text.extend_from_slice(b"[WARN] mount: input//output error\n");
+        text.extend_from_slice(b"[WARN] ho\xc5\xbfts: timeout\n");
+        text.extend_from_slice(b"[info] ignored lowercase severity\n");
+        let mut out = Vec::new();
+        summarize(
+            Window {
+                bytes: text,
+                start: 0,
+                clipped: false,
+            },
+            &mut out,
+        )
+        .unwrap();
+        assert_eq!(
+            String::from_utf8(out).unwrap(),
+            concat!(
+                "ERROR kernel_module=1\n",
+                "WARN dns=1\nWARN file_lock=1\nWARN mount=1\nWARN other=1\n",
+                "Recent warning/error sequence (up to 160):\n",
+                "early-boot +1.0 WARN file_lock permission_denied\n",
+                "- ERROR kernel_module read_only_filesystem\n",
+                "- WARN dns io_error\n",
+                "- WARN mount unspecified\n",
+                "- WARN other timeout\n",
+            )
+        );
     }
 }
