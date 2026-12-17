@@ -291,20 +291,6 @@ test('status page renders bootloop recovery notice and reset button only when di
   assert.doesNotMatch(enabledHtml, /data-action="recovery-reset"/);
 });
 
-test('about page shows fork branding, banner and upstream credits', () => {
-  const store = createStore({});
-  const html = renderPage({ ...store.state, route: { view: 'about' } });
-  assert.match(html, /src="\.\/banner\.jpg"/);
-  assert.match(html, /Kagami Mount Lab/);
-  assert.match(html, /tr1ckyv2/);
-  assert.match(html, /Anatdx/);
-  assert.match(html, /KOWX712/);
-  assert.match(html, /data-key="credits"[\s\S]*?<strong>Default wallpaper:<\/strong> Dusk Basin/);
-  assert.match(html, /href="https:\/\/t\.me\/tr1ckyscrappylab"[^>]*>.*?Automated CI builds/);
-  assert.match(html, /href="https:\/\/t\.me\/tr1ckyscrappyworks"[^>]*>.*?Discussion group/);
-  assert.doesNotMatch(html, /YukiSU|GitLab/i);
-});
-
 test('module-only refreshes coalesce only until a different queued operation', async () => {
   const gate = deferred();
   let scans = 0;
@@ -568,6 +554,30 @@ test('WebUI indexes reordered rows once and keeps native disclosure state', () =
     keyReads = 0;
     patchHtml(parent, '');
     assert.ok(keyReads < count * 4, 'unchanged order should not build an index');
+  } finally {
+    if (previous === undefined) delete globalThis.document;
+    else globalThis.document = previous;
+  }
+});
+
+test('mixed keyed updates move newly parsed rows and retain existing details', () => {
+  const keep = fakeElement('DETAILS', { 'data-key': 'keep', open: '' });
+  const moved = fakeElement('DETAILS', { 'data-key': 'move' });
+  const stale = fakeElement('DIV', { 'data-key': 'stale' });
+  const fresh = fakeElement('DIV', { 'data-key': 'new' });
+  const second = fakeElement('DIV', { 'data-key': 'second' });
+  fresh.cloneNode = second.cloneNode = () => { throw new Error('fresh node cloned'); };
+  const parent = fakeElement('DIV', {}, [keep, stale, moved]);
+  const desired = fakeElement('DIV', {}, [fakeElement('DETAILS', { 'data-key': 'move' }), fresh,
+    fakeElement('DETAILS', { 'data-key': 'keep' }), second]);
+  const previous = globalThis.document;
+  globalThis.document = { activeElement: null, createElement: () => ({ content: desired }) };
+  try {
+    patchHtml(parent, 'fixture');
+    assert.ok(parent.childNodes.every((node, index) => node === [moved, fresh, keep, second][index]));
+    assert.equal(parent.childNodes.length, 4);
+    assert.equal(keep.hasAttribute('open'), true);
+    assert.equal(stale.parent, null);
   } finally {
     if (previous === undefined) delete globalThis.document;
     else globalThis.document = previous;
@@ -1035,4 +1045,41 @@ test('support report uses available evidence only and never copies private input
   assert.equal(unavailable.backends.overlay, null);
   assert.equal(unavailable.hosts, null);
   assert.equal(unavailable.offline_kmi, null);
+});
+
+test('small legacy shell fragments reuse inert templates without sharing live nodes', () => {
+  let parses = 0;
+  const owner = {
+    activeElement: null,
+    createElement() {
+      const content = fakeElement('DIV');
+      return { content, set innerHTML(markup) {
+        parses++;
+        content.insertBefore(fakeElement('MD-TEXT-BUTTON', { 'data-key': 'cancel', 'data-label': markup }), null);
+      } };
+    },
+  };
+  const parent = fakeElement('DIV');
+  const other = fakeElement('DIV');
+  parent.ownerDocument = other.ownerDocument = owner;
+  const previous = globalThis.document;
+  globalThis.document = owner;
+  try {
+    for (let i = 0; i < 100; i++) patchHtml(parent, i % 2 ? 'cancel B' : 'cancel A', true, true);
+    assert.equal(parses, 2);
+    assert.equal(parent.firstChild.getAttribute('data-label'), 'cancel B');
+    parent.firstChild.setAttribute('data-label', 'locally changed');
+    patchHtml(other, 'cancel B', true, true);
+    assert.equal(parses, 2);
+    assert.notEqual(other.firstChild, parent.firstChild);
+    assert.equal(other.firstChild.getAttribute('data-label'), 'cancel B');
+    patchHtml(other, 'cancel A', true);
+    assert.equal(parses, 3, 'non-opted-in renderers do not reuse cached templates');
+    for (let i = 0; i < 9; i++) patchHtml(parent, 'next ' + i, true, true);
+    patchHtml(parent, 'cancel B', true, true);
+    assert.equal(parses, 13, 'old entries are evicted');
+  } finally {
+    if (previous === undefined) delete globalThis.document;
+    else globalThis.document = previous;
+  }
 });

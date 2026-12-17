@@ -4,7 +4,7 @@ import { button, e, notice, resourceState, section } from './ui.js';
 export const workspaceAlias = /^[a-z][a-z0-9-]{0,23}$/;
 export const workspacePackage = /^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/;
 export const fixturePresets = ['off', 'empty', 'sample'];
-const states = {
+export const workspaceStateLabels = {
   active: 'Active Android user', registered: 'Registered',
   created: 'Not registered',
   missing: 'Android user missing or ownership unverified', pending: 'Creation unconfirmed',
@@ -24,7 +24,7 @@ export function workspaceList(value) {
     validateWorkspace(item.alias, item.package);
     if (item.user_id !== null && (!Number.isSafeInteger(item.user_id) || item.user_id <= 0))
       throw new Error('Invalid Android workspace user.');
-    if (!Object.hasOwn(states, item.state)) throw new Error('Unknown workspace state.');
+    if (!Object.hasOwn(workspaceStateLabels, item.state)) throw new Error('Unknown workspace state.');
     if (item.fixture !== undefined && !fixturePresets.includes(item.fixture)) throw new Error('Invalid workspace fixture.');
     return { alias: item.alias, package: item.package, user_id: item.user_id, state: item.state,
       fixture: item.fixture || 'off', selected: item.selected === true };
@@ -41,7 +41,7 @@ export function workspacesPage(s) {
     const managed = registered || state === 'created';
     const disable = !ready || busy || !managed;
     const attrs = { 'data-workspace': alias, disabled: disable };
-    return section(alias, `<p class="supporting"><code dir="ltr">${e(pkg)}</code> · Android user ${e(id ?? '—')} · ${e(states[state])}</p>
+    return section(alias, `<p class="supporting"><code dir="ltr">${e(pkg)}</code> · Android user ${e(id ?? '—')} · ${e(workspaceStateLabels[state])}</p>
       <p class="supporting">Fixture: ${e(fixture)}${selected ? ' · selected for next boot' : ''}</p>
       <div class="toolbar" style="flex-wrap:wrap">${button('workspace-register', 'Register app', { ...attrs, disabled: disable || registered })}
       ${button('workspace-fixture', 'Fixture preset', attrs)}

@@ -170,6 +170,130 @@ try {
   const { chromium } = await loadPlaywright();
   browser = await chromium.launch({ headless: true, ...(process.env.KAGAMI_BROWSER_EXECUTABLE_PATH ? { executablePath: process.env.KAGAMI_BROWSER_EXECUTABLE_PATH } : {}) });
   for (const project of projects) {
+    await runCase(project, "status-sparse-refresh-keeps-stable-cards-out-of-parser", async page => {
+      await page.locator('[data-key="storage"] progress[value="13"]').waitFor({ state: "attached" });
+      await page.waitForFunction(() => !document.querySelector('[data-action="refresh"]').disabled);
+      await page.evaluate(() => {
+        const fixture = window.__kagamiFixture;
+        fixture.recovery.boot_attempts = 2;
+        fixture.storage.percent = 44;
+        document.querySelector('[data-key="status-technical"]').open = true;
+        const original = Object.getOwnPropertyDescriptor(Element.prototype, "innerHTML");
+        window.__stableMetrics = document.querySelector('[data-key="metrics"]');
+        window.__metricMutations = 0;
+        new MutationObserver(records => { window.__metricMutations += records.length; }).observe(window.__stableMetrics, { subtree: true, attributes: true, childList: true, characterData: true });
+        window.__storageProgress = document.querySelector('[data-key="storage"] progress');
+        window.__statusTemplateNodes = 0;
+        window.__statusParsedMetrics = 0;
+        Object.defineProperty(Element.prototype, "innerHTML", {
+          ...original,
+          set(markup) {
+            original.set.call(this, markup);
+            if (this.tagName !== "TEMPLATE") return;
+            window.__statusTemplateNodes += this.content.querySelectorAll("*").length;
+            if (this.content.querySelector('[data-key="metrics"]')) window.__statusParsedMetrics++;
+          },
+        });
+      });
+      await page.locator(selector("refresh")).click();
+      await page.locator('[data-key="storage"] progress[value="44"]').waitFor({ state: "attached" });
+      assert.match(await page.locator('[data-key="boot-protection"]').textContent(), /2 \/ 3/);
+      const evidence = await page.evaluate(() => ({
+        nodes: window.__statusTemplateNodes,
+        parsedMetrics: window.__statusParsedMetrics,
+        metricMutations: window.__metricMutations,
+        same: window.__stableMetrics === document.querySelector('[data-key="metrics"]'),
+        detailsOpen: document.querySelector('[data-key="status-technical"]').open,
+        sameProgress: window.__storageProgress === document.querySelector('[data-key="storage"] progress'),
+      }));
+      console.log("STATUS REFRESH", project, JSON.stringify(evidence));
+      assert.equal(evidence.nodes, 0, "Lit updates telemetry without reparsing a template");
+      assert.equal(evidence.same, true);
+      assert.equal(evidence.detailsOpen, true);
+      assert.equal(evidence.sameProgress, true);
+      assert.equal(evidence.parsedMetrics, 0, "An unchanged metrics card should not be parsed");
+      assert.equal(evidence.metricMutations, 0, "An unchanged metrics card should not be touched");
+    });
+    await runCase(project, "tab-navigation-inserts-template-nodes-without-cloning", async page => {
+      await page.locator('[data-key="overview"]').waitFor();
+      await page.evaluate(() => {
+        const clone = Node.prototype.cloneNode;
+        const insert = Node.prototype.insertBefore;
+        window.__kagamiDomMoves = { clones: 0, fragments: 0 };
+        Node.prototype.cloneNode = function (...args) {
+          if (this.nodeType === 1 && this.hasAttribute("data-key") && !this.isConnected) {
+            window.__kagamiDomMoves.clones++;
+          }
+          return clone.apply(this, args);
+        };
+        Node.prototype.insertBefore = function (node, before) {
+          if (this.id === "page-content" && node.nodeType === 11) window.__kagamiDomMoves.fragments++;
+          return insert.call(this, node, before);
+        };
+      });
+      await page.locator('#bottom-links [data-tab="modules"]').click();
+      await page.locator('#module-results [data-action="module-detail"]').first().waitFor();
+      const result = await page.evaluate(() => window.__kagamiDomMoves);
+      console.log("DOM INSERT", project, JSON.stringify(result));
+      assert.equal(result.clones, 0);
+      assert.ok(result.fragments >= 1);
+    });
+    await runCase(project, "upstream-navigation-and-heading-preserve-existing-buttons", async page => {
+      const nav = page.locator('#bottom-links [data-tab="modules"]');
+      await nav.waitFor();
+      await page.evaluate(() => {
+        window.__upstreamTab = document.querySelector('#bottom-links [data-tab="modules"]');
+        window.__upstreamRefresh = document.querySelector('#page-heading [data-action="refresh"]');
+      });
+      await nav.click();
+      await nav.getAttribute("aria-current").then(value => assert.equal(value, "page"));
+      const row = page.locator('#module-results [data-action="module-detail"]').first();
+      await row.click();
+      await page.locator('#page-heading [data-action="back"]').waitFor();
+      const result = await page.evaluate(() => ({
+        sameNav: window.__upstreamTab === document.querySelector('#bottom-links [data-tab="modules"]'),
+        sameRefresh: window.__upstreamRefresh === document.querySelector('#page-heading [data-action="refresh"]'),
+        selected: document.querySelectorAll('#bottom-links [aria-current="page"]').length,
+        localIcon: document.querySelector('#bottom-links [data-tab="modules"] use').getAttribute('href'),
+      }));
+      assert.equal(result.sameNav, true);
+      assert.equal(result.sameRefresh, true);
+      assert.equal(result.selected, 1);
+      assert.match(result.localIcon, /^(?:\.\/assets\/icons\.svg#|#kg-icon-)/);
+      await page.locator('#page-heading [data-action="back"]').click();
+      await page.locator('#page-heading [data-action="back"]').waitFor({ state: "detached" });
+      assert.equal(await page.evaluate(() => window.__upstreamRefresh === document.querySelector('#page-heading [data-action="refresh"]')), true);
+    });
+    await runCase(project, "lit-page-frame-owns-all-six-tab-viewports", async page => {
+      const current = page.locator("#page-content");
+      await current.locator('[data-key="overview"]').waitFor();
+      await page.evaluate(() => {
+        window.savedWorkspace = document.querySelector(".workspace");
+        window.savedRefresh = document.querySelector('#page-heading [data-action="refresh"]');
+        window.usedViewports = new Set([document.getElementById("page-content")]);
+      });
+      for (const tab of ["modules", "kasumi", "features", "hosts", "settings", "status"]) {
+        await navigate(page, tab);
+        await page.waitForFunction(tab => document.getElementById("page-content")?.dataset.pageTab === tab, tab);
+        const evidence = await page.evaluate(() => {
+          const next = document.getElementById("page-content");
+          const duplicate = window.usedViewports.has(next);
+          window.usedViewports.add(next);
+          return {
+            duplicate,
+            count: document.querySelectorAll("main#page-content").length,
+            workspace: document.querySelector(".workspace") === window.savedWorkspace,
+            refresh: document.querySelector('#page-heading [data-action="refresh"]') === window.savedRefresh,
+            labels: next.getAttribute("aria-labelledby") === "page-title" && !!document.getElementById("page-title")?.textContent,
+            focus: document.activeElement === next,
+          };
+        });
+        assert.deepEqual(evidence, { duplicate: false, count: 1, workspace: true, refresh: true, labels: true, focus: true });
+      }
+      await page.waitForFunction(() => !document.querySelector('#page-heading [data-action="refresh"]').disabled);
+      await page.locator('#page-heading [data-action="refresh"]').click();
+      assert.equal(await page.evaluate(() => window.usedViewports.has(document.getElementById("page-content"))), true);
+    });
     await runCase(project, "glass-card-surfaces", async (page) => {
       async function checkSurface(selector, referenceSelector) {
         const card = page.locator(selector);
@@ -284,7 +408,7 @@ try {
         assert.match(await style(surface, "boxShadow"), /inset/);
       }
       await reveal(page, "feature-advanced");
-      const inner = advanced.locator('.disclosure-body > .section').first();
+      const inner = advanced.locator('[data-legacy-surface="feature-controls"] > .section').first();
       assert.equal(await style(inner, "backdropFilter"), "none");
       assert.equal(await style(panel, "borderRadius"), "26px");
       const toolbar = panel.locator(".toolbar");
@@ -473,6 +597,43 @@ try {
       }
     }, { touch: true });
 
+    await runCase(project, "settings-guard-preserves-unrelated-open-panels", async page => {
+      await navigate(page, "settings");
+      await reveal(page, "settings-advanced");
+      await reveal(page, "logging-settings");
+      const background = page.locator('[data-key="background"]');
+      await background.locator("summary").click();
+      await background.locator(".gallery button").first().waitFor();
+      await page.evaluate(() => {
+        const background = document.querySelector('[data-key="background"]');
+        window.settingsSavedGallery = background.querySelector(".gallery button");
+        window.settingsSavedLogging = document.querySelector('[data-key="logging-settings"]');
+        window.settingsGalleryMutations = 0;
+        const observer = new MutationObserver(records => { window.settingsGalleryMutations += records.length; });
+        observer.observe(background.querySelector(".gallery"), { subtree: true, childList: true, attributes: true, characterData: true });
+        const descriptor = Object.getOwnPropertyDescriptor(Element.prototype, "innerHTML");
+        window.settingsTemplateNodes = 0;
+        Object.defineProperty(Element.prototype, "innerHTML", { ...descriptor, set(value) {
+          descriptor.set.call(this, value);
+          if (this instanceof HTMLTemplateElement) window.settingsTemplateNodes += this.content.querySelectorAll("*").length;
+        }});
+      });
+      const toggle = page.locator('md-switch[data-field="debug"]');
+      await toggle.click();
+      await page.waitForFunction(() => window.__kagamiFixture.config.debug === true);
+      await page.locator('[data-key="save-config:debug"]').getByText("Saved and applied", { exact: true }).waitFor();
+      const evidence = await page.evaluate(() => ({
+        nodes: window.settingsTemplateNodes,
+        mutations: window.settingsGalleryMutations,
+        sameGallery: window.settingsSavedGallery === document.querySelector('[data-key="background"] .gallery button'),
+        sameLogging: window.settingsSavedLogging === document.querySelector('[data-key="logging-settings"]'),
+        open: document.querySelector('[data-key="background"]').open && window.settingsSavedLogging.open,
+      }));
+      console.log("SETTINGS GUARD", project, JSON.stringify(evidence));
+      const { nodes, ...stable } = evidence;
+      assert.ok(nodes <= 2, "Only a small status template may be parsed");
+      assert.deepEqual(stable, { mutations: 0, sameGallery: true, sameLogging: true, open: true });
+    });
     await runCase(project, "settings-layering-is-readable-at-mobile-widths", async page => {
       await navigate(page, "settings");
       const preferences = page.locator('[data-key="preferences"] > .row-list');
@@ -1268,6 +1429,24 @@ try {
       await assertNoOverflow(page);
     }, { query: "?tab=settings&view=about" });
 
+    await runCase(project, "hosts-backup-lit-preview", async page => {
+      await navigate(page, "hosts");
+      await page.locator(selector("hosts-import-preview")).click();
+      const file = page.locator("#hosts-backup-files");
+      await file.setInputFiles({ name: "whitelist.txt", mimeType: "text/plain", buffer: Buffer.from("lit-preview.example") });
+      await page.locator(selector("dialog-save")).click();
+      const value = page.locator("#hosts-backup-result textarea");
+      await value.waitFor();
+      assert.equal(await value.inputValue(), "lit-preview.example");
+      assert.equal(await value.getAttribute("readonly"), "");
+      await file.setInputFiles({ name: "whitelist.txt", mimeType: "text/plain", buffer: Buffer.from("second-preview.example") });
+      await page.locator(selector("dialog-save")).click();
+      await page.waitForFunction(() => document.querySelector("#hosts-backup-result textarea")?.value === "second-preview.example");
+      assert.equal(await value.count(), 1);
+      await page.locator(selector("dialog-cancel")).click();
+      assert.equal(await page.locator("#editor").evaluate(el => el.open), false);
+    }, { fixture: false, query: "?mock=1&tab=status" });
+
     await runCase(project, "hosts-editor", async (page) => {
       await navigate(page, "hosts");
       await reveal(page, "hosts-advanced");
@@ -1660,6 +1839,35 @@ try {
       await assertNoOverflow(page);
     }, { query: "?tab=kasumi" });
 
+    await runCase(project, "kasumi-overview-lit-refresh", async page => {
+      const overview = page.locator('[data-key="kernel-overview"]');
+      await overview.getByText("Compatible", { exact: true }).waitFor();
+      await page.waitForFunction(() => !document.querySelector('#page-heading [data-action="refresh"]').disabled);
+      await page.evaluate(() => {
+        const details = document.querySelector('[data-key="kasumi-links"]');
+        details.open = true;
+        window.__kasumiStable = { details, status: document.querySelector('[data-key="kasumi-status"]'), parsed: 0 };
+        const original = Object.getOwnPropertyDescriptor(Element.prototype, "innerHTML");
+        Object.defineProperty(Element.prototype, "innerHTML", { ...original, set(value) {
+          original.set.call(this, value);
+          if (this.tagName === "TEMPLATE" && this.content.querySelector('[data-key="kernel-overview"]')) {
+            window.__kasumiStable.parsed++;
+          }
+        } });
+        window.__kagamiFixture.failures["api system"] = 1;
+      });
+      await page.locator('#page-heading ' + selector("refresh")).click();
+      await page.locator('[data-key="kasumi-status"]').getByText("Stale", { exact: true }).waitFor();
+      const result = await page.evaluate(() => ({
+        parsed: window.__kasumiStable.parsed,
+        sameStatus: window.__kasumiStable.status === document.querySelector('[data-key="kasumi-status"]'),
+        sameOpenDetails: window.__kasumiStable.details === document.querySelector('[data-key="kasumi-links"]') &&
+          window.__kasumiStable.details.open,
+      }));
+      console.log("KASUMI OVERVIEW REFRESH", project, JSON.stringify(result));
+      assert.deepEqual(result, { parsed: 0, sameStatus: true, sameOpenDetails: true });
+    }, { query: "?tab=kasumi" });
+
     await runCase(project, "kernel-diagnostics-read-only", async (page) => {
       await page.setViewportSize({ width: 320, height: 740 });
       await page.locator('[data-connection="connected"]').getByText("Compatible", { exact: true }).waitFor();
@@ -1886,6 +2094,63 @@ try {
       await dialog.waitFor({ state: "hidden" });
     });
 
+    await runCase(project, "language-picker-reuses-options-and-resets-cancelled-draft", async page => {
+      await navigate(page, "settings");
+      const language = page.locator('[data-action="preference"][data-key="language"]');
+      const theme = page.locator('[data-action="preference"][data-key="theme"]');
+      const dialog = page.locator("#editor");
+      await language.click();
+      await dialog.waitFor({ state: "visible" });
+      await dialog.locator('input[value="fr"]').check();
+      await page.evaluate(() => {
+        window.savedLanguageRadios = [...document.querySelectorAll("#editor input[type=radio]")];
+        const inner = Object.getOwnPropertyDescriptor(Element.prototype, "innerHTML");
+        window.reparsedLanguageInputs = 0;
+        window.reparsedDialogChrome = 0;
+        window.savedDialogSubmit = document.querySelector('#editor [data-action="dialog-save"]');
+        window.savedCloseIcon = document.querySelector('#editor [data-action="close-dialog"] svg');
+        Object.defineProperty(Element.prototype, "innerHTML", {
+          ...inner,
+          set(markup) {
+            inner.set.call(this, markup);
+            if (this.id === "dialog-actions" || this.dataset.action === "close-dialog") window.reparsedDialogChrome++;
+            if (this.id === "dialog-body") window.reparsedLanguageInputs += this.querySelectorAll('input[name="value"][value="fr"]').length
+              ? this.querySelectorAll('input[type="radio"]').length : 0;
+          },
+        });
+      });
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "hidden" });
+      await theme.click();
+      await dialog.locator('input[value="dark"]').waitFor();
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "hidden" });
+      await language.click();
+      await dialog.waitFor({ state: "visible" });
+      const result = await page.evaluate(() => {
+        const radios = [...document.querySelectorAll("#editor input[type=radio]")];
+        return {
+          reused: radios.filter((radio, i) => radio === window.savedLanguageRadios[i]).length,
+          count: radios.length,
+          reparsed: window.reparsedLanguageInputs,
+          chromeParses: window.reparsedDialogChrome,
+          sameSubmit: window.savedDialogSubmit === document.querySelector('#editor [data-action="dialog-save"]'),
+          sameCloseIcon: window.savedCloseIcon === document.querySelector('#editor [data-action="close-dialog"] svg'),
+          selected: radios.find(radio => radio.checked)?.value,
+          focused: document.activeElement.value,
+        };
+      });
+      console.log("LANGUAGE PICKER", project, JSON.stringify(result));
+      assert.ok(result.count > 1);
+      assert.equal(result.reused, result.count);
+      assert.equal(result.reparsed, 0);
+      assert.equal(result.chromeParses, 0);
+      assert.equal(result.sameSubmit, true);
+      assert.equal(result.sameCloseIcon, true);
+      assert.equal(result.selected, "en");
+      assert.equal(result.focused, "en");
+    });
+
     await runCase(project, "all-languages-save-reopen-and-cancel", async (page) => {
       const labels = [
         ["zh-CN", "状态", "自动更新"], ["zh-TW", "狀態", "自動更新"],
@@ -1999,9 +2264,12 @@ try {
       await downloads.getByText(/Timed out/).waitFor();
       await downloads.getByText(/HTTP error/).waitFor();
       await downloads.locator('[data-key="https://cache.test/list"] > summary').click();
+      const feed = downloads.locator('[data-key="https://cache.test/list"]');
+      await feed.evaluate(node => { window.savedHostFeed = node; });
       await downloads.getByRole("button", {name: "Retry source: https://cache.test/list"}).click();
       await page.waitForFunction(() => window.__kagamiFixture.commands.some(
         cmd => cmd.includes("hosts-feeds.sh retry 'https://cache.test/list'")));
+      assert.equal(await feed.evaluate(node => node === window.savedHostFeed && node.open), true);
       await downloads.locator('[data-key="https://legacy.test/list"] > summary').click();
       await downloads.getByText("https://legacy.test/list", {exact: true}).waitFor();
       assert.equal(await page.evaluate(() => window.__kagamiFixture.commands
@@ -2190,11 +2458,15 @@ try {
       assert.equal(await page.evaluate(() => window.retainedNarrowModule === document.querySelector('[data-id="sample_10"]')), true);
       await search.fill("driver");
       await page.waitForFunction(() => document.querySelectorAll(".module-row").length === 60);
-      assert.equal(await page.evaluate(() => window.parsedModuleButtons), 45);
+      assert.equal(await page.evaluate(() => window.parsedModuleButtons), 0, "Lit should reuse its parsed row template");
 
-      await page.evaluate(() => { window.__kagamiFixture.modules[0].name = "Renamed driver"; });
+      await page.evaluate(() => {
+        window.retainedModuleBeforeRefresh = document.querySelector('[data-id="sample_0"]');
+        window.__kagamiFixture.modules[0].name = "Renamed driver";
+      });
       await page.locator(selector("refresh")).click();
       await page.getByText("Renamed driver", { exact: true }).waitFor();
+      assert.equal(await page.evaluate(() => window.retainedModuleBeforeRefresh === document.querySelector('[data-id="sample_0"]')), true);
       await search.fill("");
       await page.waitForFunction(() => document.querySelectorAll(".module-row").length === 120);
       await assertNoOverflow(page);
@@ -2331,6 +2603,41 @@ try {
       assert.deepEqual(await page.evaluate(() => window.__kagamiFixture.modules.find((item) => item.id === "alpha_fonts").rules), []);
     }, { query: "?tab=modules&view=module&id=alpha_fonts", fixture: { failures: { "module remove-rule": 1 } } });
 
+    await runCase(project, "lit-storage-cards-and-form-preserve-focus-and-draft", async page => {
+      const field = page.locator('[data-action="config-edit"][data-field="moduledir"]');
+      await field.waitFor();
+      await page.evaluate(() => { window.savedStorageRow = document.querySelector('[data-key="field-moduledir"] button'); });
+      await page.locator('#page-heading [data-action="refresh"]').click();
+      assert.equal(await field.evaluate(node => node === window.savedStorageRow), true);
+      await field.click();
+      const input = page.locator('#editor input[name="value"]');
+      await input.waitFor();
+      assert.equal(await input.evaluate(node => node === document.activeElement), false);
+      await input.fill("/data/adb/modules-fixture");
+      await page.keyboard.press("Escape");
+      await page.locator("#editor").waitFor({ state: "hidden" });
+      await field.click();
+      assert.equal(await input.inputValue(), "/data/adb/modules");
+      await page.keyboard.press("Escape");
+      await page.locator("#editor").waitFor({ state: "hidden" });
+      await page.locator('[data-action="config-edit"][data-field="fs_type"]').click();
+      await page.locator('#editor input[name="value"][value="tmpfs"]').check();
+      await page.locator(selector("dialog-save")).click();
+      await page.locator("#editor").waitFor({ state: "hidden" });
+      assert.equal(await page.evaluate(() => window.__kagamiFixture.config.fs_type), "tmpfs");
+    }, { query: "?tab=settings&view=storage" });
+
+    await runCase(project, "lit-about-preserves-branding-and-credits", async page => {
+      const banner = page.locator(".project-banner");
+      await banner.waitFor();
+      assert.match(await banner.getAttribute("src"), /^(\.\/banner\.jpg|data:image\/jpeg;base64,)/);
+      const credits = await page.locator('[data-key="credits"]').textContent();
+      for (const label of ["tr1ckyv2", "Anatdx", "KOWX712", "Default wallpaper:", "Dusk Basin"]) assert.ok(credits.includes(label));
+      assert.equal(await page.getByRole("link", { name: /Automated CI builds/ }).getAttribute("href"), "https://t.me/tr1ckyscrappylab");
+      assert.equal(await page.getByRole("link", { name: /Discussion group/ }).getAttribute("href"), "https://t.me/tr1ckyscrappyworks");
+      assert.doesNotMatch(await page.locator("main").textContent(), /YukiSU|GitLab/i);
+    }, { query: "?tab=settings&view=about" });
+
     await runCase(project, "partition-scan-preserves-defaults", async (page) => {
       await page.locator(selector("partition-scan")).click();
       await page.waitForFunction(() => window.__kagamiFixture.config.partitions.includes("odm_dlkm"));
@@ -2457,11 +2764,18 @@ try {
         complete: false, details_truncated: false,
         counts: { modules: 2, files: 2, conflicts: 1, skipped_symlinks: 0, errors: 1 },
         conflicts: [{ target: '/system/<strong data-offline-test>', modules: ['private_a', 'private_b'] }] };
+      await page.evaluate(() => {
+        window.__reportInput = document.getElementById('offline-json');
+        window.__reportFile = document.getElementById('offline-file');
+      });
       await page.locator('#offline-json').fill(JSON.stringify(report));
       await page.locator(selector('offline-import')).click();
       await page.getByText('Conflicting targets', { exact: true }).waitFor();
       await page.getByText('Scan incomplete.', { exact: false }).waitFor();
+      assert.equal(await page.evaluate(() => window.__reportInput === document.getElementById('offline-json') &&
+        window.__reportFile === document.getElementById('offline-file')), true);
       assert.equal(await page.getByText(report.conflicts[0].target, { exact: true }).count(), 0);
+      await page.locator('#offline-json').fill('unsent draft');
       await page.locator(selector('offline-toggle')).click();
       await page.getByText(report.conflicts[0].target, { exact: true }).waitFor();
       assert.equal(await page.locator('[data-offline-test]').count(), 0);
@@ -2473,6 +2787,11 @@ try {
       assert.equal(copied.counts.conflicts, 1);
       assert.equal(copied.complete, false);
       assert.deepEqual(copied.conflicts, []);
+      assert.equal(await page.locator('#offline-json').inputValue(), 'unsent draft');
+      await page.locator(selector('dismiss-toast')).click();
+      assert.equal(await page.locator('#toast-stack .toast').count(), 0);
+      await page.locator(selector('offline-copy')).click();
+      await page.locator('#toast-stack .toast').waitFor();
       await back(page);
       await openView(page, 'offline-report');
       assert.equal(await page.getByText('Conflicting targets', { exact: true }).count(), 0);
@@ -2585,13 +2904,17 @@ try {
       await page.locator("#offline-json").fill(JSON.stringify(report));
       await page.locator(selector("offline-import")).click();
       const changed = { ...report, conflicts: [{ target: "/system/new", modules: ["private-a", "private-b"] }] };
+      await page.evaluate(() => { window.__compareInput = document.getElementById("offline-compare-json"); });
       await page.locator("#offline-compare-file").setInputFiles({ name: "newer.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(changed)) });
       const result = page.locator('[data-key="offline-comparison-result"]');
       await result.getByText("Resolved overlaps", { exact: true }).waitFor();
+      assert.equal(await page.evaluate(() => window.__compareInput === document.getElementById("offline-compare-json")), true);
+      await page.locator("#offline-compare-json").fill("unsent draft");
       assert.equal(await result.getByText("/system/new", { exact: true }).count(), 0);
       await page.locator(selector("offline-compare-toggle")).click();
       await result.getByText("/system/new", { exact: true }).waitFor();
       await result.getByText("/system/old", { exact: true }).waitFor();
+      assert.equal(await page.locator("#offline-compare-json").inputValue(), "unsent draft");
       await page.evaluate(() => Object.defineProperty(navigator, "clipboard", {
         value: { writeText(text) { window.copiedComparison = JSON.parse(text); } }
       }));
@@ -2650,6 +2973,24 @@ try {
       assert.equal(exports.length, 1);
       assert.match(exports[0], /KDIAG1/);
     });
+
+    await runCase(project, "diagnostic-live-switch-restores-device-state-on-render", async page => {
+      const toggle = page.locator("md-switch[data-ui-diagnostic-pause]");
+      await toggle.waitFor();
+      await page.waitForFunction(() => {
+        const control = document.querySelector("md-switch[data-ui-diagnostic-pause]");
+        return control && !control.disabled && control.selected;
+      });
+      await toggle.evaluate(control => {
+        window.retainedDiagnosticSwitch = control;
+        control.selected = false;
+      });
+      assert.equal(await toggle.evaluate(control => control.selected), false);
+      await page.locator('#page-heading [data-action="refresh"]').click();
+      await page.waitForFunction(() => window.retainedDiagnosticSwitch.selected);
+      assert.equal(await toggle.evaluate(control => control === window.retainedDiagnosticSwitch), true);
+      assert.equal(await page.evaluate(() => localStorage.getItem("fixture_diagnostic_logging")), null);
+    }, { query: "?tab=settings" });
 
     await runCase(project, "diagnostic-logging-opt-in", async page => {
       await navigate(page, "settings");

@@ -177,7 +177,10 @@ function reconcile(oldNode, newNode) {
   }
   const activeInput = oldNode === document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(oldNode.tagName);
   if (oldNode.tagName === 'INPUT' && !activeInput && oldNode.value !== newNode.value) oldNode.value = newNode.value;
-  if (oldNode.tagName === 'MD-SWITCH') oldNode.selected = newNode.hasAttribute('selected');
+  if (oldNode.tagName === 'MD-SWITCH') {
+    const selected = newNode.hasAttribute('selected');
+    if (oldNode.selected !== selected) oldNode.selected = selected;
+  }
   // A parent refresh can replace independently patched search results.
   clearRendered(oldNode);
   // Unchanged subtrees exit before attribute writes, child walks and SVG/ripple
@@ -194,13 +197,21 @@ function reconcile(oldNode, newNode) {
     if (activeInput && name === 'value') continue;
     if (oldNode.getAttribute(name) !== value) oldNode.setAttribute(name, value);
   }
-  morphChildren(oldNode, newNode);
+  // Child DOM within a declared island belongs to its dedicated renderer.
+  if (!newNode.hasAttribute('data-webui-island')) morphChildren(oldNode, newNode);
 }
 function morphChildren(parent, desired, first = parent.firstChild, stop = null) {
+  if (first === stop && desired.nodeType === 11) {
+    // An empty region needs no diff: move the inert template's detached nodes
+    // into place in one operation, without cloning freshly parsed subtrees.
+    if (desired.firstChild) parent.insertBefore(desired, stop);
+    return;
+  }
   let cursor = first;
   let keyed = null;
   let consumed = null;
-  for (let next = desired.firstChild; next; next = next.nextSibling) {
+  for (let next = desired.firstChild, following; next; next = following) {
+    following = next.nextSibling;
     let match = cursor !== stop ? cursor : null;
     if (!match || !sameKind(match, next)) {
       const key = nodeKey(next);
@@ -227,7 +238,10 @@ function morphChildren(parent, desired, first = parent.firstChild, stop = null) 
         }
       }
       if (match) parent.insertBefore(match, cursor);
-      else { match = next.cloneNode(true); parent.insertBefore(match, cursor); }
+      else {
+        parent.insertBefore(next, cursor);
+        continue;
+      }
     }
     if (consumed) consumed.add(match);
     reconcile(match, next);
@@ -235,10 +249,77 @@ function morphChildren(parent, desired, first = parent.firstChild, stop = null) 
   }
   while (cursor && cursor !== stop) { const next = cursor.nextSibling; cursor.remove(); cursor = next; }
 }
+// For sparse telemetry updates, skip large stable islands between changes.
+// Only reconcile positionally after the browser confirms the changed roots
+// still match. Insertions, moves and parser normalization use the regular diff.
+function patchSparseRegions(element, before, after, start, end) {
+  if (before.length !== after.length) return false;
+  const spans = [];
+  let from = start, last = start;
+  for (let index = start + 1; index < end; index++) {
+    if (before[index] === after[index]) continue;
+    let gap = 0;
+    for (let stable = last + 1; stable < index; stable++) {
+      if (after[stable].startsWith('<')) gap += after[stable].length;
+    }
+    if (gap >= 384) {
+      spans.push([from, last + 1]);
+      if (spans.length >= 4) return false;
+      from = index;
+    }
+    last = index;
+  }
+  if (!spans.length) return false;
+  spans.push([from, end]);
+  let expected = 0;
+  let markup = '';
+  for (const [left, right] of spans) {
+    // Avoid joining loose text at span boundaries into a single DOM node.
+    if (!after[left].startsWith('<') || !after[right - 1].startsWith('<')) return false;
+    markup += after.slice(left, right).join('');
+    expected += right - left;
+  }
+  const template = document.createElement('template');
+  template.innerHTML = markup;
+  if (template.content.childNodes.length !== expected) return false;
+  const updates = [];
+  let next = template.content.firstChild;
+  for (const [left, right] of spans) {
+    for (let index = left; index < right; index++, next = next.nextSibling) {
+      const current = element.childNodes[index];
+      if (!sameKind(current, next)) return false;
+      if (before[index] !== after[index]) updates.push([current, next]);
+    }
+  }
+  for (const [current, next] of updates) reconcile(current, next);
+  return true;
+}
 export function invalidatePatchedHtml(element) {
   clearRendered(element);
 }
-export function patchHtml(element, markup, skipUnchanged = false) {
+// Opt in only for small, trusted, repeatedly used shell fragments, such as
+// ordinary dialog buttons. Cache inert DOM, never an attached node or a draft.
+const shellTemplates = new WeakMap();
+function parseRegion(element, markup, reuse) {
+  const owner = element.ownerDocument ?? document;
+  const cacheable = reuse && markup.length <= 1024;
+  let cache = cacheable ? shellTemplates.get(owner) : undefined;
+  if (cache?.has(markup)) {
+    const content = cache.get(markup);
+    cache.delete(markup);
+    cache.set(markup, content);
+    return content.cloneNode(true);
+  }
+  const template = owner.createElement('template');
+  template.innerHTML = markup;
+  if (cacheable) {
+    if (!cache) shellTemplates.set(owner, cache = new Map());
+    if (cache.size === 8) cache.delete(cache.keys().next().value);
+    cache.set(markup, template.content.cloneNode(true));
+  }
+  return template.content;
+}
+export function patchHtml(element, markup, skipUnchanged = false, reuseShell = false) {
   if (skipUnchanged && renderedMarkup.get(element) === markup) return;
   const previous = skipUnchanged ? renderedRegions.get(element) : undefined;
   const chunks = skipUnchanged ? splitTopLevel(markup) : null;
@@ -250,16 +331,16 @@ export function patchHtml(element, markup, skipUnchanged = false) {
     while (prefix < max && before[prefix] === chunks[prefix]) prefix++;
     let suffix = 0;
     while (suffix < max - prefix && before[before.length - 1 - suffix] === chunks[chunks.length - 1 - suffix]) suffix++;
-    if (prefix + suffix > 0) {
+    if (patchSparseRegions(element, before, chunks, prefix, chunks.length - suffix)) {
+      patched = true;
+    } else if (prefix + suffix > 0) {
       // Only the changed middle region is parsed. Unchanged top-level sections
       // keep their DOM nodes without a template parse, attribute sync or walk.
       const middle = chunks.slice(prefix, chunks.length - suffix).join('');
       const start = prefix < before.length ? element.childNodes[prefix] : null;
       const stop = suffix ? element.childNodes[before.length - suffix] : null;
       if (middle) {
-        const template = document.createElement('template');
-        template.innerHTML = middle;
-        morphChildren(element, template.content, start, stop);
+        morphChildren(element, parseRegion(element, middle, reuseShell), start, stop);
       } else {
         let cursor = start;
         while (cursor && cursor !== stop) { const next = cursor.nextSibling; cursor.remove(); cursor = next; }
@@ -268,9 +349,7 @@ export function patchHtml(element, markup, skipUnchanged = false) {
     }
   }
   if (!patched) {
-    const template = document.createElement('template');
-    template.innerHTML = markup;
-    morphChildren(element, template.content);
+    morphChildren(element, parseRegion(element, markup, reuseShell));
   }
   if (skipUnchanged) {
     renderedMarkup.set(element, markup);

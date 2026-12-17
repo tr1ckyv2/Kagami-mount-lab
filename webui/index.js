@@ -4,16 +4,19 @@ import { trace, noteInteraction, observeFrames, suspendTrace, setSessionLogging,
 import { cardClass } from './diagnostic-classes.js';
 import { moduleFilters, savedViews, saveView, viewSettings } from './module-views.js';
 import { projectGuide, readLocalHelp } from './offline-help.js';
-import { patchModuleSearch, resetModuleSearch } from './module-search.js';
+import { renderModuleList } from './render-islands.js';
 import { patchLogSearch } from './log-view.js';
 import { checkUpdates } from './updates.js';
 // Kagami interface, adapted from YukiZygisk and KOWX712/ksu-webui-demo.
 // Authors: KOWX712 and Anatdx.
-import './assets/material.js';
+import { guard, html, nothing, render as renderLit, repeat } from './assets/material.js';
 import { backgroundController } from './background.js';
 import { api, BUILTIN_PARTITIONS, getRuntimeMode } from './api.js';
 import { enableEdgeToEdge, hasAsyncExec } from './assets/kernelsu.js';
 import { LANGUAGE_OPTIONS } from './i18n.js';
+import { renderLanguageOptions } from './language-dialog.js';
+import { mountPageShell, renderPageFrame } from './page-frame.js';
+import { hasNativeSubpage, renderNativeSubpage, renderNativeError, litDialog, radioFields, textInput, renderModulesLayout, hasNativePrimary, renderNativePrimary } from './lit-surfaces.js';
 import { createFrameNotifier, createStore } from './state.js';
 import { DNS_PROFILES } from './dns.js';
 import { createNavigation, installEdgeStretch, installTabSwipe } from './navigation.js';
@@ -176,15 +179,21 @@ function persistDeviceAppearance(key, value) {
   appearanceWrites.set(key, completion);
   return completion;
 }
-function navButtons() {
-  return TABS.map(tab => {
-    const label = e(t(tab.label));
-    return `<button type="button" class="nav-item" data-tab="${tab.id}" aria-label="${label}" ${state.route.tab === tab.id ? 'aria-current="page"' : ''}><span class="nav-icon">${icon(tab.icon)}</span><span class="nav-label">${label}</span></button>`;
-  }).join('');
+function renderNavigation(container, current, language) {
+  renderLit(guard([current, language], () => repeat(TABS, tab => tab.id, tab => {
+    const label = t(tab.label);
+    return html`<button type="button" class="nav-item" data-tab=${tab.id}
+      aria-label=${label} aria-current=${current === tab.id ? 'page' : nothing}><span class="nav-icon"><svg
+      class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href=${'./assets/icons.svg#' + tab.icon}></use></svg></span><span
+      class="nav-label">${label}</span></button>`;
+  })), container);
 }
+let pageFrame;
 function mountApp() {
-  document.getElementById('app').className = '';
-  document.getElementById('app').innerHTML = `<nav class="side-nav" aria-label="Kagami Mount Lab"><div class="side-brand"><span class="brand-mark" aria-hidden="true"></span><span class="side-brand-name">Kagami Mount Lab</span></div><div id="side-links"></div></nav><div class="workspace"><div class="page"><header class="page-heading" id="page-heading"></header><main id="page-content" tabindex="-1"></main></div></div><nav class="bottom-nav" id="bottom-links" aria-label="Kagami Mount Lab"></nav>`;
+  const app = document.getElementById('app');
+  app.className = '';
+  mountPageShell(app);
+  pageFrame = app.querySelector('.page');
   document.querySelector('.workspace').addEventListener('scroll', () => noteInteraction('scroll'), { passive: true });
   const workspace = document.querySelector('.workspace');
   resetEdgeStretch = installEdgeStretch(workspace);
@@ -202,20 +211,16 @@ function render() {
   const title = pageTitle(state);
   const documentTitle = `${title} · Kagami Mount Lab`;
   if (document.title !== documentTitle) document.title = documentTitle;
-  const dock = document.getElementById('bottom-links');
-  const navKey = state.route.tab + ':' + getLanguage();
-  if (dock.dataset.renderedNav !== navKey) {
-    const nav = navButtons();
-    for (const id of ['side-links', 'bottom-links']) patchHtml(document.getElementById(id), nav, true);
-    dock.dataset.renderedNav = navKey;
-  }
+  renderNavigation(document.getElementById('side-links'), state.route.tab, getLanguage());
+  renderNavigation(document.getElementById('bottom-links'), state.route.tab, getLanguage());
   const loading = pageResources(state.route).some(name => state.resources[name].loading);
-  patchHtml(document.getElementById('page-heading'), `${state.route.view ? iconButton('back', 'arrow-left', t('ui.back')) : ''}<h1>${e(title)}</h1>${state.preview ? `<span class="preview-badge">${e(t('ui.preview'))}</span>` : ''}${iconButton('refresh', 'refresh-cw', t('ui.refresh'), { disabled: loading, 'aria-busy': loading })}`, true);
-  const content = document.getElementById('page-content');
+  const content = renderPageFrame(pageFrame, state.route, title, state.preview, loading);
   try {
-    // A full refresh may replace the list or update its visible row markup.
-    if (state.route.tab === 'modules' && !state.route.view) resetModuleSearch(document.getElementById('module-results'));
-    patchHtml(content, renderPage(state), true);
+    if (!state.route.view && state.route.tab === 'modules') renderModulesLayout(content, state);
+    else if (!renderNativePrimary(content, state) && !renderNativeSubpage(content, state)) patchHtml(content, renderPage(state, true), true);
+    if (!state.route.view) {
+      if (state.route.tab === 'modules') renderModuleList(document.getElementById('module-results'), moduleResultView(state));
+    }
     trace('render', 'ok', renderStart);
   } catch {
     showRenderError(content, renderStart);
@@ -233,6 +238,7 @@ function render() {
 function showRenderError(content, started) {
   trace('render', 'error', started);
   if (content.querySelector('[data-action="retry-render"]')) return;
+  if (hasNativeSubpage(state.route.view) || (!state.route.view && (state.route.tab === 'modules' || hasNativePrimary(state.route.tab)))) { renderNativeError(content); return; }
   invalidatePatchedHtml(content);
   content.innerHTML = notice(t('ui.readFailed'), '', 'danger', button('retry-render', t('ui.retry'), {}, 'text'));
 }
@@ -247,11 +253,6 @@ const navigation = createNavigation({
     if (changed) { noteInteraction('tab', route.tab, route.view ? 'view.' + route.view : undefined); trace(route.tab, 'open'); }
     state.route = route;
     if (!mounted) return;
-    if (changed) {
-      const content = document.getElementById('page-content');
-      invalidatePatchedHtml(content);
-      content.replaceChildren();
-    }
     render();
     if (changed) {
       // Fading the parent isolates glass cards from the wallpaper until the fade ends.
@@ -359,8 +360,13 @@ function showCiWelcome() {
 function showToast(message) {
   clearTimeout(toastTimer);
   const stack = document.getElementById('toast-stack');
-  stack.innerHTML = `<div class="toast"><span>${e(message)}</span><button class="icon-button" data-action="dismiss-toast" aria-label="${e(t('ui.close'))}">${icon('x')}</button></div>`;
-  toastTimer = setTimeout(() => stack.replaceChildren(), 5000);
+  renderLit(html`<div class="toast"><span>${message}</span><button class="icon-button" data-action="dismiss-toast"
+    aria-label=${t('ui.close')}><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="./assets/icons.svg#x"></use></svg></button></div>`, stack);
+  toastTimer = setTimeout(dismissToast, 5000);
+}
+function dismissToast() {
+  clearTimeout(toastTimer);
+  renderLit(nothing, document.getElementById('toast-stack'));
 }
 // Ignore data for an editor the user left or replaced while the host read ran.
 async function readForDialog(key, read) {
@@ -384,19 +390,28 @@ function showDialog({ logClass, title, body, submit, confirm = t('common.save'),
   noteInteraction('dialog-open', undefined, 'dialog.' + logClass);
   dialogModel = { logClass, submit, requiredAck, showProgress, keepOpen, busy: false, resume: null };
   const heading = document.getElementById('dialog-title');
-  heading.textContent = title;
-  document.getElementById('dialog-body').innerHTML = body;
+  if (heading.textContent !== title) heading.textContent = title;
+  const dialogBody = document.getElementById('dialog-body');
+  const focusTarget = typeof body === 'function' ? body(dialogBody) : null;
+  if (typeof body !== 'function') dialogBody.innerHTML = body;
   document.getElementById('dialog-error').hidden = true;
   const close = dialog.querySelector('[data-action="close-dialog"]');
-  close.innerHTML = icon('x');
-  close.setAttribute('aria-label', t('ui.close'));
+  if (!close.firstElementChild) close.innerHTML = icon('x');
+  const closeLabel = t('ui.close');
+  if (close.getAttribute('aria-label') !== closeLabel) close.setAttribute('aria-label', closeLabel);
   close.hidden = requiredAck;
-  document.getElementById('dialog-actions').innerHTML = `${requiredAck ? '' : button('dialog-cancel', cancel, { type: 'button' }, 'text')}${button('dialog-save', confirm, { type: 'submit' }, 'filled')}`;
+  const actionMarkup = `${requiredAck ? '' : button('dialog-cancel', cancel, { type: 'button' }, 'text')}${button('dialog-save', confirm, { type: 'submit' }, 'filled')}`;
+  const actions = document.getElementById('dialog-actions');
+  if (showProgress || requiredAck) {
+    // Progress and first-run dialogs may mutate their buttons independently.
+    invalidatePatchedHtml(actions);
+    actions.innerHTML = actionMarkup;
+  } else {
+    patchHtml(actions, actionMarkup, true, true);
+  }
   // Let the browser focus a non-editable control when opening, so Android
   // does not open the keyboard until the user focuses a text field.
-  const languageRadio = logClass === 'language' ? dialog.querySelector('input[type="radio"]:checked') : null;
-  if (languageRadio) languageRadio.autofocus = true;
-  close.autofocus = !languageRadio && !requiredAck;
+  close.autofocus = !focusTarget && !requiredAck;
   heading.autofocus = requiredAck;
   navigation.openDialog();
   dialog.showModal();
@@ -459,7 +474,8 @@ function modes({ includeAuto = true, includeHide = false } = {}) {
 }
 function editPreference(key) {
   const options = key === 'theme' ? ['system', 'light', 'dark'].map(value => ({ value, label: t(`ui.theme.${value}`) })) : LANGUAGE_OPTIONS;
-  showDialog({ logClass: key === 'theme' ? 'theme' : 'language', title: t(key === 'theme' ? 'ui.theme' : 'ui.language'), body: radioOptions(options, state[key]), submit(form) {
+  const body = key === 'language' ? element => renderLanguageOptions(element, state.language) : litDialog(radioFields(options, state[key]));
+  showDialog({ logClass: key === 'theme' ? 'theme' : 'language', title: t(key === 'theme' ? 'ui.theme' : 'ui.language'), body, submit(form) {
     const value = form.get('value');
     if (!options.some(option => option.value === value)) throw new Error(t('ui.required'));
     state[key] = value;
@@ -496,7 +512,7 @@ function editModuleViews() {
     ]),
   ];
   showDialog({ logClass: 'module-filter', title: t('newUx.views'), confirm: t('common.confirm'),
-    body: radioOptions(options, 'save') + textField(t('newUx.viewName'), '', { name: 'name', required: false }),
+    body: litDialog(html`${radioFields(options, 'save')}${textInput(t('newUx.viewName'), '', { name: 'name', required: false })}`),
     submit(form) {
       const action = form.get('value');
       if (!options.some(option => option.value === action)) throw new Error(t('ui.required'));
@@ -522,15 +538,14 @@ function editModuleViews() {
 }
 function showHelpText(text) {
   showDialog({ logClass: 'module-filter', title: t('newUx.offlineHelp'), confirm: t('common.confirm'),
-    body: `<pre class="offline-help-text" dir="auto" tabindex="0">${e(text)}</pre>`, submit: () => true,
+    body: litDialog(html`<pre class="offline-help-text" dir="auto" tabindex="0">${text}</pre>`), submit: () => true,
   });
 }
 function showProjectGuide() {
-  const body = projectGuide.map(({ title, entries }) => `<details class="disclosure quick-guide-group" name="quick-guide">
-    <summary><span>${e(title)}</span>${icon('chevron-down')}</summary>
-    <dl>${entries.map(([label, explanation]) => `<div><dt>${e(label)}</dt><dd>${e(explanation)}</dd></div>`).join('')}</dl>
-  </details>`).join('');
-  showDialog({ logClass: 'module-filter', title: t('newUx.openProjectHelp'), body: `<div class="quick-guide">${body}</div>`,
+  const body = litDialog(html`<div class="quick-guide">${projectGuide.map(({ title, entries }) => html`<details class="disclosure quick-guide-group" name="quick-guide">
+    <summary><span>${title}</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="./assets/icons.svg#chevron-down"></use></svg></summary>
+    <dl>${entries.map(([label, explanation]) => html`<div><dt>${label}</dt><dd>${explanation}</dd></div>`)}</dl></details>`)}</div>`);
+  showDialog({ logClass: 'module-filter', title: t('newUx.openProjectHelp'), body,
     confirm: t('ui.close'), submit: () => true });
 }
 function editAccessibilityAppearance() {
@@ -539,9 +554,9 @@ function editAccessibilityAppearance() {
     ['motion', 'newUx.motion', state.reducedMotion],
   ];
   showDialog({ logClass: 'theme', title: t('newUx.accessibility'),
-    body: toggles.map(([name, key, checked]) =>
-      `<label class="radio-option"><span class="row-copy"><strong>${e(t(key))}</strong></span><input name="${name}" type="checkbox" ${checked ? 'checked' : ''}></label>`).join('') +
-      `<p class="appearance-contrast-sample" data-sample-high="${state.contrast ? 'on' : 'off'}">${e(t('newUx.contrastSample'))}</p>`,
+    body: litDialog(html`${toggles.map(([name, key, checked]) => html`<label class="radio-option"><span class="row-copy">
+      <strong>${t(key)}</strong></span><input name=${name} type="checkbox" .checked=${Boolean(checked)}></label>`)}
+      <p class="appearance-contrast-sample" data-sample-high=${state.contrast ? 'on' : 'off'}>${t('newUx.contrastSample')}</p>`),
     async submit(form) {
       state.contrast = form.has('contrast');
       state.reducedMotion = form.has('motion');
@@ -553,6 +568,7 @@ function editAccessibilityAppearance() {
     },
   });
 }
+const litStorageFields = new Set(['mount_backend', 'fs_type', 'moduledir', 'work_dir', 'mirror_dir', 'mirror_img', 'mirror_img_size_mb', 'mountsource']);
 function editConfig(key) {
   const field = FIELDS[key];
   if (!field || !configReady(state)) return;
@@ -560,7 +576,11 @@ function editConfig(key) {
   let options;
   if (field.type === 'mode') options = modes().filter(option => option.value !== 'none');
   if (field.choices) options = field.choices.map(([value, label]) => ({ value, label: t(label) }));
-  showDialog({ logClass: 'config-editor', title: t(field.title), body: options ? radioOptions(options, value) : textField(t(field.title), value, { type: field.type === 'number' ? 'number' : 'text', required: !field.optional }), submit(form) {
+  const fieldOptions = { type: field.type === 'number' ? 'number' : 'text', required: !field.optional };
+  const body = litStorageFields.has(key)
+    ? litDialog(options ? radioFields(options, value) : textInput(t(field.title), value, fieldOptions))
+    : options ? radioOptions(options, value) : textField(t(field.title), value, fieldOptions);
+  showDialog({ logClass: 'config-editor', title: t(field.title), body, submit(form) {
     let next = String(form.get('value') ?? '').trim();
     if (options && !options.some(option => String(option.value) === next && !option.disabled)) throw new Error(t('ui.required'));
     if (field.type === 'path') next = requirePath(next, field.optional);
@@ -912,7 +932,7 @@ function addEvasionWhiteoutRule() {
 
 function addPartition() {
   if (!configReady(state)) return;
-  showDialog({ logClass: 'partition-add', title: t('config.addPartition'), body: textField(t('config.addPartition'), '', { placeholder: 'vendor_dlkm' }), submit(form) {
+  showDialog({ logClass: 'partition-add', title: t('config.addPartition'), body: litDialog(textInput(t('config.addPartition'), '', { placeholder: 'vendor_dlkm' })), submit(form) {
     const name = String(form.get('value') || '').trim();
     if (!/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(name) || name === '.' || name === '..') throw new Error(t('ui.partitionName'));
     return saveConfig('partitions', [...new Set([...effectivePartitions(), name])]);
@@ -1018,9 +1038,9 @@ async function handleAction(target) {
   if (action === 'workspace-create') {
     if (!state.resources.workspaces.ready || state.resources.workspaces.error) return;
     showDialog({ logClass: 'workspace-create', title: 'Create Android workspace',
-      body: '<p>Creates a separate Android user. The owner profile and its data are not changed.</p>' +
-        textField('Workspace name', '', { name: 'alias', placeholder: 'qa-clean' }) +
-        textField('Installed package', '', { name: 'package', placeholder: 'com.example.app' }),
+      body: litDialog(html`<p>Creates a separate Android user. The owner profile and its data are not changed.</p>
+        ${textInput('Workspace name', '', { name: 'alias', placeholder: 'qa-clean' })}
+        ${textInput('Installed package', '', { name: 'package', placeholder: 'com.example.app' })}`),
       submit(form) {
         return runMutation('workspace:create', () => api.workspaceAction('create', form.get('alias'), form.get('package')), { reload: ['workspaces', 'workspaceFixture'] });
       } });
@@ -1036,8 +1056,8 @@ async function handleAction(target) {
     const run = value => runMutation('workspace:' + verb, () => api.workspaceAction(verb, alias, value), { reload: ['workspaces', 'workspaceFixture'] });
     if (verb === 'fixture') {
       showDialog({ logClass: 'workspace-fixture', title: 'Stage public fixture',
-        body: '<p>Kasumi Next publishes the preset at the next boot. This file is not private to the Android user.</p>' +
-          radioOptions([{ value: 'off', label: 'Off' }, { value: 'empty', label: 'Empty test fixture' }, { value: 'sample', label: 'Sample test fixture' }], item.fixture),
+        body: litDialog(html`<p>Kasumi Next publishes the preset at the next boot. This file is not private to the Android user.</p>
+          ${radioFields([{ value: 'off', label: 'Off' }, { value: 'empty', label: 'Empty test fixture' }, { value: 'sample', label: 'Sample test fixture' }], item.fixture)}`),
         confirm: 'Stage for next boot', submit(form) { return run(form.get('value')); } });
       return;
     }
@@ -1045,10 +1065,10 @@ async function handleAction(target) {
     const remove = verb === 'remove';
     showDialog({ logClass: remove ? 'workspace-remove' : 'workspace-launch',
       title: remove ? 'Delete Android workspace' : verb === 'select' ? 'Switch Android user' : 'Switch Android user and launch',
-      body: remove
-        ? `<p>This deletes Android user ${e(item.user_id)} and all data in that user, not just ${e(item.package)}. The owner profile is not removed.</p><p>Type <strong>${e(alias)}</strong> to confirm.</p>` +
-          textField('Workspace name', '', { name: 'confirmation' })
-        : `<p>Android will switch to user ${e(item.user_id)}${verb === 'launch' ? ' to open ' + e(item.package) : ''}. Use the system user switcher to return to the owner.</p>`,
+      body: litDialog(remove
+        ? html`<p>This deletes Android user ${item.user_id} and all data in that user, not just ${item.package}. The owner profile is not removed.</p>
+          <p>Type <strong>${alias}</strong> to confirm.</p>${textInput('Workspace name', '', { name: 'confirmation' })}`
+        : html`<p>Android will switch to user ${item.user_id}${verb === 'launch' ? ' to open ' + item.package : ''}. Use the system user switcher to return to the owner.</p>`),
       confirm: remove ? 'Delete Android user' : verb === 'select' ? 'Switch user' : 'Switch and launch',
       submit(form) {
         if (remove && form.get('confirmation') !== alias) throw new Error('Workspace name does not match.');
@@ -1065,7 +1085,7 @@ async function handleAction(target) {
   }
   if (action === 'open-project-help') return showProjectGuide();
   if (action === 'read-local-help') { document.getElementById('module-help-file')?.click(); return; }
-  if (action === 'dismiss-toast') { document.getElementById('toast-stack').replaceChildren(); return; }
+  if (action === 'dismiss-toast') { dismissToast(); return; }
   if (action === 'dialog-save') return; // The form submit event owns the transaction.
   if (action === 'dialog-cancel' || action === 'close-dialog') { closeDialog(); return; }
   if (action === 'back') { navigation.back(); return; }
@@ -1113,7 +1133,7 @@ async function handleAction(target) {
     if (hours == null) return;
     const intervals = [...new Set([0, 6, 12, 24, 48, 168, hours])].sort((a, b) => a - b);
     const options = intervals.map(value => ({ value, label: value ? t('hosts.scheduleHours', { hours: value }) : t('hosts.scheduleOff') }));
-    showDialog({ logClass: 'hosts-schedule', title: t('hosts.schedule'), body: radioOptions(options, hours), async submit(form) {
+    showDialog({ logClass: 'hosts-schedule', title: t('hosts.schedule'), body: litDialog(radioFields(options, hours)), async submit(form) {
       const value = form.get('value');
       if (value === String(hours)) return true;
       await api.hostsHours(value);
@@ -1124,13 +1144,13 @@ async function handleAction(target) {
   }
   if (action === 'hosts-import-preview') {
     showDialog({ logClass: 'hosts-inspect', title: 'Hosts backup preview', confirm: 'Preview', keepOpen: true,
-      body: '<p>Select one AdAway JSON backup or supported bindhosts text files. Nothing is saved or uploaded.</p>' +
-        '<input id="hosts-backup-files" type="file" multiple accept=".json,.txt" aria-label="Hosts backup files">' +
-        '<div id="hosts-backup-result" aria-live="polite"></div>',
+      body: litDialog(html`<p>Select one AdAway JSON backup or supported bindhosts text files. Nothing is saved or uploaded.</p>
+        <input id="hosts-backup-files" type="file" multiple accept=".json,.txt" aria-label="Hosts backup files">
+        <div id="hosts-backup-result" aria-live="polite"></div>`),
       async submit() {
         const files = Array.from(document.getElementById('hosts-backup-files').files ?? []);
         const panel = document.getElementById('hosts-backup-result');
-        panel.replaceChildren();
+        renderLit(nothing, panel);
         if (!files.length || files.length > 5 || new Set(files.map(file => file.name)).size !== files.length ||
             files.reduce((sum, file) => sum + file.size, 0) > 1024 * 1024) throw new Error('Select distinct backup files totaling at most 1 MiB.');
         const format = files.length === 1 && /\.json$/i.test(files[0].name) ? 'adaway' : 'bindhosts';
@@ -1144,19 +1164,10 @@ async function handleAction(target) {
         const result = previewHostsImport(format, raw, {
           sources: lines(sources), allow: lines(allow), deny: lines(deny), mappings: lines(existingHosts.domains),
         });
-        const summary = document.createElement('p');
-        summary.textContent = Object.entries(result.skipped).map(([key, count]) => key + ': ' + count).join(' · ');
-        panel.append(summary);
-        for (const [key, values] of Object.entries(result.additions)) {
-          if (!values.length) continue;
-          const label = document.createElement('label');
-          label.className = 'text-field';
-          const heading = document.createElement('span');
-          heading.textContent = key + ' (' + values.length + ')';
-          const field = document.createElement('textarea');
-          field.readOnly = true; field.rows = 3; field.value = values.join('\n');
-          label.append(heading, field); panel.append(label);
-        }
+        renderLit(html`<p>${Object.entries(result.skipped).map(([key, count]) => key + ': ' + count).join(' · ')}</p>
+          ${Object.entries(result.additions).filter(([, values]) => values.length).map(([key, values]) => html`
+            <label class="text-field"><span>${key + ' (' + values.length + ')'}</span>
+              <textarea readonly rows="3" .value=${values.join('\n')}></textarea></label>`)}`, panel);
         return true;
       },
     });
@@ -1165,7 +1176,7 @@ async function handleAction(target) {
   if (action === 'hosts-inspect-domain') {
     showDialog({
       logClass: 'hosts-inspect', title: t('hosts.inspect.title'), confirm: t('hosts.inspect.check'), keepOpen: true,
-      body: `<label class="text-field"><span>${e(t('hosts.inspect.domain'))}</span><input name="domain" maxlength="254" placeholder="example.com" autocomplete="off" autocapitalize="off" spellcheck="false" dir="ltr" required></label><p>${e(t('hosts.inspect.scope'))}</p><label><input type="checkbox" name="origin"> ${e(t('hostsOrigin.title'))}</label><output id="hosts-domain-result" role="status"></output>`,
+      body: litDialog(html`<label class="text-field"><span>${t('hosts.inspect.domain')}</span><input name="domain" maxlength="254" placeholder="example.com" autocomplete="off" autocapitalize="off" spellcheck="false" dir="ltr" required></label><p>${t('hosts.inspect.scope')}</p><label><input type="checkbox" name="origin"> ${t('hostsOrigin.title')}</label><output id="hosts-domain-result" role="status"></output>`),
       async submit(form) {
         const result = document.getElementById('hosts-domain-result');
         result.textContent = '';
@@ -1187,7 +1198,7 @@ async function handleAction(target) {
     const domains = await readForDialog(action, () => api.hostsRules(kind));
     if (domains === undefined) return;
     showDialog({ logClass: kind === 'allow' ? 'hosts-allow' : 'hosts-deny', title: t(kind === 'allow' ? 'hosts.allow' : 'hosts.deny'), body:
-      `<label class="text-field">One exact domain per line<textarea name="domains" rows="8" maxlength="16384" spellcheck="false">${e(domains)}</textarea></label><p>Whitelist takes priority. Changes apply at the next boot.</p>`,
+      litDialog(html`<label class="text-field">One exact domain per line<textarea name="domains" rows="8" maxlength="16384" spellcheck="false" .value=${domains}></textarea></label><p>Whitelist takes priority. Changes apply at the next boot.</p>`),
       async submit(form) { await api.hostsRules(kind, form.get('domains')); return true; } });
     return;
   }
@@ -1210,7 +1221,7 @@ async function handleAction(target) {
     const sources = await readForDialog(action, () => api.readSources());
     if (sources === undefined) return;
     showDialog({ logClass: 'hosts-sources', title: t('hosts.sources'), confirm: t('hosts.saveAndDownload'), showProgress: true, body:
-      `<label class="text-field">${e(t('hosts.activeLinks'))}<textarea name="sources" rows="9" spellcheck="false">${e(sources)}</textarea></label><p>${e(t('hosts.sourcesApplyHint'))}</p>`,
+      litDialog(html`<label class="text-field">${t('hosts.activeLinks')}<textarea name="sources" rows="9" spellcheck="false" .value=${sources}></textarea></label><p>${t('hosts.sourcesApplyHint')}</p>`),
       async submit(form) {
         await api.saveSources(form.get('sources'));
         try {
@@ -1228,11 +1239,11 @@ async function handleAction(target) {
     if (!current.ready || current.error) return;
     const { profile, custom } = current.data;
     const options = DNS_PROFILES.map(value => ({ value, label: t(`dns.profile.${value}`) }));
-    showDialog({ logClass: 'dns-editor', title: t('dns.title'), body: radioOptions(options, profile, 'dns-profile') +
-      `<fieldset id="custom-dns-fields" ${profile === 'custom' ? '' : 'hidden disabled'}>` +
-      textField(t('dns.primary'), custom[0], { name: 'dns-primary', placeholder: '9.9.9.11' }) +
-      textField(t('dns.secondary'), custom[1], { name: 'dns-secondary', required: false, placeholder: '149.112.112.11' }) +
-      `</fieldset><p>${e(t('dns.note'))}</p>`,
+    showDialog({ logClass: 'dns-editor', title: t('dns.title'), body: litDialog(html`${radioFields(options, profile, 'dns-profile')}<fieldset
+      id="custom-dns-fields" ?hidden=${profile !== 'custom'} ?disabled=${profile !== 'custom'}>
+      ${textInput(t('dns.primary'), custom[0], { name: 'dns-primary', placeholder: '9.9.9.11' })}
+      ${textInput(t('dns.secondary'), custom[1], { name: 'dns-secondary', required: false, placeholder: '149.112.112.11' })}
+      </fieldset><p>${t('dns.note')}</p>`),
       async submit(form) {
         await api.saveDnsProfile(form.get('dns-profile'), form.get('dns-primary'), form.get('dns-secondary'));
         await store.refresh(['dns']);
@@ -1264,8 +1275,9 @@ async function handleAction(target) {
   }
   if (action === 'checkpoint-create') {
     if (!configReady(state)) throw new Error(t('ui.saveBlocked'));
-    confirmAction('checkpoint-create', t('ui.checkpointCreate'), t('ui.checkpointCreateDesc'), 'config:checkpoint',
-      () => api.createCheckpoint(), { reload: ['config'] });
+    showDialog({ logClass: 'checkpoint-create', title: t('ui.checkpointCreate'),
+      body: litDialog(html`<p>${t('ui.checkpointCreateDesc')}</p>`), confirm: t('common.confirm'),
+      submit: () => runMutation('config:checkpoint', () => api.createCheckpoint(), { reload: ['config'] }) });
     return;
   }
   if (action === 'checkpoint-restore') {
@@ -1278,9 +1290,9 @@ async function handleAction(target) {
     if (!status.available) throw new Error(t('ui.checkpointMissing'));
     if (!status.changed_keys.length) throw new Error(t('ui.checkpointNoChanges'));
     showDialog({ logClass: 'checkpoint-restore', title: t('ui.checkpointRestore'), confirm: t('common.confirm'),
-      body: `<p>${e(t('ui.checkpointDiff'))}</p><ul>${status.changes ? status.changes.map(change =>
-        `<li class="checkpoint-change"><strong>${e(change.key)}</strong><code>${e(change.current ?? t('ui.absent'))} → ${e(change.saved ?? t('ui.absent'))}</code></li>`).join('') :
-        status.changed_keys.map(key => `<li><code>${e(key)}</code></li>`).join('')}</ul><p>${e(t('ui.checkpointRestoreDesc'))}</p>`,
+      body: litDialog(html`<p>${t('ui.checkpointDiff')}</p><ul>${status.changes ? status.changes.map(change =>
+        html`<li class="checkpoint-change"><strong>${change.key}</strong><code>${change.current ?? t('ui.absent')} → ${change.saved ?? t('ui.absent')}</code></li>`) :
+        status.changed_keys.map(key => html`<li><code>${key}</code></li>`)}</ul><p>${t('ui.checkpointRestoreDesc')}</p>`),
       submit: () => runMutation('config:restore-checkpoint', async () => {
         const fresh = await api.inspectCheckpoint();
         if (!fresh.available || fresh.revision !== status.revision)
@@ -1310,7 +1322,7 @@ async function handleAction(target) {
     const options = moduleFilters.map(([value, key]) => ({ value, label: key ? t(key) : modeLabel(value) }));
     const orders = [{ value: 'default', label: t('newUx.defaultOrder') }, { value: 'name', label: t('newUx.orderByName') }];
     showDialog({ logClass: 'module-filter', title: t('ui.filter'),
-      body: radioOptions(options, state.moduleFilter) + radioOptions(orders, state.moduleOrder, 'order'),
+      body: litDialog(html`${radioFields(options, state.moduleFilter)}${radioFields(orders, state.moduleOrder, 'order')}`),
       submit(form) {
         applyModuleView({ filter: form.get('value'), query: state.moduleSearch, order: form.get('order') });
         return true;
@@ -1444,7 +1456,7 @@ async function handleAction(target) {
   if (action === 'partition-add') { addPartition(); return; }
   if (action === 'partition-remove') {
     const name = target.dataset.name;
-    showDialog({ logClass: 'partition-remove', title: t('ui.deletePartition'), body: `<p><code>${e(name)}</code></p>`, confirm: t('ui.remove'), submit: () => saveConfig('partitions', state.resources.config.data.partitions.filter(item => item !== name)) }); return;
+    showDialog({ logClass: 'partition-remove', title: t('ui.deletePartition'), body: litDialog(html`<p><code>${name}</code></p>`), confirm: t('ui.remove'), submit: () => saveConfig('partitions', state.resources.config.data.partitions.filter(item => item !== name)) }); return;
   }
   if (action === 'partition-scan') {
     if (!configReady(state)) return;
@@ -1540,10 +1552,11 @@ const searchUpdates = createFrameNotifier(() => {
   const results = document.getElementById(state.route.view === 'logs' ? 'log-results' : 'module-results');
   if (!results) return;
   const content = document.getElementById('page-content');
-  invalidatePatchedHtml(content);
   try {
-    if (state.route.view === 'logs') patchLogSearch(results, logResultView(state));
-    else patchModuleSearch(results, moduleResultView(state));
+    if (state.route.view === 'logs') {
+      invalidatePatchedHtml(content);
+      patchLogSearch(results, logResultView(state));
+    } else renderModuleList(results, moduleResultView(state));
   } catch {
     showRenderError(content, performance.now());
   }
