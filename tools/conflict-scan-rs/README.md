@@ -196,3 +196,23 @@ c++ -std=c++17 -DKAGAMI_RUST_BACKEND_PREVIEW=1 -Iinclude -Isrc \
   -pthread -ldl -lm -o /tmp/kagami-backend-preview-fixture
 /tmp/kagami-backend-preview-fixture
 ```
+
+### Boot status records
+
+The existing `KAGAMI_RUST_BOOT_TIMING` archive selection also reads the current
+boot's mount-stage status and ordinary Magic Mount/OverlayFS result records in
+Rust. The report fields and cleanup checks stay in the existing caller. This
+does not change the journal writers, boot sequence or mount operations.
+
+Compare the native and Rust-linked paths on synthetic records:
+
+```sh
+p=tools/conflict-scan-rs
+cargo build --release --locked --offline --manifest-path "$p/Cargo.toml"
+c++ -O2 -std=c++17 -Iinclude -Isrc "$p/boot_status_fixture.cpp" -o /tmp/boot-status-native
+c++ -O2 -std=c++17 -DKAGAMI_RUST_BOOT_TIMING=1 -Iinclude -Isrc \
+  "$p/boot_status_fixture.cpp" "$p/target/release/libkagami_conflict_scan.a" \
+  -ldl -lm -pthread -o /tmp/boot-status-rust
+rustc --edition 2021 "$p/test_boot_status.rs" -o /tmp/test-boot-status
+/tmp/test-boot-status /tmp/boot-status-native /tmp/boot-status-rust
+```

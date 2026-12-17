@@ -20,6 +20,7 @@
 #include "kagami/kasumi_uapi.h"
 #include "mount/backend.hpp"
 #include "mount/backend_preview.hpp"
+#include "mount/boot_status.hpp"
 #include "mount/boot_timing.hpp"
 #include "mount/cleanup_preview.hpp"
 #include "mount/conflict_preview.hpp"
@@ -1052,8 +1053,8 @@ void print_backend_statuses_json(output::Context& destination) {
 }
 
 mount::diagnostics::MountStage current_mount_stage() {
-    std::ifstream input(runtime_data_dir() / "run" / "mount-stage");
-    auto stage = mount::diagnostics::read_mount_stage(input, runtime_boot_id());
+    auto stage = mount::diagnostics::read_mount_stage_selected(
+        runtime_data_dir() / "run" / "mount-stage", runtime_boot_id());
     std::error_code error;
     if (!std::filesystem::exists(runtime_data_dir() / "diagnostic-logging.enabled", error)) {
         stage.phase.clear();
@@ -1098,8 +1099,13 @@ void print_boot_mount_diagnostics(output::Context& destination) {
     int observed = 0;
     int failed = 0;
     const auto emit = [&](const char* backend) {
-        std::ifstream input(path / (std::string("mount-result-") + backend));
-        const auto result = mount::diagnostics::read_result(input, boot);
+        const auto result_path = path / (std::string("mount-result-") + backend);
+        const auto result = [&] {
+            if (std::string_view(backend) == "magic" || std::string_view(backend) == "overlay")
+                return mount::diagnostics::read_ordinary_backend_selected(result_path, boot);
+            std::ifstream input(result_path);
+            return mount::diagnostics::read_result(input, boot);
+        }();
         output::out(destination, bounded::quoted(backend), ":");
         if (!result) {
             output::out(destination, "null");

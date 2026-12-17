@@ -2,6 +2,7 @@
 //! Ordinary, read-only module conflict preview. Never opens payload files.
 #![deny(unsafe_op_in_unsafe_fn)]
 mod backend_preview;
+mod boot_status;
 mod boot_timing;
 mod cleanup_preview;
 mod log_rotation;
