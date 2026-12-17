@@ -123,4 +123,26 @@ mod tests {
         }
         assert!(merge_sorted(vec![Cursor::new(vec![b'a'; MAX_ROW + 1])], io::sink()).is_err());
     }
+    #[test]
+    fn source_exhaustion_retains_the_last_row_for_deduplication() {
+        let data: [&[u8]; 4] = [
+            b"0.0.0.0 a.test\n",
+            b"0.0.0.0 a.test\n0.0.0.0 a.test\n0.0.0.0 z.test\n",
+            b"0.0.0.0 b.test\n0.0.0.0 z.test\n",
+            b"0.0.0.0 z.test\n",
+        ];
+        let mut out = Vec::new();
+        let count = merge_sorted(data.map(Cursor::new).to_vec(), &mut out).unwrap();
+        assert_eq!(count, 3);
+        assert_eq!(out, b"0.0.0.0 a.test\n0.0.0.0 b.test\n0.0.0.0 z.test\n");
+    }
+
+    #[test]
+    fn validates_the_next_row_before_emitting_the_current_row() {
+        let input: &[u8] = b"0.0.0.0 a.test\n0.0.0.0 c.test\n0.0.0.0 b.test\n";
+        let mut partial = Vec::new();
+        let error = merge_sorted(vec![Cursor::new(input)], &mut partial).unwrap_err();
+        assert_eq!(error.to_string(), "source rows are not sorted");
+        assert_eq!(partial, b"0.0.0.0 a.test\n");
+    }
 }
