@@ -256,7 +256,12 @@ function showRenderError(content, started) {
 }
 const navigation = createNavigation({
   onRoute(route, changed) {
-    if (changed) { routeGeneration++; state.mountHealthCheck = null; resetEdgeStretch?.(); }
+    if (changed) {
+      routeGeneration++;
+      state.mountHealthCheck = null;
+      state.hostsEditorRead = null;
+      resetEdgeStretch?.();
+    }
     if (changed && state.route.view === 'offline-report') resetOfflineReport();
     if (changed && state.route.view === 'logs') {
       clearLogSearchIndex();
@@ -313,6 +318,9 @@ function refreshKernelDiagnostics(passive = false, includeWarnings = false) {
   }
   return result;
 }
+// These displays are independent from the other responses in the same batch.
+// Do not progressively publish policy, kernel compatibility, or write readback.
+const independentRouteReads = { status: ['storage'], modules: ['modules'], settings: ['meta'], logs: ['logs'] };
 async function refreshCurrent(reuse = false, passive = false, allowed = () => true) {
   if (state.route.view === 'offline-report') return;
   if (state.route.view === 'kernel-diagnostics') return refreshKernelDiagnostics(passive, true);
@@ -321,7 +329,8 @@ async function refreshCurrent(reuse = false, passive = false, allowed = () => tr
   const current = () => generation === routeGeneration;
   // Manual refreshes also lose relevance when the user leaves the route.
   const guard = passive ? () => current() && !document.hidden && allowed() : current;
-  return store.refresh(names, reuse, guard, guard);
+  const routeName = state.route.view || state.route.tab;
+  return store.refresh(names, reuse, guard, guard, independentRouteReads[routeName]);
 }
 function showKasumiWarning() {
   const resource = state.resources.kasumiConflicts;
@@ -381,19 +390,35 @@ function dismissToast() {
   renderLit(nothing, document.getElementById('toast-stack'));
 }
 // Ignore data for an editor the user left or replaced while the host read ran.
-async function readForDialog(key, read) {
+async function readForDialog(key, read, showHostsPending = false) {
   const route = routeGeneration;
   if (pendingDialogRead?.route === route && pendingDialogRead.key === key && pendingDialogRead.request === dialogRequest) return;
   const request = ++dialogRequest;
   const pending = pendingDialogRead = { route, key, request };
   const current = () => request === dialogRequest && route === routeGeneration && !document.hidden && !dialog.open;
+  if (state.hostsEditorRead) {
+    state.hostsEditorRead = null;
+    renderUpdates.enqueue();
+  }
+  // Quick reads behave as before; show feedback only when a source/rule
+  // editor is still waiting. A newer dialog or route supersedes the marker.
+  const timer = showHostsPending ? setTimeout(() => {
+    if (pendingDialogRead !== pending || !current()) return;
+    state.hostsEditorRead = pending;
+    renderUpdates.enqueue();
+  }, 120) : null;
   try {
     const data = await read();
     return current() ? data : undefined;
   } catch (error) {
     if (current()) throw error;
   } finally {
+    clearTimeout(timer);
     if (pendingDialogRead === pending) pendingDialogRead = undefined;
+    if (state.hostsEditorRead === pending) {
+      state.hostsEditorRead = null;
+      renderUpdates.enqueue();
+    }
   }
 }
 function showDialog({ logClass, title, body, submit, confirm = t('common.save'), cancel = t('common.cancel'), requiredAck = false, showProgress = false, keepOpen = false }) {
@@ -1129,7 +1154,11 @@ async function handleAction(target) {
   }
   if (action === 'module-detail') { navigation.open('module', target.dataset.id); return; }
   if (action === 'retry-render') { render(); await refreshCurrent(); return; }
-  if (action === 'refresh') { await refreshCurrent(); return; }
+  if (action === 'refresh') {
+    const retryLogging = state.route.tab === 'settings' && !state.route.view && !state.diagnosticReady;
+    await Promise.all([refreshCurrent(), retryLogging && refreshDiagnosticLogging()]);
+    return;
+  }
   if (action === 'retry-resource') {
     const generation = routeGeneration;
     const current = () => generation === routeGeneration;
@@ -1208,7 +1237,7 @@ async function handleAction(target) {
   }
   if (action === 'hosts-allow' || action === 'hosts-deny') {
     const kind = action.slice(6);
-    const domains = await readForDialog(action, () => api.hostsRules(kind));
+    const domains = await readForDialog(action, () => api.hostsRules(kind), true);
     if (domains === undefined) return;
     showDialog({ logClass: kind === 'allow' ? 'hosts-allow' : 'hosts-deny', title: t(kind === 'allow' ? 'hosts.allow' : 'hosts.deny'), body:
       litDialog(html`<label class="text-field">One exact domain per line<textarea name="domains" rows="8" maxlength="16384" spellcheck="false" .value=${domains}></textarea></label><p>Whitelist takes priority. Changes apply at the next boot.</p>`),
@@ -1231,7 +1260,7 @@ async function handleAction(target) {
     return;
   }
   if (action === 'hosts-sources') {
-    const sources = await readForDialog(action, () => api.readSources());
+    const sources = await readForDialog(action, () => api.readSources(), true);
     if (sources === undefined) return;
     showDialog({ logClass: 'hosts-sources', title: t('hosts.sources'), confirm: t('hosts.saveAndDownload'), showProgress: true, body:
       litDialog(html`<label class="text-field">${t('hosts.activeLinks')}<textarea name="sources" rows="9" spellcheck="false" .value=${sources}></textarea></label><p>${t('hosts.sourcesApplyHint')}</p>`),

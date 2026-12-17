@@ -39,6 +39,28 @@ test('a delayed refresh completes before queued writes and pending input stays v
   assert.deepEqual(store.state.pendingConfig, {});
 });
 
+test('independent results paint before a slow peer without releasing the write queue', async () => {
+  const slow = deferred(), painted = deferred();
+  let wrote = false;
+  let store;
+  store = createStore({
+    async scanModules() { return [{ id: 'demo' }]; },
+    async getKasumiConflicts() { return slow.promise; },
+  }, () => {
+    const r = store.state.resources;
+    if (r.modules.ready && !r.modules.loading && r.kasumiConflicts.loading) painted.resolve();
+  });
+  const read = store.refresh(['modules', 'kasumiConflicts'], false, () => true, () => true, ['modules']);
+  const write = store.mutate('test-order', async () => { wrote = true; });
+  await painted.promise;
+  assert.deepEqual(store.state.resources.modules.data, [{ id: 'demo' }]);
+  assert.equal(wrote, false);
+  slow.resolve({ events: [] });
+  assert.equal(await read, true);
+  assert.equal(await write, true);
+  assert.equal(wrote, true);
+});
+
 test('superseded passive reads skip queued host work without moving a write or manual refresh', async () => {
   const gate = deferred(), started = deferred();
   const calls = [];

@@ -31,7 +31,7 @@ export function installHostFixture(options = {}) {
   if (Array.isArray(options.modules)) modules.splice(0, modules.length, ...options.modules);
   const fixture = {
     commands: [], unhandled: [], failures: { ...(options.failures || {}) }, config, modules,
-    held: [], pending: [], execCalls: 0, spawnCalls: 0,
+    held: [...(options.holdCommands || [])], pending: [], execCalls: 0, spawnCalls: 0,
     hides: ["/data/local/tmp/fixture-hidden"], toasts: [],
     hideSuggestions: options.hideSuggestions || ["/system/bin/daemonsu", "/system/etc/init/install-recovery.sh", "/system/framework/XposedBridge.jar"],
     kasumiConflicts: options.kasumiConflicts || [],
@@ -139,6 +139,7 @@ export function installHostFixture(options = {}) {
     if (args[0] === "/system/bin/sh" && args[1] === "/data/adb/modules/kagami_mount_lab/hosts-feeds.sh") {
       if (args[2] === "status") return ok(options.hostFeedStatus || "0\n0\n");
       if (args[2] === "list") return ok(fixture.sources || "");
+      if (args[2] === "allow" && args.length === 3) return ok("allowed.fixture.test");
       if (args[2] === "save") { fixture.sources = args[3]; return ok(); }
       if (args[2] === "refresh" || args[2] === "retry") return ok();
     }

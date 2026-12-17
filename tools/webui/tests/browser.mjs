@@ -1608,6 +1608,41 @@ try {
         .some(cmd => /hosts[^ ]*\.sh (?:status|read)/.test(cmd)), marker), false);
     }, { query: "?tab=modules" });
 
+    await runCase(project, "hosts-editor-delay-and-reverse-replies", async page => {
+      const source = page.locator(selector("hosts-sources"));
+      const allow = page.locator(selector("hosts-allow"));
+      await source.waitFor();
+      await page.evaluate(() => { window.__kagamiFixture.held = ["hosts-feeds.sh list", "hosts-feeds.sh allow"]; });
+      await source.evaluate(el => { el.click(); el.click(); });
+      await page.waitForFunction(() => window.__kagamiFixture.pending.length === 1);
+      await page.locator('[data-action="hosts-sources"][aria-busy=true] .spinning').waitFor();
+      assert.equal(await page.locator("#editor").isVisible(), false);
+
+      await allow.click();
+      await page.waitForFunction(() => window.__kagamiFixture.pending.length === 2);
+      await page.locator('[data-action="hosts-allow"][aria-busy=true] .spinning').waitFor();
+      assert.equal(await source.getAttribute("aria-busy"), null);
+      // Resolve the second read first, as a real asynchronous host can.
+      await page.evaluate(() => window.__kagamiFixture.pending.splice(1, 1)[0]());
+      await page.locator("#editor textarea[name=domains]").waitFor();
+      assert.equal(await page.locator("#editor textarea[name=domains]").inputValue(), "allowed.fixture.test");
+      await page.keyboard.press("Escape");
+      await page.locator("#editor").waitFor({ state: "hidden" });
+      await navigate(page, "settings");
+      await page.evaluate(() => { window.__kagamiFixture.failures["hosts-feeds.sh list"] = 1; window.__kagamiFixture.release(); });
+      await page.waitForFunction(() => window.__kagamiFixture.failures["hosts-feeds.sh list"] === 0);
+      const theme = page.locator('[data-action="preference"][data-key="theme"]');
+      await theme.click();
+      await page.locator('#editor input[value="system"]').waitFor();
+      assert.equal(await page.locator("#toast-stack").getByText(/Fixture failure/).count(), 0);
+      await page.keyboard.press("Escape");
+      await page.locator("#editor").waitFor({ state: "hidden" });
+      await navigate(page, "hosts");
+      assert.equal(await source.getAttribute("aria-busy"), null);
+      await source.click();
+      await page.locator("#editor textarea[name=sources]").waitFor();
+    }, { query: "?tab=hosts", fixture: { delayMs: 80 } });
+
     await runCase(project, "late-hosts-editor-does-not-open-on-another-tab", async page => {
       const source = page.locator(selector("hosts-sources"));
       await source.waitFor();
@@ -1708,6 +1743,17 @@ try {
       await page.locator(`${selector("module-detail")}[data-id="beta_audio"]`).waitFor();
       assert.equal(await page.locator(selector("module-detail")).count(), 1);
     }, { query: "?tab=modules" });
+
+    for (const [view, query, selector] of [
+      ["modules", "?tab=modules", "#module-results .module-row"],
+      ["logs", "?tab=status&view=logs", "#log-results pre"],
+    ]) await runCase(project, "independent-" + view + "-paints-with-slow-bridge-peer", async page => {
+      await page.waitForFunction(() => window.__kagamiFixture.pending.length > 0);
+      await page.locator(selector).first().waitFor();
+      assert.ok(await page.evaluate(() => window.__kagamiFixture.pending.length > 0));
+      await page.evaluate(() => window.__kagamiFixture.release());
+      await page.waitForFunction(() => !document.querySelector('#page-heading [data-action="refresh"]').disabled);
+    }, {query, fixture:{holdCommands:["kasumi conflicts"]}});
 
     await runCase(project, "startup-reads-only-the-open-tab", async page => {
       await page.locator(selector("module-detail")).first().waitFor();
@@ -2561,6 +2607,7 @@ try {
     await runCase(project, "module-filter-restores-detached-cards-with-current-data", async page => {
       const result = page.locator('#module-results [data-id="sample_41"]');
       await page.waitForFunction(() => document.querySelectorAll("#module-results .module-row").length === 160);
+      assert.equal(await result.locator('md-ripple').count(), 1, "ordinary cards keep the Material ripple");
       await result.evaluate(row => { window.cachedExampleModule = row; });
       const search = page.locator('[data-field="module-search"]');
       await search.fill("not in the module list");
@@ -2584,12 +2631,18 @@ try {
       const query = page.locator('[data-field="module-search"]');
       const row = page.locator('#module-results [data-id="oversize_25"]');
       await row.waitFor();
+      assert.equal(await row.locator('md-ripple').count(), 0, "large cards use a CSS press layer");
+      assert.equal(await row.getAttribute('type'), 'button');
+      assert.equal(await row.locator('[data-runtime-state]').count(), 1);
       await row.evaluate(el => { window.oversizeOriginal = el; });
       await query.fill("matched nothing");
       await page.getByText("No matching results", {exact:true}).waitFor();
       await query.fill("Module 25");
       await row.waitFor();
       assert.equal(await row.evaluate(el => el !== window.oversizeOriginal), true);
+      assert.equal(await row.locator('md-ripple').count(), 0);
+      await row.press('Enter');
+      await page.waitForFunction(() => new URL(location.href).searchParams.get("id") === "oversize_25");
     }, { query:"?tab=modules", fixture:{ modules:Array.from({length:300},(_,i)=>({
       id:"oversize_"+i, name:"Module "+i, version:"1.0", mode:"auto", strategy:"overlay", rules:[],
     })) } });
@@ -3155,6 +3208,37 @@ try {
       assert.equal(await toggle.evaluate(control => control === window.retainedDiagnosticSwitch), true);
       assert.equal(await page.evaluate(() => localStorage.getItem("fixture_diagnostic_logging")), null);
     }, { query: "?tab=settings" });
+
+    await runCase(project, "settings-refresh-retries-failed-diagnostic-read", async page => {
+      const toggle = page.locator("md-switch[data-ui-diagnostic-pause]");
+      const trigger = page.locator(selector("export-diagnostics"));
+      await page.waitForFunction(() => window.__kagamiFixture.failures["--logging-state"] === 0);
+      assert.equal(await toggle.evaluate(control => control.disabled), true);
+      assert.equal(await trigger.isDisabled(), true);
+      await page.locator('#page-heading [data-action="refresh"]:not([disabled])').click();
+      await page.locator('[data-action="export-diagnostics"]:not([disabled])').waitFor();
+      assert.equal(await toggle.evaluate(control => control.disabled), false);
+      assert.equal(await page.evaluate(() => window.__kagamiFixture.commands
+        .filter(command => command.includes("--logging-state")).length), 2);
+      assert.equal(await page.evaluate(() => window.__kagamiFixture.commands
+        .some(command => command.includes("--set-logging"))), false);
+      await page.evaluate(() => {
+        const fixture = window.__kagamiFixture;
+        fixture.held.push("diagnostics.sh '");
+        fixture.failures["diagnostics.sh '"] = 1;
+      });
+      await trigger.evaluate(button => { button.click(); button.click(); });
+      await page.waitForFunction(() => window.__kagamiFixture.pending.length === 1);
+      assert.equal(await trigger.isDisabled(), true);
+      assert.equal(await toggle.evaluate(control => control.disabled), true);
+      await page.evaluate(() => window.__kagamiFixture.release());
+      await page.locator('#toast-stack').getByText(/Fixture failure/).waitFor();
+      assert.equal(await trigger.isDisabled(), false);
+      await trigger.click();
+      await page.getByText("kagami-diagnostics-20261213-120000-ABC123.txt", { exact: true }).waitFor();
+      assert.equal(await page.evaluate(() => window.__kagamiFixture.commands
+        .filter(command => command.includes("diagnostics.sh '")).length), 2);
+    }, { query: "?tab=settings", fixture: { diagnosticLogging: true, failures: { "--logging-state": 1 }, delayMs: 80 } });
 
     await runCase(project, "diagnostic-logging-opt-in", async page => {
       await navigate(page, "settings");

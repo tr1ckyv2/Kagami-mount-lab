@@ -229,8 +229,18 @@ progress::-webkit-progress-value { background: var(--md-sys-color-primary); bord
 .checkpoint-change { margin-block: 8px; overflow-wrap: anywhere; }
 .checkpoint-change code { display: block; white-space: pre-wrap; }
 .module-row { border-inline-start: 3px solid var(--md-sys-color-outline-variant); }
-.module-row:has([data-runtime-state="mounted"]) { border-inline-start-color: var(--md-sys-color-primary); }
-.module-row:has([data-runtime-state="partial"]) { border-inline-start-color: var(--md-sys-color-tertiary); }
+.module-row[data-row-runtime="mounted"],.module-row:not([data-row-runtime]):has([data-runtime-state="mounted"]) { border-inline-start-color: var(--md-sys-color-primary); }
+.module-row[data-row-runtime="partial"],.module-row:not([data-row-runtime]):has([data-runtime-state="partial"]) { border-inline-start-color: var(--md-sys-color-tertiary); }
+/* Thousands of cards should not each upgrade an idle ripple component.
+   Small lists keep the Material ripple; large lists still show a press layer. */
+.module-row-lightweight::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: currentColor; opacity: 0; transition: opacity 85ms ease; }
+.module-row-lightweight:active::after { opacity: .12; }
+@media (hover: hover) {
+  .module-row-lightweight:hover:not(:active)::after { opacity: .08; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .module-row-lightweight::after { transition: none; }
+}
 
 /* A sharp, fixed canvas behind the UI. Only foreground surfaces sample it. */
 body { isolation: isolate; background-color: var(--sky); }

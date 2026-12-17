@@ -329,9 +329,10 @@ function hostFeedCards(resource) {
 const disclose = (key, title, icon, body) => html`<details class="section disclosure compact-details" data-key=${key}>
   <summary><span class="disclosure-label">${glyph(icon)}<span>${title}</span></span>${glyph('chevron-down')}</summary><div class="disclosure-body">${body}</div></details>`;
 const pill = (label, tone = 'muted') => html`<span class=${'badge ' + tone}>${label}</span>`;
-const actionRow = (action, title, icon, { subtitle, disabled, key, view, mode, pressed, trailing, id } = {}) => html`
+const actionRow = (action, title, icon, { subtitle, disabled, key, view, mode, pressed, trailing, id, busy } = {}) => html`
   <button class="list-row" type="button" data-action=${action} data-key=${key ?? nothing} data-view=${view ?? nothing}
-    data-mode=${mode ?? nothing} data-id=${id ?? nothing} aria-pressed=${pressed == null ? nothing : String(pressed)} ?disabled=${Boolean(disabled)}>
+    data-mode=${mode ?? nothing} data-id=${id ?? nothing} aria-pressed=${pressed == null ? nothing : String(pressed)}
+    aria-busy=${busy ? 'true' : nothing} ?disabled=${Boolean(disabled)}>
     ${icon ? html`<span class="row-symbol">${glyph(icon)}</span>` : nothing}<span class="row-copy"><strong>${title}</strong>
     ${subtitle ? html`<small>${subtitle}</small>` : nothing}</span>
     ${trailing ?? glyph('chevron-right', 'chevron')}<md-ripple></md-ripple></button>`;
@@ -388,8 +389,11 @@ function hosts(s, root) {
       tonalButton('hosts-live', t(liveOperation === 'load' ? 'hosts.card.load' : 'hosts.card.unload'), !canToggle, liveOperation)))}
     ${guard([language, status.count], () => section('hosts-blocking', t('hosts.card.blockingRecords'),
       info([[t('hosts.card.uniqueDomains'), status.count?.toLocaleString()]])))}
-    ${guard([language, hours], () => section(nothing, t('hosts.card.systemless'), list([...actions.map(([title, subtitle, action]) =>
-      actionRow(action, title, 'list', { subtitle, disabled: action === 'hosts-hours' && hours == null })),
+    ${guard([language, hours, s.hostsEditorRead?.key], () => section(nothing, t('hosts.card.systemless'), list([...actions.map(([title, subtitle, action]) => {
+      const busy = s.hostsEditorRead?.key === action;
+      return actionRow(action, title, 'list', { subtitle, disabled: action === 'hosts-hours' && hours == null, busy,
+        trailing: busy ? glyph('loader-circle', 'chevron spinning') : undefined });
+    }),
       actionRow('hosts-import-preview', 'Preview Hosts backup', 'file-search')])))}
     ${hostDisclosure('hosts-downloads', t('hosts.lastDownload'), 'history', () => hostFeedCards(hostsResource))}
     ${hostDisclosure('hosts-advanced', t('ui.advancedOptions'), 'sliders-horizontal', () => html`

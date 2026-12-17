@@ -10,11 +10,13 @@ const moduleRowContent = ({ id, name, version, badges: b }) => html`<span class=
   data-key="runtime-status" data-runtime-state=${b.state}>${chip(b.label, b.tone)}</span></span></span>${pictogram('chevron-right', 'icon chevron')}<md-ripple></md-ripple>`;
 
 // Keep the high-volume uncached path on one flat template per card.
-const moduleRow = ({ id, name, version, badges: b }) => html`<button type="button" class="list-row module-row"
+const moduleRow = ({ id, name, version, badges: b }, lightweight) => html`<button type="button"
+  class=${lightweight ? 'list-row module-row module-row-lightweight' : 'list-row module-row'}
+  data-row-runtime=${b.state}
   data-action="module-detail" data-id=${id} data-key=${id}><span class="row-symbol">${pictogram('layers')}</span><span
   class="row-copy"><strong title=${name}>${name}</strong><small>${version ? id + ' · ' + version : id}</small><span
   class="module-meta">${b.pending ? chip(b.pending) : null}${b.framework ? chip(b.framework, b.frameworkTone) : null}<span
-  data-key="runtime-status" data-runtime-state=${b.state}>${chip(b.label, b.tone)}</span></span></span>${pictogram('chevron-right', 'icon chevron')}<md-ripple></md-ripple></button>`;
+  data-key="runtime-status" data-runtime-state=${b.state}>${chip(b.label, b.tone)}</span></span></span>${pictogram('chevron-right', 'icon chevron')}${lightweight ? null : html`<md-ripple></md-ripple>`}</button>`;
 
 // Reinsert a filtered-out card instead of rebuilding its Material children.
 // Cache belongs to a single Modules viewport and is kept only while the list
@@ -52,7 +54,7 @@ const lists = new WeakMap();
 export function renderModuleList(element, view, { eager = false, onError } = {}) {
   let state = lists.get(element);
   if (!state) {
-    state = { rows: [], visible: 0, next: undefined, cache: new Map(), useCache: true };
+    state = { rows: [], visible: 0, next: undefined, cache: new Map(), useCache: true, lightweight: false };
     lists.set(element, state);
   }
   if (view.rows && (!eager || state.visible === view.rows.length) &&
@@ -86,11 +88,12 @@ export function renderModuleList(element, view, { eager = false, onError } = {})
   const key = (row, index) => unique ? row.id : index;
   // Once a large or ambiguous snapshot appears, do not swap the rendering
   // strategy during filtering: changing row owners would discard focus.
-  state.useCache &&= unique && (view.totalRows ?? rows.length) <= ROW_CACHE_LIMIT;
+  state.lightweight ||= (view.totalRows ?? rows.length) > ROW_CACHE_LIMIT;
+  state.useCache &&= unique && !state.lightweight;
   if (!state.useCache) state.cache.clear();
   const rowTemplate = state.useCache
     ? row => guard([row, true], () => cachedModuleRow(element, state.cache, row))
-    : row => guard([row], () => moduleRow(row));
+    : row => guard([row, state.lightweight], () => moduleRow(row, state.lightweight));
   function paint() {
     const count = state.visible;
     const list = count === rows.length ? rows : rows.slice(0, count);

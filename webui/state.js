@@ -56,19 +56,21 @@ export function createStore(api, notify = () => {}) {
     state.logType = type;
     Object.assign(resources.logs, { data: null, ready: false, loading: false, error: '' });
   }
-  async function read(names, shouldCommit) {
+  async function read(names, shouldCommit, earlyNames = []) {
     names = [...new Set(names)];
     if (!names.length) return true;
     const revision = logRevision;
     let committed = false;
     const accepted = [];
     let diagnosticDuration = 0;
+    let remaining = names.length;
     for (const name of names) resources[name].loading = true;
     notify();
     const results = await Promise.all(names.map(async name => {
       const resource = resources[name];
       const started = performance.now();
       const requestedLogType = state.logType;
+      let publishEarly = false;
       const current = () => (name !== 'logs' || (revision === logRevision && requestedLogType === state.logType)) && (!shouldCommit || shouldCommit());
       try {
         const value = await reads[name]();
@@ -79,6 +81,7 @@ export function createStore(api, notify = () => {}) {
         trace(name, 'ok', started);
         if (lifetime.has(name)) expires.set(name, performance.now() + lifetime.get(name));
         resource.data = value; resource.ready = true; resource.error = '';
+        publishEarly = earlyNames.includes(name);
         return true;
       } catch (error) {
         if (!current()) return false;
@@ -89,7 +92,14 @@ export function createStore(api, notify = () => {}) {
         trace(name, 'error', started);
         resource.error = error.message || String(error);
         return false;
-      } finally { noteRead(name); resource.loading = false; }
+      } finally {
+        noteRead(name);
+        resource.loading = false;
+        remaining--;
+        // An independent display can use a completed read while unrelated
+        // bridge requests drain. Keep writes and final batch bookkeeping ordered.
+        if (publishEarly && remaining > 0) notify();
+      }
     }));
     state.kernelDiagnostics = observeKernelCheck(state.kernelDiagnostics, resources, accepted, diagnosticDuration);
     if (committed) state.updated = new Date().toLocaleTimeString();
@@ -99,7 +109,7 @@ export function createStore(api, notify = () => {}) {
   // Share only consecutive, identical module-list reads, even in the queue.
   // A different refresh or queued mutation begins a new observation.
   let moduleRefresh;
-  function refresh(names, reuse = false, shouldRead, shouldCommit = shouldRead) {
+  function refresh(names, reuse = false, shouldRead, shouldCommit = shouldRead, earlyNames = []) {
     names = [...new Set(names)];
     const modulesOnly = !shouldRead && names.length === 1 && names[0] === 'modules';
     if (modulesOnly && moduleRefresh) return moduleRefresh;
@@ -112,7 +122,7 @@ export function createStore(api, notify = () => {}) {
       const relevant = revision === logRevision ? names : names.filter(name => name !== 'logs');
       if (!relevant.length && names.length) return false;
       const needed = reuse ? relevant.filter(name => !(expires.get(name) > now)) : relevant;
-      return needed.length ? read(needed, shouldCommit) : true;
+      return needed.length ? read(needed, shouldCommit, earlyNames) : true;
     });
     moduleRefresh = modulesOnly ? promise : null;
     const clear = () => { if (moduleRefresh === promise) moduleRefresh = null; };
