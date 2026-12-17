@@ -83,8 +83,11 @@ c++ -O2 -std=c++17 -Iinclude -Isrc "$p/partition_fixture.cpp" src/mount/partitio
 c++ -O2 -std=c++17 -DKAGAMI_RUST_PARTITION_DISCOVERY=1 -Iinclude -Isrc \
   "$p/partition_fixture.cpp" src/mount/partition_scan.cpp \
   "$p/target/release/libkagami_conflict_scan.a" -ldl -lm -pthread -o /tmp/kagami-partition-rust
-python3 "$p/test_partition_discovery.py" /tmp/kagami-partition-legacy /tmp/kagami-partition-rust
+rustc --edition 2021 "$p/test_partition_discovery.rs" -o /tmp/test-partition-discovery
+/tmp/test-partition-discovery /tmp/kagami-partition-legacy /tmp/kagami-partition-rust
 ```
+
+Pass `--benchmark` to repeat the 1,400-module comparison without Python.
 
 With 1,400 synthetic modules, both engines agreed and the host medians were
 40.1 ms (C++) and 21.9 ms (Rust), five measured runs with one warmup per engine.
