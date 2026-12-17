@@ -221,7 +221,7 @@ function render() {
     if (!state.route.view && state.route.tab === 'modules') renderModulesLayout(content, state);
     else if (!renderNativePrimary(content, state) && !renderNativeSubpage(content, state)) patchHtml(content, renderPage(state, true), true);
     if (!state.route.view) {
-      if (state.route.tab === 'modules') renderModuleList(document.getElementById('module-results'), moduleResultView(state));
+      if (state.route.tab === 'modules') paintModuleResults(content, navigation.savedScrollTop > 0);
     }
     trace('render', 'ok', renderStart);
   } catch {
@@ -237,6 +237,11 @@ function render() {
       if (isSettingsIdle()) scheduleLanguageOptions(dialogBody, isSettingsIdle);
     });
   }
+}
+function paintModuleResults(content, eager = false) {
+  renderModuleList(content.querySelector('#module-results'), moduleResultView(state), {
+    eager, onError: () => showRenderError(content, performance.now()),
+  });
 }
 function showRenderError(content, started) {
   trace('render', 'error', started);
@@ -1558,7 +1563,7 @@ const searchUpdates = createFrameNotifier(() => {
     if (state.route.view === 'logs') {
       invalidatePatchedHtml(content);
       patchLogSearch(results, logResultView(state));
-    } else renderModuleList(results, moduleResultView(state));
+    } else paintModuleResults(content);
   } catch {
     showRenderError(content, performance.now());
   }

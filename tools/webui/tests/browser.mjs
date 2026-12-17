@@ -537,10 +537,10 @@ try {
       await navigate(page, "modules");
       await above("#module-results", '[data-key="apk-management"]');
       await navigate(page, "hosts");
-      await above('[data-key="hosts-live"]', '[data-key="dns-routing"]');
+      await above('[data-key="hosts-live"]', '[data-key="hosts-advanced"]');
       await navigate(page, "settings");
-      await above('[data-key="diagnose-export"]', '[data-key="logging-settings"]');
-      assert.equal(await page.locator('details[data-key="logging-settings"]').evaluate(el => el.open), false);
+      await above('[data-key="diagnose-export"]', '[data-key="settings-advanced"]');
+      assert.equal(await page.locator('details[data-key="logging-settings"]').count(), 0);
     }, { touch: true });
 
     await runCase(project, "matte-wallpapers-apply-offline-and-persist", async page => {
@@ -2297,6 +2297,26 @@ try {
       { id: "upgrade", mode: "auto", pending: true, rules: [], runtime: { state: "mounted", backend: "overlay" } },
     ] } });
 
+    await runCase(project, "hosts-details-built-on-first-open-and-kept-on-refresh", async page => {
+      const advanced = page.locator('details[data-key="hosts-advanced"]');
+      const downloads = page.locator('details[data-key="hosts-downloads"]');
+      await advanced.waitFor();
+      assert.equal(await advanced.locator('[data-key="dns-routing"]').count(), 0);
+      assert.equal(await downloads.locator('.hosts-feed').count(), 0);
+      await reveal(page, "hosts-advanced");
+      const dns = advanced.locator('[data-key="dns-routing"]');
+      await dns.waitFor();
+      await dns.evaluate(el => window.savedHostsDns = el);
+      await advanced.locator('summary').first().click();
+      await page.locator('#page-heading [data-action="refresh"]').click();
+      await page.waitForFunction(() => !document.querySelector('#page-heading [data-action="refresh"]').disabled);
+      assert.equal(await advanced.evaluate(el => el.open), false);
+      assert.equal(await dns.evaluate(el => el === window.savedHostsDns), true);
+      await reveal(page, "hosts-downloads");
+      await downloads.locator('.hosts-feed').waitFor();
+    }, { query: "?tab=hosts", fixture: { hostFeedStatus: ["123", "24",
+      "1730000000 unchanged https://ok.test/list"].join("\n") } });
+
     await runCase(project, "hosts-feed-health", async (page) => {
       await reveal(page, "hosts-downloads");
       const downloads = page.locator('[data-key="hosts-downloads"]');
@@ -2471,6 +2491,50 @@ try {
       await page.locator('[data-action="module-detail"][data-id="kagami_mount_lab_tools"]').waitFor();
       assert.equal(await page.locator('[data-action="module-detail"][data-id="kagami_mount_lab"]').count(), 0);
     });
+
+    await runCase(project, "large-module-list-batches-first-paint-and-keeps-deep-scroll", async page => {
+      const firstPaint = await page.evaluate(() => {
+        window.firstModuleBatch = 0;
+        const observer = new MutationObserver(() => {
+          const list = document.querySelector("#module-results .row-list[aria-busy=true]");
+          if (!list) return;
+          window.firstModuleBatch = list.childElementCount;
+          observer.disconnect();
+        });
+        observer.observe(document.querySelector(".workspace"), {childList:true,subtree:true});
+        document.querySelector('.bottom-nav [data-tab="modules"]').click();
+        return window.firstModuleBatch;
+      });
+      assert.equal(firstPaint, 0);
+      await page.waitForFunction(() => window.firstModuleBatch > 0);
+      assert.equal(await page.evaluate(() => window.firstModuleBatch), 24);
+      const list = page.locator('#module-results .row-list[aria-busy=false]');
+      await list.waitFor();
+      assert.equal(await list.locator(".module-row").count(), 160);
+      const deepRow = list.locator('[data-id="batch_140"]');
+      await deepRow.scrollIntoViewIfNeeded();
+      await deepRow.evaluate(row => row.addEventListener("click", () => {
+        window.deepModuleScroll = document.querySelector(".workspace").scrollTop;
+      }, {once:true}));
+      await deepRow.click();
+      const original = await page.evaluate(() => window.deepModuleScroll);
+      assert.ok(original > 10000);
+      await page.waitForFunction(() => document.querySelector("#page-content")?.dataset.pageView === "module");
+      await back(page);
+      await page.waitForFunction(() => document.querySelector(".workspace").scrollTop>10000);
+      const restored = await page.locator(".workspace").evaluate(el => el.scrollTop);
+      assert.ok(Math.abs(restored-original)<1500, `Scroll restored from ${original} to ${restored}`);
+      const search = page.locator('[data-field="module-search"]');
+      await search.fill("no matching module");
+      await page.getByText("No matching results", {exact:true}).waitFor();
+      await search.fill("");
+      await search.fill("Module 159");
+      await page.locator('#module-results [data-id="batch_159"]').waitFor();
+      assert.equal(await page.locator("#module-results .module-row").count(), 1);
+      assert.equal(await search.evaluate(input => input === document.activeElement), true);
+    }, { fixture: { modules: Array.from({length:160}, (_, i) => ({
+      id:"batch_" + i, name:"Module " + i, version:"1.0", mode:"auto", strategy:"overlay", rules:[],
+    })) } });
 
     await runCase(project, "large-module-filter-reuses-rows-and-refreshes-changes", async page => {
       const list = page.locator(selector("module-detail"));

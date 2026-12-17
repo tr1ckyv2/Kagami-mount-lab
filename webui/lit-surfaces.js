@@ -268,13 +268,16 @@ function offlineReportResult(s) {
 }
 
 function mountHealthLit(s) {
-  const { check, details, fields, description } = mountHealthView(s);
-  const pending = Boolean(check?.pending);
-  return html`<div class="mount-health-panel" data-key="mount-health-panel">${support(t('mountHealth.scope'))}
-    <md-filled-tonal-button data-action="check-mount-health" aria-busy=${String(pending)}
-      ?disabled=${s.preview || pending}>${t('mountHealth.check')}</md-filled-tonal-button>
-    ${pending ? html`<p role="status">${t('ui.loading')}</p>` : nothing}
-    ${details ? html`<div role="status" data-key="mount-health-result">${support(description)}${info(fields)}</div>` : nothing}</div>`;
+  // Route changes and completed requests replace the whole check snapshot.
+  return guard([getLanguage(), Boolean(s.preview), s.mountHealthCheck], () => {
+    const { check, details, fields, description } = mountHealthView(s);
+    const pending = Boolean(check?.pending);
+    return html`<div class="mount-health-panel" data-key="mount-health-panel">${support(t('mountHealth.scope'))}
+      <md-filled-tonal-button data-action="check-mount-health" aria-busy=${String(pending)}
+        ?disabled=${s.preview || pending}>${t('mountHealth.check')}</md-filled-tonal-button>
+      ${pending ? html`<p role="status">${t('ui.loading')}</p>` : nothing}
+      ${details ? html`<div role="status" data-key="mount-health-result">${support(description)}${info(fields)}</div>` : nothing}</div>`;
+  });
 }
 function kernelDiagnosticsPage(s) {
   const { sections, history, loading, canExport } = kernelDiagnosticView(s);
@@ -338,7 +341,35 @@ const runtime = (key, icon, title, detail, tone = '', updated = '') => html`<div
   data-key=${key}><span class="runtime-symbol">${glyph(icon)}</span><div><h2>${title}</h2><p>${detail}</p>
   ${updated ? html`<small>${updated}</small>` : nothing}</div></div>`;
 
-function hosts(s) {
+// A closed section does not need its Material controls or feed cards on
+// first paint. Keep its nodes after the first open to retain nested details
+// and focus across ordinary status refreshes. Each route root gets its own set.
+const openedDetails = new WeakMap();
+function detailsOpened(root) {
+  const opened = openedDetails.get(root) ?? new Set();
+  openedDetails.set(root, opened);
+  return opened;
+}
+function openDetails(root, state, opened, key, tab, surface) {
+  return event => {
+    if (!event.currentTarget.open || opened.has(key) || !root.isConnected ||
+        state.route.tab !== tab || state.route.view) return;
+    opened.add(key);
+    render(surface(state, root), root);
+  };
+}
+function deferredDisclosure(root, state, opened, key, title, icon, content, tab, surface) {
+  const onToggle = openDetails(root, state, opened, key, tab, surface);
+  return html`<details class="section disclosure compact-details" data-key=${key} @toggle=${onToggle}>
+    <summary><span class="disclosure-label">${glyph(icon)}<span>${title}</span></span>${glyph('chevron-down')}</summary>
+    <div class="disclosure-body">${opened.has(key) ? content() : nothing}</div></details>`;
+}
+
+function hosts(s, root) {
+  const language = getLanguage();
+  const opened = detailsOpened(root);
+  const hostDisclosure = (key, title, icon, content) =>
+    deferredDisclosure(root, s, opened, key, title, icon, content, 'hosts', hosts);
   const { status, kasumiReady, bootFallback, automaticFallback, selected, mountNames, runtimeLabel,
     liveOperation, canToggle, hours, actions, note } = hostsPageModel(s);
   const hostsResource = s.resources.hosts;
@@ -346,7 +377,7 @@ function hosts(s) {
   const dnsReady = dns.ready && !dns.error;
   const dnsConnection = dnsReady && dns.data.state === 'connected';
   return html`${resourceState(s, 'hosts')}
-    ${section('hosts-live', t('hosts.card.live'), html`
+    ${guard([language, status.mounted, status.mode, status.prepared, runtimeLabel, bootFallback, liveOperation, canToggle], () => section('hosts-live', t('hosts.card.live'), html`
       ${runtime('hosts-live-status', 'activity', runtimeLabel === 'busy' ? t('hostsOrigin.busy') : t('hosts.card.' + runtimeLabel),
         mountNames[status.mounted] ?? t('hosts.card.unverifiedMount'))}
       ${info([[t('hosts.card.savedBackend'), mountNames[status.mode] ?? t('hosts.scheduleOff')],
@@ -354,14 +385,14 @@ function hosts(s) {
       ${bootFallback ? html`<p class="supporting">Using OverlayFS fallback this boot.</p>` : nothing}
       <p class="supporting">${status.mounted === 'overlay' ? 'Live switching is unavailable for the staged OverlayFS copy.'
         : 'Live controls reuse this boot’s prepared list. Backend changes apply after reboot.'}</p>`,
-      tonalButton('hosts-live', t(liveOperation === 'load' ? 'hosts.card.load' : 'hosts.card.unload'), !canToggle, liveOperation))}
-    ${guard([getLanguage(), status.count], () => section('hosts-blocking', t('hosts.card.blockingRecords'),
+      tonalButton('hosts-live', t(liveOperation === 'load' ? 'hosts.card.load' : 'hosts.card.unload'), !canToggle, liveOperation)))}
+    ${guard([language, status.count], () => section('hosts-blocking', t('hosts.card.blockingRecords'),
       info([[t('hosts.card.uniqueDomains'), status.count?.toLocaleString()]])))}
-    ${section(nothing, t('hosts.card.systemless'), list([...actions.map(([title, subtitle, action]) =>
+    ${guard([language, hours], () => section(nothing, t('hosts.card.systemless'), list([...actions.map(([title, subtitle, action]) =>
       actionRow(action, title, 'list', { subtitle, disabled: action === 'hosts-hours' && hours == null })),
-      actionRow('hosts-import-preview', 'Preview Hosts backup', 'file-search')]))}
-    ${disclose('hosts-downloads', t('hosts.lastDownload'), 'history', hostFeedCards(hostsResource))}
-    ${disclose('hosts-advanced', t('ui.advancedOptions'), 'sliders-horizontal', html`
+      actionRow('hosts-import-preview', 'Preview Hosts backup', 'file-search')])))}
+    ${hostDisclosure('hosts-downloads', t('hosts.lastDownload'), 'history', () => hostFeedCards(hostsResource))}
+    ${hostDisclosure('hosts-advanced', t('ui.advancedOptions'), 'sliders-horizontal', () => html`
       ${section(nothing, t('hosts.card.protocol'), html`${list([['off', t('hosts.scheduleOff')],
         ['kasumi', kasumiReady ? 'Kasumi Next (Recommended)' : 'Kasumi Next (Load Kernel Module First)'],
         ['overlay', 'OverlayFS'], ['magic', 'Magic Mount']].map(([value, label]) =>
@@ -413,7 +444,9 @@ function status(s) {
       data-key="mounted-count">${glyph('layers')}<strong>${mounted}</strong><span>${t('ui.moduleCount')}</span></div><div class="metric"
       data-key="module-count">${glyph('boxes')}<strong>${installed}</strong><span>${t('ui.moduleTotal')}</span></div></div>`)}
     ${disclose('status-technical', t('ui.statusDetails'), 'activity', html`
-      ${section('mounts', t('ui.mountDetails'), html`<div class="mount-summary" data-key="mount-summary"><div class="mount-summary-header">
+      ${guard([locale, total, kernelMounts, kasumiPaths, stage, result, meta.selected_metamodule, stats, ready,
+        system.kasumiAvailable, Boolean(s.resources.lkm.error), lkm.builtin, lkm.loaded],
+      () => section('mounts', t('ui.mountDetails'), html`<div class="mount-summary" data-key="mount-summary"><div class="mount-summary-header">
         <div class="mount-summary-total"><span class="row-symbol">${glyph('layers')}</span><div><strong>${total ?? '—'}</strong><small>${t('status.totalMountsAndMappings')}</small></div></div>
         <div class="mount-summary-stage"><small>${t('ui.bootResult')}</small>${pill(stage, result === '0' ? 'success' : /^[1-9][0-9]{0,2}$/.test(result) ? 'danger' : 'muted')}</div></div>
         <dl class="mount-summary-breakdown"><div><dt>${t('status.kernelMounts')}</dt><dd>${kernelMounts ?? '—'}</dd></div>
@@ -424,9 +457,10 @@ function status(s) {
             [t('status.unclassifiedMounts'), stats.unclassified_mounts], [t('status.tmpfsMounts'), stats.tmpfs_mounts]] : []),
           ['OverlayFS', stats?.overlayfs_mounts], ['Kasumi Next', ready ? t(system.kasumiAvailable ? 'ui.available' : 'ui.unavailable') : null],
           [t('ui.lkmManagement'), s.resources.lkm.error ? t('ui.unknown') : lkm.builtin ? t('ui.builtin') : lkm.loaded === true
-            ? t('kasumi.lkm.loaded') : lkm.loaded === false ? t('kasumi.lkm.notLoaded') : null]])}</details>`)}
-      ${timing ? section('boot-timing', t('boot.timing'), info(Object.entries(timing).map(([key, ms]) =>
-        [t(`boot.timing.${key}`), ms.toLocaleString() + ' ms']))) : nothing}
+            ? t('kasumi.lkm.loaded') : lkm.loaded === false ? t('kasumi.lkm.notLoaded') : null]])}</details>`))}
+      ${guard([locale, timing?.apks, timing?.hosts, timing?.mount, timing?.scan], () => timing
+        ? section('boot-timing', t('boot.timing'), info(Object.entries(timing).map(([key, ms]) =>
+          [t(`boot.timing.${key}`), ms.toLocaleString() + ' ms']))) : nothing)}
       ${bootBackends ? section('boot-backends', t('status.bootBackends'), info([['Magic Mount', backendState(bootBackends.magic)],
         ['OverlayFS', backendState(bootBackends.overlay)], ['Kasumi Next', backendState(bootBackends.kasumi)],
         [t('status.magicSymlinks'), bootBackends.magic?.module_symlinks_created]])) : nothing}
@@ -434,14 +468,14 @@ function status(s) {
         () => html`<div class="storage-panel"><div><strong>${disk == null ? '—' : Number(disk).toFixed(0) + '%'}</strong>
         <span>${storage.used || '—'} / ${storage.size || '—'} · ${storage.mode || t('ui.unknown')}</span></div>
         <progress max="100" value=${Math.max(0, Math.min(100, disk ?? 0))} aria-label=${t('status.storage')}></progress></div>`)}`)}
-      <details class="section disclosure" data-key="system-details"><summary>${t('status.kernel')}${glyph('chevron-down')}</summary>
-      ${info([[t('status.kernel'), system.kernel, true], [t('status.selinux'), system.selinux], [t('ui.mountBase'), system.mountBase, true]])}</details>
-      <details class="section disclosure" data-key="partition-details"><summary>${t('status.partitions')}${glyph('chevron-down')}</summary>
-      ${info((system.detectedPartitions || []).map(part => [part.name, `${part.mount_point} · ${part.fs_type}`, true]))}</details>`)}
-    ${disclose('status-diagnostics', t('ui.diagnostics'), 'logs', list([
+      ${guard([locale, system.kernel, system.selinux, system.mountBase], () => html`<details class="section disclosure" data-key="system-details"><summary>${t('status.kernel')}${glyph('chevron-down')}</summary>
+      ${info([[t('status.kernel'), system.kernel, true], [t('status.selinux'), system.selinux], [t('ui.mountBase'), system.mountBase, true]])}</details>`)}
+      ${guard([locale, system.detectedPartitions], () => html`<details class="section disclosure" data-key="partition-details"><summary>${t('status.partitions')}${glyph('chevron-down')}</summary>
+      ${info((system.detectedPartitions || []).map(part => [part.name, `${part.mount_point} · ${part.fs_type}`, true]))}</details>`)}`)}
+    ${guard([locale], () => disclose('status-diagnostics', t('ui.diagnostics'), 'logs', list([
       actionRow('copy-diagnostics', t('ui.copyDiagnostics'), 'copy'), actionRow('copy-support-report', t('ui.copySupportReport'), 'copy'),
       actionRow('open-view', t('nav.logs'), 'logs', { view: 'logs', key: 'link-logs', subtitle: t('logs.systemLog') }),
-      actionRow('open-view', t('offline.title'), 'logs', { view: 'offline-report', key: 'link-offline-report', subtitle: t('offline.description') })]))}`;
+      actionRow('open-view', t('offline.title'), 'logs', { view: 'offline-report', key: 'link-offline-report', subtitle: t('offline.description') })])))}`;
 }
 function kasumiPrimary(s) {
   const { link, connection, availability, mismatch, builtin, protocol, checked } = kasumiOverview(s);
@@ -476,7 +510,7 @@ export function hasNativePrimary(tab) { return Object.hasOwn(primary, tab); }
 export function renderNativePrimary(root, state) {
   if (state.route.view || !hasNativePrimary(state.route.tab)) return false;
   const { tab } = state.route;
-  render(primary[tab](state), root);
+  render(primary[tab](state, root), root);
   for (const [name, markup] of legacySurfaces[tab] ?? []) {
     patchHtml(root.querySelector(`[data-legacy-surface="${name}"]`), markup(state), true);
   }
@@ -501,24 +535,26 @@ function ordinarySettings(s, keys) {
   })}</div>`;
 }
 
-function settings(s) {
+function settings(s, root) {
+  const opened = detailsOpened(root);
   const locale = getLanguage();
   const blocked = s.preview || !s.diagnosticReady || s.diagnosticBusy || s.diagnosticExport;
   const exportLabel = t(s.diagnosticExport ? 'diag.exporting' : s.diagnosticOptIn ? 'diag.downloads' : 'diag.loggingPaused');
   const backgroundStatus = s.backgroundBusy ? t('appearance.loading')
     : s.backgroundName || (s.backgroundSet ? t('appearance.backgroundStored') : 'Dusk Basin');
   const last = s.diagnosticLast;
-  const warmingGallery = guard([locale, s.backgroundName, Boolean(s.backgroundBusy)], () => html`<div class="gallery">
+  const warmingGallery = () => guard([locale, s.backgroundName, Boolean(s.backgroundBusy)], () => html`<div class="gallery">
     <strong>${t('appearance.wallpapers')}</strong><small>${t('appearance.wallpapersHint')}</small>
     <div>${repeat(gallery, name => name, name => html`<button type="button" data-action="gallery" data-name=${name}
       aria-pressed=${String(s.backgroundName === name)} ?disabled=${Boolean(s.backgroundBusy)}>${name}</button>`)}</div></div>`);
-  const background = html`<details class="background-options" data-key="background"><summary class="background-copy">
+  const background = html`<details class="background-options" data-key="background"
+    @toggle=${openDetails(root, s, opened, 'background', 'settings', settings)}><summary class="background-copy">
     <span class="background-swatch" aria-hidden="true"></span><span class="row-copy"><strong>${t('appearance.backgroundImage')}</strong>
     <small role="status">${backgroundStatus}</small>${s.backgroundError
       ? html`<small role="alert" class="field-error">${s.backgroundError}</small>` : nothing}</span>${glyph('chevron-down')}</summary>
-    <p class="supporting">${t('appearance.backgroundLimits')}</p>${warmingGallery}<div class="background-buttons">
+    ${opened.has('background') ? html`<p class="supporting">${t('appearance.backgroundLimits')}</p>${warmingGallery()}<div class="background-buttons">
     ${tonalButton('choose-background', t(s.backgroundSet ? 'appearance.changeImage' : 'appearance.chooseImage'), s.backgroundBusy)}
-    ${s.backgroundSet || s.backgroundError ? textButton('reset-background', t('appearance.resetImage'), s.backgroundBusy) : nothing}</div></details>`;
+    ${s.backgroundSet || s.backgroundError ? textButton('reset-background', t('appearance.resetImage'), s.backgroundBusy) : nothing}</div>` : nothing}</details>`;
   return html`${section('preferences', t('ui.preferences'), list(html`
     ${actionRow('preference', t('ui.theme'), 'moon', { key: 'theme', subtitle: t(`ui.theme.${s.theme}`) })}
     <label class="list-row" data-key="glass-blur">${inputLabel('layers', html`<strong id="blur-label">${t('appearance.blur')}</strong>
@@ -536,7 +572,7 @@ function settings(s) {
         const history = s.preview ? [] : diagnosticHistoryRows(last);
         return history.length ? info(history) : nothing;
       })}`)}
-    ${disclose('settings-advanced', t('ui.advancedOptions'), 'sliders-horizontal', html`${resourceState(s, 'config')}
+    ${deferredDisclosure(root, s, opened, 'settings-advanced', t('ui.advancedOptions'), 'sliders-horizontal', () => html`${resourceState(s, 'config')}
       ${section('mount-settings', t('ui.mounting'), html`${ordinarySettings(s, ['mount_backend', 'overlayfs_enabled', 'magic_mount_enabled'])}
       ${list([actionRow('open-view', t('ui.storage'), 'hard-drive', { key: 'link-storage', view: 'storage', subtitle: t('config.fsType') }),
         actionRow('open-view', t('config.partitions'), 'folder', { key: 'link-partitions', view: 'partitions', subtitle: String(s.resources.config.data?.partitions?.length ?? '—') })])}
@@ -550,7 +586,7 @@ function settings(s) {
       <details class="section disclosure" data-key="logging-settings"><summary>${t('ui.advancedLogging')}${glyph('chevron-down')}</summary>
         ${ordinarySettings(s, ['debug', 'verbose', 'enable_kernel_debug'])}${list(actionRow('save-logging-report',
           t('diag.saveToDownloads'), 'download', { key: 'save-logging-report', subtitle: exportLabel, disabled: blocked || !s.diagnosticOptIn }))}
-      </details>`)}
+      </details>`, 'settings', settings)}
     ${section('about-link', t('info.title'), list(actionRow('open-view', 'Kagami Mount Lab', 'info',
       { key: 'link-about', view: 'about', subtitle: s.resources.meta.data?.version || '—' })))}`;
 }

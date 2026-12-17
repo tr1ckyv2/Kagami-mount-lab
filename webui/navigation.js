@@ -81,6 +81,9 @@ export function createNavigation({ onRoute, onDialogBack }) {
   });
   return {
     get route() { return current; },
+    get savedScrollTop() {
+      return (current.view === 'module' ? moduleScroll : scroll).get(routeKey(current)) || 0;
+    },
     tab(next) {
       if (backing || !TABS.some(item => item.id === next)) return;
       const depth = history.state?.depth || 0;
