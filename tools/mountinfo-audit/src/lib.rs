@@ -91,7 +91,7 @@ fn filesystem_type(line: &[u8]) -> Option<&[u8]> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Cursor;
+    use std::io::{Cursor, Seek};
 
     const ROW: &[u8] = b"1 0 0:12 / /mnt rw shared:1 - tmpfs tmpfs rw\n";
 
@@ -156,6 +156,70 @@ mod tests {
                 .unwrap_err()
                 .kind(),
             io::ErrorKind::InvalidData
+        );
+    }
+    #[test]
+    fn buffered_and_split_rows_agree_at_every_small_capacity() {
+        let raw = [
+            ROW,
+            b"\n2 0 8:1 / /bytes-\xff rw - ext4 none rw\n",
+            b"3 0 0:0 / /a\0 rw - overlay overlay rw\n",
+            b"4 1 0:7 / /tail rw - overlay overlay rw",
+        ]
+        .concat();
+        let expected = Summary {
+            mounts: 3,
+            overlay: 1,
+            tmpfs: 1,
+            other: 1,
+            malformed: 2,
+        };
+        for cap in 1..=raw.len() + 1 {
+            let reader = io::BufReader::with_capacity(cap, Cursor::new(&raw));
+            assert_eq!(summarize(reader).unwrap(), expected, "capacity {cap}");
+        }
+    }
+
+    #[test]
+    fn overlong_rows_stop_at_the_same_position_for_contiguous_and_split_input() {
+        let mut raw = ROW.to_vec();
+        raw.extend(vec![b'x'; MAX_LINE_BYTES + 9]);
+        raw.push(b'\n');
+        raw.extend_from_slice(ROW);
+        let stop = (ROW.len() + MAX_LINE_BYTES + 1) as u64;
+        let mut reader = Cursor::new(&raw);
+        assert_eq!(
+            summarize(&mut reader).unwrap_err().kind(),
+            io::ErrorKind::InvalidData
+        );
+        assert_eq!(reader.position(), stop);
+        let mut fragmented = io::BufReader::with_capacity(73, Cursor::new(&raw));
+        assert_eq!(
+            summarize(&mut fragmented).unwrap_err().kind(),
+            io::ErrorKind::InvalidData
+        );
+        assert_eq!(fragmented.stream_position().unwrap(), stop);
+    }
+
+    #[test]
+    fn accepts_byte_cap_and_rejects_one_byte_more_without_partial_result() {
+        let mut line = b"1 0 0:1 / /x rw - tmpfs none ".to_vec();
+        line.resize(MAX_LINE_BYTES - 1, b'x');
+        line.push(b'\n');
+        let mut bytes = line.repeat(MAX_SNAPSHOT_BYTES / MAX_LINE_BYTES);
+        let rows = MAX_SNAPSHOT_BYTES / MAX_LINE_BYTES;
+        assert_eq!(
+            summarize(Cursor::new(&bytes)).unwrap(),
+            Summary {
+                mounts: rows,
+                tmpfs: rows,
+                ..Summary::default()
+            },
+        );
+        bytes.push(b'\n');
+        assert_eq!(
+            summarize(Cursor::new(&bytes)).unwrap_err().to_string(),
+            "snapshot exceeds audit limits"
         );
     }
 }
