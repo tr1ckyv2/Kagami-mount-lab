@@ -207,6 +207,30 @@ try {
       assert.equal(evidence.detailsOpen, true);
       assert.equal(evidence.parsedMetrics, 0, "An unchanged metrics card should not be parsed");
     });
+    await runCase(project, "tab-navigation-inserts-template-nodes-without-cloning", async page => {
+      await page.locator('[data-key="overview"]').waitFor();
+      await page.evaluate(() => {
+        const clone = Node.prototype.cloneNode;
+        const insert = Node.prototype.insertBefore;
+        window.__kagamiDomMoves = { clones: 0, fragments: 0 };
+        Node.prototype.cloneNode = function (...args) {
+          if (this.nodeType === 1 && this.hasAttribute("data-key") && !this.isConnected) {
+            window.__kagamiDomMoves.clones++;
+          }
+          return clone.apply(this, args);
+        };
+        Node.prototype.insertBefore = function (node, before) {
+          if (this.id === "page-content" && node.nodeType === 11) window.__kagamiDomMoves.fragments++;
+          return insert.call(this, node, before);
+        };
+      });
+      await page.locator('#bottom-links [data-tab="modules"]').click();
+      await page.locator('#module-results [data-action="module-detail"]').first().waitFor();
+      const result = await page.evaluate(() => window.__kagamiDomMoves);
+      console.log("DOM INSERT", project, JSON.stringify(result));
+      assert.equal(result.clones, 0);
+      assert.ok(result.fragments >= 1);
+    });
     await runCase(project, "glass-card-surfaces", async (page) => {
       async function checkSurface(selector, referenceSelector) {
         const card = page.locator(selector);

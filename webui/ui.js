@@ -177,7 +177,10 @@ function reconcile(oldNode, newNode) {
   }
   const activeInput = oldNode === document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(oldNode.tagName);
   if (oldNode.tagName === 'INPUT' && !activeInput && oldNode.value !== newNode.value) oldNode.value = newNode.value;
-  if (oldNode.tagName === 'MD-SWITCH') oldNode.selected = newNode.hasAttribute('selected');
+  if (oldNode.tagName === 'MD-SWITCH') {
+    const selected = newNode.hasAttribute('selected');
+    if (oldNode.selected !== selected) oldNode.selected = selected;
+  }
   // A parent refresh can replace independently patched search results.
   clearRendered(oldNode);
   // Unchanged subtrees exit before attribute writes, child walks and SVG/ripple
@@ -197,10 +200,17 @@ function reconcile(oldNode, newNode) {
   morphChildren(oldNode, newNode);
 }
 function morphChildren(parent, desired, first = parent.firstChild, stop = null) {
+  if (first === stop && desired.nodeType === 11) {
+    // An empty region needs no diff: move the inert template's detached nodes
+    // into place in one operation, without cloning freshly parsed subtrees.
+    if (desired.firstChild) parent.insertBefore(desired, stop);
+    return;
+  }
   let cursor = first;
   let keyed = null;
   let consumed = null;
-  for (let next = desired.firstChild; next; next = next.nextSibling) {
+  for (let next = desired.firstChild, following; next; next = following) {
+    following = next.nextSibling;
     let match = cursor !== stop ? cursor : null;
     if (!match || !sameKind(match, next)) {
       const key = nodeKey(next);
@@ -227,7 +237,10 @@ function morphChildren(parent, desired, first = parent.firstChild, stop = null) 
         }
       }
       if (match) parent.insertBefore(match, cursor);
-      else { match = next.cloneNode(true); parent.insertBefore(match, cursor); }
+      else {
+        parent.insertBefore(next, cursor);
+        continue;
+      }
     }
     if (consumed) consumed.add(match);
     reconcile(match, next);

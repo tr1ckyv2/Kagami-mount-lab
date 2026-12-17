@@ -574,6 +574,30 @@ test('WebUI indexes reordered rows once and keeps native disclosure state', () =
   }
 });
 
+test('mixed keyed updates move newly parsed rows and retain existing details', () => {
+  const keep = fakeElement('DETAILS', { 'data-key': 'keep', open: '' });
+  const moved = fakeElement('DETAILS', { 'data-key': 'move' });
+  const stale = fakeElement('DIV', { 'data-key': 'stale' });
+  const fresh = fakeElement('DIV', { 'data-key': 'new' });
+  const second = fakeElement('DIV', { 'data-key': 'second' });
+  fresh.cloneNode = second.cloneNode = () => { throw new Error('fresh node cloned'); };
+  const parent = fakeElement('DIV', {}, [keep, stale, moved]);
+  const desired = fakeElement('DIV', {}, [fakeElement('DETAILS', { 'data-key': 'move' }), fresh,
+    fakeElement('DETAILS', { 'data-key': 'keep' }), second]);
+  const previous = globalThis.document;
+  globalThis.document = { activeElement: null, createElement: () => ({ content: desired }) };
+  try {
+    patchHtml(parent, 'fixture');
+    assert.ok(parent.childNodes.every((node, index) => node === [moved, fresh, keep, second][index]));
+    assert.equal(parent.childNodes.length, 4);
+    assert.equal(keep.hasAttribute('open'), true);
+    assert.equal(stale.parent, null);
+  } finally {
+    if (previous === undefined) delete globalThis.document;
+    else globalThis.document = previous;
+  }
+});
+
 test('identical stable regions skip template parsing without caching interactive renders', () => {
   const parent = fakeElement('DIV');
   const previous = globalThis.document;

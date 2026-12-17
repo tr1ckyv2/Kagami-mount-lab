@@ -182,6 +182,7 @@ function navButtons() {
     return `<button type="button" class="nav-item" data-tab="${tab.id}" aria-label="${label}" ${state.route.tab === tab.id ? 'aria-current="page"' : ''}><span class="nav-icon">${icon(tab.icon)}</span><span class="nav-label">${label}</span></button>`;
   }).join('');
 }
+const headingDependencies = new WeakMap();
 function mountApp() {
   document.getElementById('app').className = '';
   document.getElementById('app').innerHTML = `<nav class="side-nav" aria-label="Kagami Mount Lab"><div class="side-brand"><span class="brand-mark" aria-hidden="true"></span><span class="side-brand-name">Kagami Mount Lab</span></div><div id="side-links"></div></nav><div class="workspace"><div class="page"><header class="page-heading" id="page-heading"></header><main id="page-content" tabindex="-1"></main></div></div><nav class="bottom-nav" id="bottom-links" aria-label="Kagami Mount Lab"></nav>`;
@@ -210,7 +211,13 @@ function render() {
     dock.dataset.renderedNav = navKey;
   }
   const loading = pageResources(state.route).some(name => state.resources[name].loading);
-  patchHtml(document.getElementById('page-heading'), `${state.route.view ? iconButton('back', 'arrow-left', t('ui.back')) : ''}<h1>${e(title)}</h1>${state.preview ? `<span class="preview-badge">${e(t('ui.preview'))}</span>` : ''}${iconButton('refresh', 'refresh-cw', t('ui.refresh'), { disabled: loading, 'aria-busy': loading })}`, true);
+  const heading = document.getElementById('page-heading');
+  const key = [title, getLanguage(), Boolean(state.route.view), state.preview, loading];
+  const previousHeading = headingDependencies.get(heading);
+  if (!previousHeading || key.some((value, i) => value !== previousHeading[i])) {
+    patchHtml(heading, `${state.route.view ? iconButton('back', 'arrow-left', t('ui.back')) : ''}<h1>${e(title)}</h1>${state.preview ? `<span class="preview-badge">${e(t('ui.preview'))}</span>` : ''}${iconButton('refresh', 'refresh-cw', t('ui.refresh'), { disabled: loading, 'aria-busy': loading })}`, true);
+    headingDependencies.set(heading, key);
+  }
   const content = document.getElementById('page-content');
   try {
     // A full refresh may replace the list or update its visible row markup.

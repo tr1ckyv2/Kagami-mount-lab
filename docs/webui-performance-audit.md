@@ -203,3 +203,13 @@ runtime dependency is required.
 In a headless Chromium fixture, the unchanged metrics block was parsed once before
 and zero times after. The test counts parsed elements, not elapsed milliseconds or
 Android frame rate.
+
+### Template adoption and guarded headings
+
+Fresh template roots are inserted directly. An empty render region receives the whole
+detached fragment in a single DOM operation; reordered existing keyed rows still use
+the keyed matcher. This avoids immediately cloning what the browser just parsed.
+Heading markup is generated only when its title, locale, back mode, preview label,
+or loading state changes. This is the same dependency-guard principle described by
+[Lit](https://lit.dev/docs/templates/directives/#guard); it does not add a runtime
+dependency. Existing switches only receive property writes when their value changes.
