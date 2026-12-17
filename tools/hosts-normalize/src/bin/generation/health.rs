@@ -78,17 +78,24 @@ fn next_times(previous: u64, now: u64, result: &str) -> (u64, u64) {
 
 type Health = (i64, u64, u64, &'static str, &'static str);
 
-fn source_health(dir: &Path, source: &str) -> Health {
+fn source_health(dir: &Path, source: &str, with_times: bool, with_outcome: bool) -> Health {
     let stamp = open(&dir.join(source), false)
         .and_then(|file| file.metadata())
         .ok()
         .filter(|metadata| metadata.len() != 0)
         .map_or(0, |metadata| metadata.mtime());
-    let (checked, succeeded) =
-        times(&first_line(dir, &format!("{source}.times")).unwrap_or_default());
-    let line = first_line(dir, &format!("{source}.outcome")).unwrap_or_default();
-    let (value, reason) = fields(&line);
-    let (value, reason) = outcome(value, reason);
+    let (checked, succeeded) = if with_times {
+        times(&first_line(dir, &format!("{source}.times")).unwrap_or_default())
+    } else {
+        (0, 0)
+    };
+    let (value, reason) = if with_outcome {
+        let line = first_line(dir, &format!("{source}.outcome")).unwrap_or_default();
+        let (value, reason) = fields(&line);
+        outcome(value, reason)
+    } else {
+        ("unknown", "unknown")
+    };
     (stamp, checked, succeeded, value, reason)
 }
 
@@ -110,6 +117,8 @@ fn batch_rows(dir: &Path, view: &str, input: impl Read, mut output: impl Write) 
     }
     // Buffer the small response so an invalid request prints no partial rows.
     let mut rows = Vec::new();
+    let with_times = view == "health-v3";
+    let with_outcome = matches!(view, "health-v1" | "health-v2" | "health-v3");
     for (row, bytes) in requests.split(|&b| b == b'\n').enumerate() {
         let (hash, url) = bytes.split_at(bytes.len().min(64));
         let hash = std::str::from_utf8(hash).map_err(|_| invalid())?;
@@ -117,7 +126,8 @@ fn batch_rows(dir: &Path, view: &str, input: impl Read, mut output: impl Write) 
         if row >= MAX_SOURCES || !hash_ok(hash) || url.len() > 2048 || url.contains(&0) {
             return Err(invalid());
         }
-        let (stamp, checked, succeeded, value, reason) = source_health(dir, hash);
+        let (stamp, checked, succeeded, value, reason) =
+            source_health(dir, hash, with_times, with_outcome);
         match view {
             "health-v3" => write!(rows, "{stamp} {checked} {succeeded} {value} {reason} ")?,
             "health-v2" => write!(rows, "{stamp} {value} {reason} ")?,
@@ -160,13 +170,12 @@ pub fn dispatch(
         return Err(invalid());
     }
     if mode == "read-health" && args.next().is_none() {
-        let (stamp, checked, succeeded, value, reason) = source_health(&dir, &source);
+        let (stamp, checked, succeeded, value, reason) = source_health(&dir, &source, true, true);
         println!("{stamp} {checked} {succeeded} {value} {reason}");
         return Ok(());
     }
     let times_name = format!("{source}.times");
     let outcome_name = format!("{source}.outcome");
-    let (_, succeeded) = times(&first_line(&dir, &times_name).unwrap_or_default());
     if mode != "record-health" || generation_name == "legacy" {
         return Err(invalid());
     }
@@ -194,7 +203,12 @@ pub fn dispatch(
         .duration_since(UNIX_EPOCH)
         .map_err(|_| invalid())?
         .as_secs();
-    let (checked, succeeded) = next_times(succeeded, now, value);
+    let previous = if value == "failed" {
+        times(&first_line(&dir, &times_name).unwrap_or_default()).1
+    } else {
+        0
+    };
+    let (checked, succeeded) = next_times(previous, now, value);
     for (leaf, data) in [
         (outcome_name, format!("{value} {reason}\n")),
         (times_name, format!("{checked} {succeeded}\n")),
