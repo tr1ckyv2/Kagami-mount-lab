@@ -2100,6 +2100,42 @@ try {
       await dialog.waitFor({ state: "hidden" });
     });
 
+    await runCase(project, "language-picker-prepares-only-in-settings-idle-time", async page => {
+      await page.evaluate(() => {
+        window.languageIdle = [];
+        window.requestIdleCallback = callback => window.languageIdle.push(callback);
+        window.languageRadioClones = 0;
+        window.flushLanguageIdle = budget => {
+          for (const callback of window.languageIdle.splice(0)) callback({ timeRemaining: () => budget });
+        };
+        const original = Document.prototype.importNode;
+        Document.prototype.importNode = function (...args) {
+          const copy = original.apply(this, args);
+          window.languageRadioClones += copy.querySelectorAll?.("label.radio-option input[type=radio]").length || 0;
+          return copy;
+        };
+      });
+      await navigate(page, "settings");
+      await page.waitForFunction(() => window.languageIdle.length > 0);
+      await page.evaluate(() => window.flushLanguageIdle(0));
+      assert.equal(await page.evaluate(() => window.languageRadioClones), 0);
+      await navigate(page, "status");
+      await page.evaluate(() => window.flushLanguageIdle(40));
+      assert.equal(await page.evaluate(() => window.languageRadioClones), 0);
+      await navigate(page, "settings");
+      await page.waitForFunction(() => window.languageIdle.length > 0);
+      await page.evaluate(() => window.flushLanguageIdle(40));
+      const prepared = await page.evaluate(() => window.languageRadioClones);
+      assert.ok(prepared > 1);
+      assert.equal(await page.locator('#editor input[type="radio"]').count(), 0, "preparation must stay detached");
+      await page.locator('[data-action="preference"][data-key="language"]').click();
+      const picker = page.locator('#editor[open]');
+      await picker.waitFor();
+      assert.equal(await picker.locator('input[type="radio"]').count(), prepared);
+      assert.equal(await page.evaluate(() => window.languageRadioClones), prepared, "first open must not clone the options");
+      assert.equal(await picker.locator('input:checked').evaluate(input => input === document.activeElement), true);
+    });
+
     await runCase(project, "language-picker-reuses-options-and-resets-cancelled-draft", async page => {
       await navigate(page, "settings");
       const language = page.locator('[data-action="preference"][data-key="language"]');

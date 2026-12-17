@@ -14,7 +14,7 @@ import { backgroundController } from './background.js';
 import { api, BUILTIN_PARTITIONS, getRuntimeMode } from './api.js';
 import { enableEdgeToEdge, hasAsyncExec } from './assets/kernelsu.js';
 import { LANGUAGE_OPTIONS } from './i18n.js';
-import { renderLanguageOptions } from './language-dialog.js';
+import { renderLanguageOptions, scheduleLanguageOptions } from './language-dialog.js';
 import { mountPageShell, renderPageFrame } from './page-frame.js';
 import { hasNativeSubpage, renderNativeSubpage, renderNativeError, litDialog, radioFields, textInput, renderModulesLayout, hasNativePrimary, renderNativePrimary } from './lit-surfaces.js';
 import { createFrameNotifier, createStore } from './state.js';
@@ -108,6 +108,7 @@ state.logSearch = '';
 state.policyCheck = null;
 state.route = { tab: 'status', view: '', id: '' };
 const dialog = document.getElementById('editor');
+const dialogBody = document.getElementById('dialog-body');
 let dialogModel = null;
 let mounted = false;
 let postRenderQueued = false;
@@ -189,6 +190,7 @@ function renderNavigation(container, current, language) {
   })), container);
 }
 let pageFrame;
+const isSettingsIdle = () => !document.hidden && !dialog.open && state.route.tab === 'settings' && !state.route.view;
 function mountApp() {
   const app = document.getElementById('app');
   app.className = '';
@@ -232,6 +234,7 @@ function render() {
       if (document.hidden) return;
       showKasumiWarning();
       showCiWelcome();
+      if (isSettingsIdle()) scheduleLanguageOptions(dialogBody, isSettingsIdle);
     });
   }
 }
@@ -391,7 +394,6 @@ function showDialog({ logClass, title, body, submit, confirm = t('common.save'),
   dialogModel = { logClass, submit, requiredAck, showProgress, keepOpen, busy: false, resume: null };
   const heading = document.getElementById('dialog-title');
   if (heading.textContent !== title) heading.textContent = title;
-  const dialogBody = document.getElementById('dialog-body');
   const focusTarget = typeof body === 'function' ? body(dialogBody) : null;
   if (typeof body !== 'function') dialogBody.innerHTML = body;
   document.getElementById('dialog-error').hidden = true;
