@@ -14,7 +14,7 @@ import { backgroundController } from './background.js';
 import { api, BUILTIN_PARTITIONS, getRuntimeMode } from './api.js';
 import { enableEdgeToEdge, hasAsyncExec } from './assets/kernelsu.js';
 import { LANGUAGE_OPTIONS } from './i18n.js';
-import { renderLanguageOptions, scheduleLanguageOptions } from './language-dialog.js';
+import { renderLanguageOptions, scheduleLanguageOptions, renderThemeOptions } from './language-dialog.js';
 import { mountPageShell, renderPageFrame } from './page-frame.js';
 import { hasNativeSubpage, renderNativeSubpage, renderNativeError, litDialog, radioFields, textInput, renderModulesLayout, hasNativePrimary, renderNativePrimary } from './lit-surfaces.js';
 import { createFrameNotifier, createStore } from './state.js';
@@ -182,11 +182,15 @@ function persistDeviceAppearance(key, value) {
 }
 function renderNavigation(container, current, language) {
   renderLit(guard([current, language], () => repeat(TABS, tab => tab.id, tab => {
-    const label = t(tab.label);
-    return html`<button type="button" class="nav-item" data-tab=${tab.id}
-      aria-label=${label} aria-current=${current === tab.id ? 'page' : nothing}><span class="nav-icon"><svg
-      class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href=${'./assets/icons.svg#' + tab.icon}></use></svg></span><span
-      class="nav-label">${label}</span></button>`;
+    const active = current === tab.id;
+    // Selection changes only the previous and next entries on each rail.
+    return guard([language, active], () => {
+      const label = t(tab.label);
+      return html`<button type="button" class="nav-item" data-tab=${tab.id}
+        aria-label=${label} aria-current=${active ? 'page' : nothing}><span class="nav-icon"><svg
+        class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href=${'./assets/icons.svg#' + tab.icon}></use></svg></span><span
+        class="nav-label">${label}</span></button>`;
+    });
   })), container);
 }
 let pageFrame;
@@ -481,7 +485,9 @@ function modes({ includeAuto = true, includeHide = false } = {}) {
 }
 function editPreference(key) {
   const options = key === 'theme' ? ['system', 'light', 'dark'].map(value => ({ value, label: t(`ui.theme.${value}`) })) : LANGUAGE_OPTIONS;
-  const body = key === 'language' ? element => renderLanguageOptions(element, state.language) : litDialog(radioFields(options, state[key]));
+  const body = key === 'language'
+    ? element => renderLanguageOptions(element, state.language)
+    : element => renderThemeOptions(element, options, state.theme);
   showDialog({ logClass: key === 'theme' ? 'theme' : 'language', title: t(key === 'theme' ? 'ui.theme' : 'ui.language'), body, submit(form) {
     const value = form.get('value');
     if (!options.some(option => option.value === value)) throw new Error(t('ui.required'));

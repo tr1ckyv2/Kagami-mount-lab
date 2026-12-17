@@ -296,7 +296,7 @@ export function moduleResultView(s) {
     }
     rows.push(rowMarkup);
   }
-  return { heading: t('newUx.matchCount', { count: rows.length }), rows,
+  return { heading: t('newUx.matchCount', { count: rows.length }), rows, totalRows: index.entries.length,
     emptyLabel: rows.length ? '' : t(s.moduleSearch || s.moduleFilter !== 'all' ? 'ui.noResults' : 'modules.noModules') };
 }
 export function moduleResultsMarkup(view) {
@@ -809,9 +809,11 @@ export function logResultView(s) {
   }
   const text = data(s, 'logs', '');
   if (fullLog?.text !== text) fullLog = undefined;
+  if (logIndex?.text !== text) logIndex = undefined;
   const needle = s.logSearch.toLocaleLowerCase();
   if (!needle) {
-    logIndex = undefined;
+    // A small unchanged snapshot keeps its folded lines for the next search.
+    if (text.length > MAX_CACHED_LOG_TEXT) logIndex = undefined;
     if (fullLog) return fullLog;
     if (!/[^\n]/.test(text)) return { markup: empty(t('logs.noLogs'), 'logs') };
     const view = { text, chunks: logChunks(text) };
@@ -820,28 +822,32 @@ export function logResultView(s) {
     if (text.length <= MAX_CACHED_LOG_TEXT) fullLog = view;
     return view;
   }
-  if (logIndex?.text !== text) {
-    const lines = text.split('\n');
-    logIndex = { text, entries: lines.map(line => ({ line, folded: line.toLocaleLowerCase() })) };
+  if (!logIndex) {
+    // Lowercase once, not once per line. A line feed is a case-mapping
+    // boundary, including locale-sensitive Unicode mappings.
+    logIndex = { text, lines: text.split('\n'), folded: text.toLocaleLowerCase().split('\n') };
   }
   const locale = getLanguage();
   if (logIndex.needle === needle && logIndex.locale === locale) return logIndex.view;
   // Extending a query cannot match a line that failed its previous prefix.
-  const candidates = logIndex.needle && needle.startsWith(logIndex.needle) ? logIndex.matches : logIndex.entries;
+  const candidates = logIndex.needle && needle.startsWith(logIndex.needle) ? logIndex.matches : null;
   const matches = [];
-  const selected = [];
-  let nonempty = false;
-  for (const entry of candidates) {
-    if (!entry.folded.includes(needle)) continue;
-    matches.push(entry);
-    if (entry.line) nonempty = true;
-    selected.push(entry.line);
+  const { lines, folded } = logIndex;
+  const before = logIndex.matches;
+  let unchanged = logIndex.locale === locale && before !== undefined;
+  for (let i = 0, count = candidates?.length ?? folded.length; i < count; i++) {
+    const line = candidates ? candidates[i] : i;
+    if (!folded[line].includes(needle)) continue;
+    unchanged &&= before[matches.length] === line;
+    matches.push(line);
   }
+  unchanged &&= before.length === matches.length;
   logIndex.needle = needle;
   logIndex.locale = locale;
   logIndex.matches = matches;
-  if (nonempty) {
-    const selectedText = selected.join('\n');
+  if (unchanged) return logIndex.view;
+  if (matches.length) {
+    const selectedText = matches.map(line => lines[line]).join('\n');
     logIndex.view = { text: selectedText, chunks: logChunks(selectedText) };
   } else {
     logIndex.view = { markup: empty(t('ui.noResults'), 'logs') };

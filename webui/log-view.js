@@ -26,10 +26,15 @@ export function logMarkup(view) {
   return view.markup;
 }
 
+const renderedLog = new WeakMap();
 export function patchLogSearch(element, view) {
+  // The Logs surface exclusively owns this subtree. An unchanged view never
+  // needs to traverse all visible and offscreen text blocks on refresh.
+  if (renderedLog.get(element) === view) return;
   // The existing HTML path handles CR/NUL normalization and the parser's
   // special first-newline rule for <pre>. Empty states keep their markup.
   if (view.text === undefined || view.text.startsWith('\n') || /[\r\0]/.test(view.text)) {
+    renderedLog.delete(element);
     return patchHtml(element, logMarkup(view), true);
   }
   invalidatePatchedHtml(element);
@@ -48,6 +53,7 @@ export function patchLogSearch(element, view) {
     } else {
       pre.textContent = view.text;
     }
+    renderedLog.set(element, view);
     return;
   }
   let child = pre.firstChild;
@@ -75,4 +81,5 @@ export function patchLogSearch(element, view) {
     child.remove();
     child = next;
   }
+  renderedLog.set(element, view);
 }

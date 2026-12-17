@@ -3,19 +3,20 @@ import { html, render } from './assets/material.js';
 import { LANGUAGE_OPTIONS } from './i18n.js';
 
 const lists = new WeakMap();
+const themeLists = new WeakMap();
 const pending = new WeakSet();
 
-function prepareLanguageOptions(body) {
-  let cached = lists.get(body);
+function prepareOptions(body, options, cache) {
+  let cached = cache.get(body);
   if (!cached) {
     const list = body.ownerDocument.createElement('div');
     list.className = 'radio-list';
-    render(LANGUAGE_OPTIONS.map(option => html`<label class="radio-option"><span
+    render(options.map(option => html`<label class="radio-option"><span
       class="row-copy"><strong>${option.label}</strong></span><input type="radio" name="value"
       value=${option.value}></label>`), list);
     const radios = new Map(Array.from(list.querySelectorAll('input'), input => [input.value, input]));
     cached = { list, radios, autofocus: null };
-    lists.set(body, cached);
+    cache.set(body, cached);
   }
   return cached;
 }
@@ -28,7 +29,7 @@ export function scheduleLanguageOptions(body, isCurrent) {
   pending.add(body);
   const warm = (deadline, retry) => {
     if (isCurrent() && !lists.has(body)) {
-      if (deadline.timeRemaining() >= 8) prepareLanguageOptions(body);
+      if (deadline.timeRemaining() >= 8) prepareOptions(body, LANGUAGE_OPTIONS, lists);
       else if (retry) {
         window.requestIdleCallback(next => warm(next, false));
         return;
@@ -40,7 +41,7 @@ export function scheduleLanguageOptions(body, isCurrent) {
 }
 
 export function renderLanguageOptions(body, selected) {
-  const cached = prepareLanguageOptions(body);
+  const cached = prepareOptions(body, LANGUAGE_OPTIONS, lists);
   const { list, radios } = cached;
   const choice = radios.get(selected) ?? radios.values().next().value;
   // A native radio group clears the draft choice when the saved radio is
@@ -53,4 +54,19 @@ export function renderLanguageOptions(body, selected) {
   }
   if (body.firstChild !== list) body.replaceChildren(list);
   return choice;
+}
+
+// Only these fixed local preferences reuse input nodes. Refresh their labels
+// on open and restore the saved choice, never an abandoned draft.
+export function renderThemeOptions(body, options, selected) {
+  const { list, radios } = prepareOptions(body, options, themeLists);
+  for (const { value, label } of options) {
+    const text = radios.get(value).previousElementSibling.firstElementChild;
+    if (text.textContent !== label) text.textContent = label;
+  }
+  const choice = radios.get(selected) ?? radios.values().next().value;
+  if (!choice.checked) choice.checked = true;
+  if (body.firstChild !== list) body.replaceChildren(list);
+  // Keep the same close-button default focus as the previous Theme dialog.
+  return null;
 }

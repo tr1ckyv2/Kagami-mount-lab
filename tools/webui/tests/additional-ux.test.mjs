@@ -4,7 +4,7 @@ import { moduleFilters, moduleMatches, conflictModuleIds, moduleRole, savedViews
 import { readLocalHelp, MAX_HELP_BYTES } from '../../../webui/offline-help.js';
 import { getMessages } from '../../../webui/messages.js';
 import { LANGUAGE_OPTIONS } from '../../../webui/i18n.js';
-import { moduleResults } from '../../../webui/pages.js';
+import { clearLogSearchIndex, logResultView, moduleResults } from '../../../webui/pages.js';
 
 test('module status keeps declared identity, staged updates and live mount evidence distinct', () => {
   const provider = { id: 'yukizygisk', disabled: true, pending: true, nativeOnly: true,
@@ -99,4 +99,40 @@ test('large module text search keeps prefix, edits, order, live filters and repl
   check('replacement snapshot', 'pending');
   resource.error = 'fixture read error';
   check('replacement snapshot', 'active');
+});
+
+
+test('log search keeps line-by-line Unicode matching and output across query changes', () => {
+  clearLogSearchIndex();
+  const text = '\n[INFO] ΟΣ\n[I] İ I\n[NOTE] e\u0301 É\n[WARN] ΟΣ\u0301 foo\r\n[ERROR] foo <img>\0\n';
+  const s = { logSearch: '', resources: { logs: { ready: true, data: text } } };
+  for (const query of ['[', '[w', '[W', 'ΟΣ', 'ς', 'i', 'é', 'e\u0301', 'foo', 'foo ', 'foo', 'missing', 'FOO', '', '[', 'foo']) {
+    s.logSearch = query;
+    const needle = query.toLocaleLowerCase();
+    const expected = needle ? text.split('\n').filter(line => line.toLocaleLowerCase().includes(needle)).join('\n') : text;
+    const view = logResultView(s);
+    assert.equal(view.text ?? '', expected, query);
+    if (!expected) assert.match(view.markup, /empty-state/);
+  }
+  s.resources.logs.data = '[ERROR] new foo';
+  assert.equal(logResultView(s).text, '[ERROR] new foo');
+  s.resources.logs.ready = false;
+  assert.deepEqual(logResultView(s), { markup: '' });
+});
+
+test('log search reuses unchanged results when typing, backspacing, and clearing', () => {
+  clearLogSearchIndex();
+  const text = Array.from({ length: 101 }, (_, i) => 'Retry operation ' + i).join('\n');
+  const s = { logSearch: 'r', resources: { logs: { ready: true, data: text } } };
+  const filtered = logResultView(s);
+  assert.equal(filtered.chunks.length, 2);
+  assert.equal(filtered.chunks.map(x => x.text).join(''), text);
+  for (const query of ['ret', 're', 'RETRY', '']) {
+    s.logSearch = query;
+    const view = logResultView(s);
+    assert.equal(view.text, text);
+    if (query) assert.equal(view, filtered, query);
+  }
+  s.logSearch = 'retry';
+  assert.equal(logResultView(s), filtered);
 });

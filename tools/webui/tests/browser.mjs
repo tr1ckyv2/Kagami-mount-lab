@@ -2136,6 +2136,28 @@ try {
       assert.equal(await picker.locator('input:checked').evaluate(input => input === document.activeElement), true);
     });
 
+    await runCase(project, "theme-picker-reuses-options-and-resets-cancelled-draft", async page => {
+      await navigate(page, "settings");
+      const dialog = page.locator("#editor");
+      const dark = dialog.locator('input[value="dark"]');
+      const theme = page.locator('[data-action="preference"][data-key="theme"]');
+      await theme.click();
+      await dark.waitFor();
+      const close = dialog.locator('[data-action="close-dialog"]');
+      assert.equal(await close.evaluate(el => document.activeElement === el), true);
+      await dark.check();
+      await dark.evaluate(el => window.savedThemeRadio = el);
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "hidden" });
+      await selectPreference(page, "language", "fr");
+      await theme.click();
+      await dark.waitFor();
+      assert.equal(await dark.evaluate(el => el === window.savedThemeRadio), true);
+      assert.equal(await dark.isChecked(), false, "a cancelled theme change must not survive");
+      assert.equal(await dialog.locator('input[value="system"]').isChecked(), true);
+      assert.match(await dark.locator('..').innerText(), /Sombre/i);
+    });
+
     await runCase(project, "language-picker-reuses-options-and-resets-cancelled-draft", async page => {
       await navigate(page, "settings");
       const language = page.locator('[data-action="preference"][data-key="language"]');
@@ -2534,6 +2556,42 @@ try {
       assert.equal(await search.evaluate(input => input === document.activeElement), true);
     }, { fixture: { modules: Array.from({length:160}, (_, i) => ({
       id:"batch_" + i, name:"Module " + i, version:"1.0", mode:"auto", strategy:"overlay", rules:[],
+    })) } });
+
+    await runCase(project, "module-filter-restores-detached-cards-with-current-data", async page => {
+      const result = page.locator('#module-results [data-id="sample_41"]');
+      await page.waitForFunction(() => document.querySelectorAll("#module-results .module-row").length === 160);
+      await result.evaluate(row => { window.cachedExampleModule = row; });
+      const search = page.locator('[data-field="module-search"]');
+      await search.fill("not in the module list");
+      await page.getByText("No matching results", {exact:true}).waitFor();
+      assert.equal(await result.count(), 0);
+      await page.evaluate(() => { window.__kagamiFixture.modules[41].name = "Renamed after hidden"; });
+      await page.locator(selector("refresh")).click();
+      await page.waitForFunction(() => !document.querySelector('[data-action="refresh"]').disabled);
+      await search.fill("");
+      await page.waitForFunction(() => document.querySelectorAll("#module-results .module-row").length === 160);
+      await result.getByText("Renamed after hidden", {exact:true}).waitFor();
+      assert.equal(await result.evaluate(row => row === window.cachedExampleModule), true);
+      assert.equal(await search.evaluate(input => input === document.activeElement), true);
+      await result.click();
+      await page.waitForFunction(() => new URL(location.href).searchParams.get("id") === "sample_41");
+    }, { query:"?tab=modules", fixture:{ modules:Array.from({length:160},(_,i)=>({
+      id:"sample_"+i, name:"Module "+i, version:"1.0", mode:"auto", strategy:"overlay", rules:[],
+    })) } });
+
+    await runCase(project, "module-card-cache-does-not-retain-large-snapshots", async page => {
+      const query = page.locator('[data-field="module-search"]');
+      const row = page.locator('#module-results [data-id="oversize_25"]');
+      await row.waitFor();
+      await row.evaluate(el => { window.oversizeOriginal = el; });
+      await query.fill("matched nothing");
+      await page.getByText("No matching results", {exact:true}).waitFor();
+      await query.fill("Module 25");
+      await row.waitFor();
+      assert.equal(await row.evaluate(el => el !== window.oversizeOriginal), true);
+    }, { query:"?tab=modules", fixture:{ modules:Array.from({length:300},(_,i)=>({
+      id:"oversize_"+i, name:"Module "+i, version:"1.0", mode:"auto", strategy:"overlay", rules:[],
     })) } });
 
     await runCase(project, "large-module-filter-reuses-rows-and-refreshes-changes", async page => {
