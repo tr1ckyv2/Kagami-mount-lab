@@ -231,6 +231,32 @@ try {
       assert.equal(result.clones, 0);
       assert.ok(result.fragments >= 1);
     });
+    await runCase(project, "upstream-navigation-and-heading-preserve-existing-buttons", async page => {
+      const nav = page.locator('#bottom-links [data-tab="modules"]');
+      await nav.waitFor();
+      await page.evaluate(() => {
+        window.__upstreamTab = document.querySelector('#bottom-links [data-tab="modules"]');
+        window.__upstreamRefresh = document.querySelector('#page-heading [data-action="refresh"]');
+      });
+      await nav.click();
+      await nav.getAttribute("aria-current").then(value => assert.equal(value, "page"));
+      const row = page.locator('#module-results [data-action="module-detail"]').first();
+      await row.click();
+      await page.locator('#page-heading [data-action="back"]').waitFor();
+      const result = await page.evaluate(() => ({
+        sameNav: window.__upstreamTab === document.querySelector('#bottom-links [data-tab="modules"]'),
+        sameRefresh: window.__upstreamRefresh === document.querySelector('#page-heading [data-action="refresh"]'),
+        selected: document.querySelectorAll('#bottom-links [aria-current="page"]').length,
+        localIcon: document.querySelector('#bottom-links [data-tab="modules"] use').getAttribute('href'),
+      }));
+      assert.equal(result.sameNav, true);
+      assert.equal(result.sameRefresh, true);
+      assert.equal(result.selected, 1);
+      assert.match(result.localIcon, /^(?:\.\/assets\/icons\.svg#|#kg-icon-)/);
+      await page.locator('#page-heading [data-action="back"]').click();
+      await page.locator('#page-heading [data-action="back"]').waitFor({ state: "detached" });
+      assert.equal(await page.evaluate(() => window.__upstreamRefresh === document.querySelector('#page-heading [data-action="refresh"]')), true);
+    });
     await runCase(project, "glass-card-surfaces", async (page) => {
       async function checkSurface(selector, referenceSelector) {
         const card = page.locator(selector);

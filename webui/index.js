@@ -9,7 +9,7 @@ import { patchLogSearch } from './log-view.js';
 import { checkUpdates } from './updates.js';
 // Kagami interface, adapted from YukiZygisk and KOWX712/ksu-webui-demo.
 // Authors: KOWX712 and Anatdx.
-import './assets/material.js';
+import { guard, html, morphdom, nothing, render as renderLit, repeat } from './assets/material.js';
 import { backgroundController } from './background.js';
 import { api, BUILTIN_PARTITIONS, getRuntimeMode } from './api.js';
 import { enableEdgeToEdge, hasAsyncExec } from './assets/kernelsu.js';
@@ -176,11 +176,14 @@ function persistDeviceAppearance(key, value) {
   appearanceWrites.set(key, completion);
   return completion;
 }
-function navButtons() {
-  return TABS.map(tab => {
-    const label = e(t(tab.label));
-    return `<button type="button" class="nav-item" data-tab="${tab.id}" aria-label="${label}" ${state.route.tab === tab.id ? 'aria-current="page"' : ''}><span class="nav-icon">${icon(tab.icon)}</span><span class="nav-label">${label}</span></button>`;
-  }).join('');
+function renderNavigation(container, current, language) {
+  renderLit(guard([current, language], () => repeat(TABS, tab => tab.id, tab => {
+    const label = t(tab.label);
+    return html`<button type="button" class="nav-item" data-tab=${tab.id}
+      aria-label=${label} aria-current=${current === tab.id ? 'page' : nothing}><span class="nav-icon"><svg
+      class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href=${'./assets/icons.svg#' + tab.icon}></use></svg></span><span
+      class="nav-label">${label}</span></button>`;
+  })), container);
 }
 const headingDependencies = new WeakMap();
 function mountApp() {
@@ -203,19 +206,20 @@ function render() {
   const title = pageTitle(state);
   const documentTitle = `${title} · Kagami Mount Lab`;
   if (document.title !== documentTitle) document.title = documentTitle;
-  const dock = document.getElementById('bottom-links');
-  const navKey = state.route.tab + ':' + getLanguage();
-  if (dock.dataset.renderedNav !== navKey) {
-    const nav = navButtons();
-    for (const id of ['side-links', 'bottom-links']) patchHtml(document.getElementById(id), nav, true);
-    dock.dataset.renderedNav = navKey;
-  }
+  renderNavigation(document.getElementById('side-links'), state.route.tab, getLanguage());
+  renderNavigation(document.getElementById('bottom-links'), state.route.tab, getLanguage());
   const loading = pageResources(state.route).some(name => state.resources[name].loading);
   const heading = document.getElementById('page-heading');
   const key = [title, getLanguage(), Boolean(state.route.view), state.preview, loading];
   const previousHeading = headingDependencies.get(heading);
   if (!previousHeading || key.some((value, i) => value !== previousHeading[i])) {
-    patchHtml(heading, `${state.route.view ? iconButton('back', 'arrow-left', t('ui.back')) : ''}<h1>${e(title)}</h1>${state.preview ? `<span class="preview-badge">${e(t('ui.preview'))}</span>` : ''}${iconButton('refresh', 'refresh-cw', t('ui.refresh'), { disabled: loading, 'aria-busy': loading })}`, true);
+    const next = document.createElement('header');
+    next.innerHTML = `${state.route.view ? iconButton('back', 'arrow-left', t('ui.back')) : ''}<h1>${e(title)}</h1>${state.preview ? `<span class="preview-badge">${e(t('ui.preview'))}</span>` : ''}${iconButton('refresh', 'refresh-cw', t('ui.refresh'), { disabled: loading, 'aria-busy': loading })}`;
+    morphdom(heading, next, {
+      childrenOnly: true,
+      getNodeKey: node => node.nodeType === 1 ? node.getAttribute('data-action') || node.id : undefined,
+      onBeforeElUpdated: (current, target) => !current.isEqualNode(target),
+    });
     headingDependencies.set(heading, key);
   }
   const content = document.getElementById('page-content');

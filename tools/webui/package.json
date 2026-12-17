@@ -13,7 +13,9 @@
     "perf": "node perf.mjs"
   },
   "dependencies": {
-    "@material/web": "2.5.0"
+    "@material/web": "2.5.0",
+    "lit": "3.3.3",
+    "morphdom": "2.7.8"
   },
   "devDependencies": {
     "esbuild": "0.28.2",

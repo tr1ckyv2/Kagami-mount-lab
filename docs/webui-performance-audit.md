@@ -213,3 +213,15 @@ Heading markup is generated only when its title, locale, back mode, preview labe
 or loading state changes. This is the same dependency-guard principle described by
 [Lit](https://lit.dev/docs/templates/directives/#guard); it does not add a runtime
 dependency. Existing switches only receive property writes when their value changes.
+
+### Narrow upstream replacements
+
+The dock and side navigation now use Lit `repeat` and `guard`, replacing the
+local navigation string/DOM patch. The page header uses morphdom's keyed
+child diff with an equality guard. Both ship in the existing local
+Material asset, not from a CDN. Versions are pinned; the upstream MIT
+notice is included in the bundle and ZIP. The page body still uses
+Kagami's sparse reconciliation and form/disclosure rules: the upstream
+header adapter is not a drop-in replacement for dynamic form state,
+nested keys, or the search/log fast paths. Evaluate DOM-work measures
+and bundle size independently before widening the migration.
