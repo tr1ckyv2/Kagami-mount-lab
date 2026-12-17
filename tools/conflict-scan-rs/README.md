@@ -53,8 +53,11 @@ c++ -O2 -std=c++17 -DKAGAMI_RUST_MODULE_METADATA=1 -Iinclude -Isrc \
   "$p/module_fixture.cpp" src/mount/module_scan.cpp \
   "$p/target/release/libkagami_conflict_scan.a" -ldl -lm -pthread \
   -o /tmp/kagami-metadata-rust
-python3 "$p/test_module_metadata.py" /tmp/kagami-metadata-legacy /tmp/kagami-metadata-rust
+rustc --edition 2021 "$p/test_module_metadata.rs" -o /tmp/test-module-metadata
+/tmp/test-module-metadata /tmp/kagami-metadata-legacy /tmp/kagami-metadata-rust
 ```
+
+Pass `--benchmark` to repeat the timing comparison without Python.
 
 A synthetic 16,000-directory Linux fixture produced identical results, with
 medians of 7.20 ms (C++) and 6.96 ms (Rust). The fixture exercises neither
