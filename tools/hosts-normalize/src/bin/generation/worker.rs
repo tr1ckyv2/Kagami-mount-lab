@@ -13,14 +13,22 @@ use std::{
 const POLL: Duration = Duration::from_secs(300);
 const RETRY_DELAY: Duration = Duration::from_secs(300);
 
-fn read_small(path: &Path) -> Option<String> {
-    let mut text = String::new();
-    open(path, false)
-        .ok()?
-        .take(129)
-        .read_to_string(&mut text)
-        .ok()?;
-    (text.len() <= 128).then_some(text)
+fn read_setting<T>(mut input: impl Read, parse: impl FnOnce(&str) -> T) -> Option<T> {
+    let mut bytes = [0; 129];
+    let mut len = 0;
+    while len < bytes.len() {
+        match input.read(&mut bytes[len..]) {
+            Ok(0) => return std::str::from_utf8(&bytes[..len]).ok().map(parse),
+            Ok(n) => len += n,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(_) => return None,
+        }
+    }
+    None
+}
+
+fn read_small<T>(path: &Path, parse: impl FnOnce(&str) -> T) -> Option<T> {
+    read_setting(open(path, false).ok()?, parse)
 }
 
 fn active(base: &Path, module: &Path) -> bool {
@@ -44,9 +52,9 @@ fn interval(source: Option<&str>) -> Option<u64> {
     }
 }
 
-fn attempt(base: &Path) -> u64 {
-    read_small(&base.join("hosts.attempt"))
-        .and_then(|s| s.trim_end_matches('\n').parse().ok())
+fn attempt(path: &Path) -> u64 {
+    read_small(path, |s| s.trim_end_matches('\n').parse().ok())
+        .flatten()
         .unwrap_or(0)
 }
 
@@ -124,18 +132,25 @@ pub fn run(base: &Path, module: &Path) -> io::Result<()> {
         return Ok(());
     };
     let script = module.join("hosts-feeds.sh");
+    let hours_path = base.join("hosts.hours");
+    let settings_path = base.join("hosts.settings");
+    let attempt_path = base.join("hosts.attempt");
     let mut retry = Retry::default();
     while active(base, module) {
-        let setting = read_small(&base.join("hosts.hours"));
-        let enabled = read_small(&base.join("hosts.settings")).map_or(
-            false,
-            |s| matches!(s.lines().next(), Some(mode) if !mode.is_empty() && mode != "off"),
-        );
-        if let Some(interval) = interval(setting.as_deref()).filter(|_| enabled) {
+        let scheduled = read_small(&hours_path, |s| interval(Some(s)))
+            .unwrap_or_else(|| interval(None))
+            .filter(|_| {
+                read_small(
+                    &settings_path,
+                    |s| matches!(s.lines().next(), Some(mode) if !mode.is_empty() && mode != "off"),
+                )
+                .unwrap_or(false)
+            });
+        if let Some(interval) = scheduled {
             let wall = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .map_or(0, |t| t.as_secs());
-            let last = attempt(base);
+            let last = attempt(&attempt_path);
             let is_retry = retry.take_when_due(last, Instant::now());
             if (is_retry || due(wall, last, interval)) && active(base, module) {
                 let status = Command::new("sh")
@@ -145,12 +160,14 @@ pub fn run(base: &Path, module: &Path) -> io::Result<()> {
                     .stdout(Stdio::null())
                     .stderr(Stdio::null())
                     .status()?;
-                let refreshed = attempt(base);
                 match status.code() {
                     Some(0 | 75) => (),
                     _ => {
-                        if !is_retry && refreshed != 0 && refreshed != last {
-                            retry.pending = Some((refreshed, Instant::now() + RETRY_DELAY));
+                        if !is_retry {
+                            let refreshed = attempt(&attempt_path);
+                            if refreshed != 0 && refreshed != last {
+                                retry.pending = Some((refreshed, Instant::now() + RETRY_DELAY));
+                            }
                         }
                         if base.join("diagnostic-logging.enabled").is_file() {
                             if let Ok(mut log) = OpenOptions::new()
@@ -179,6 +196,19 @@ pub fn run(base: &Path, module: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stack_read_preserves_full_file_utf8_and_exact_limit() {
+        let parse = |s: &str| s.lines().next().unwrap_or_default().to_string();
+        let mut data = b"6\n".to_vec();
+        data.resize(128, b' ');
+        assert_eq!(read_setting(data.as_slice(), parse).as_deref(), Some("6"));
+        data.push(b' ');
+        assert!(read_setting(data.as_slice(), parse).is_none());
+        assert!(read_setting(&b"6\n\xff"[..], parse).is_none());
+        assert_eq!(read_setting(&b"24"[..], parse).as_deref(), Some("24"));
+        assert_eq!(read_setting(&b"0\n"[..], |s| interval(Some(s))), Some(None));
+    }
 
     #[test]
     fn interval_and_clock_rollback() {
