@@ -1757,8 +1757,18 @@ try {
         ?.checkVisibility({ contentVisibilityAuto: true }) === true);
       await page.locator("#culling-probe").evaluate(el => el.remove());
       const input = page.locator('[data-field="log-search"]');
+      await page.evaluate(() => {
+        window.oldLogTerminal = document.querySelector("#log-results pre");
+        const descriptor = Object.getOwnPropertyDescriptor(Element.prototype, "innerHTML");
+        window.logTemplateParses = 0;
+        Object.defineProperty(Element.prototype, "innerHTML", { ...descriptor, set(html) {
+          descriptor.set.call(this, html);
+          if (this instanceof HTMLTemplateElement && this.content.querySelector("pre.terminal")) window.logTemplateParses++;
+        }});
+      });
       await input.fill("retry");
       await page.waitForFunction(() => document.querySelector("#log-results pre")?.textContent === "[ERROR] Retry operation <img src=x>");
+      assert.equal(await page.evaluate(() => window.oldLogTerminal === document.querySelector("#log-results pre")), true);
       await input.fill("retry missing");
       await output.waitFor({ state: "hidden" });
       await input.fill("RETRY");
@@ -1769,6 +1779,7 @@ try {
       await page.waitForFunction(() => document.querySelector("#log-results pre")?.textContent.split("\n").length === 1000);
       assert.equal(await output.textContent(), text);
       assert.equal(await input.evaluate(element => document.activeElement === element), true);
+      assert.equal(await page.evaluate(() => window.logTemplateParses), 0);
     });
 
     await runCase(project, "language-focus-and-active-tab-noop", async page => {

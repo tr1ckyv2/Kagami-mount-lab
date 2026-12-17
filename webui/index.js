@@ -5,6 +5,7 @@ import { cardClass } from './diagnostic-classes.js';
 import { moduleFilters, savedViews, saveView, viewSettings } from './module-views.js';
 import { projectGuide, readLocalHelp } from './offline-help.js';
 import { patchModuleSearch, resetModuleSearch } from './module-search.js';
+import { patchLogSearch } from './log-view.js';
 import { checkUpdates } from './updates.js';
 // Kagami interface, adapted from YukiZygisk and KOWX712/ksu-webui-demo.
 // Authors: KOWX712 and Anatdx.
@@ -22,7 +23,7 @@ import { kernelDiagnosticSummary, kernelDiagnosticExport } from './kernel-diagno
 import { mountHealth } from './mount-health.js';
 import { backendPreviewModes, importedModuleResult, MAX_BOOT_REVIEW_BYTES, moduleConflictSummary, mountReviewEvidence, mountReviewLabel } from './mount-review.js';
 import { compareOfflineReports, MAX_REPORT_LENGTH, parseOfflineReport, redactOfflineComparison, redactOfflineReport } from './offline-report.js';
-import { TABS, FIELDS, configReady, configValue, hostsKasumiReady, hostsScheduleHours, renderPage, pageTitle, pageResources, moduleResultView, logResults, clearLogSearchIndex } from './pages.js';
+import { TABS, FIELDS, configReady, configValue, hostsKasumiReady, hostsScheduleHours, renderPage, pageTitle, pageResources, moduleResultView, logResultView, clearLogSearchIndex } from './pages.js';
 import { defaultOriginalComm, normalizeRulePath, validateCamoRule, validatePropertyRule, validateWhiteoutPath } from './evasion.js';
 import { validatePolicyUid, updatePolicyUid, POLICY_OWNER_LABELS } from './policy.js';
 import { isDetectorPackage } from './presets.js';
@@ -1541,7 +1542,7 @@ const searchUpdates = createFrameNotifier(() => {
   const content = document.getElementById('page-content');
   invalidatePatchedHtml(content);
   try {
-    if (state.route.view === 'logs') patchHtml(results, logResults(state), true);
+    if (state.route.view === 'logs') patchLogSearch(results, logResultView(state));
     else patchModuleSearch(results, moduleResultView(state));
   } catch {
     showRenderError(content, performance.now());

@@ -4,6 +4,7 @@ import { projectLinks as links, releaseLink } from './about-links.js';
 import { moduleFilters, moduleRole, hasKagamiMount as isMounted, moduleMatches, conflictModuleIds } from './module-views.js';
 import { buildNumber } from './updates.js';
 import { gallery } from './background.js';
+import { logChunks, logMarkup } from './log-view.js';
 import { LANGUAGE_OPTIONS } from './i18n.js';
 import { bootReport, bootTiming } from './boot-report.js';
 import { kernelDiagnostics, linkKey, moduleKey } from './kernel-diagnostics.js';
@@ -739,22 +740,6 @@ function partitionsPage(s) {
     ${partitions.length ? list(partitions.map(name => `<div class="rule-row" data-key="${e(name)}"><code class="rule-content" dir="ltr">${e(name)}</code>${iconButton('partition-remove', 'trash-2', t('ui.remove'), { 'data-name': name, disabled })}</div>`).join('')) : empty()}
     ${mutation(s, 'config:partitions')}`;
 }
-// Keep log text and selection intact; the browser can skip layout and paint
-// for off-screen runs without unmounting text or changing the copied log.
-function logTerminal(escaped) {
-  const chunks = [];
-  let start = 0, lines = 0;
-  for (let end = escaped.indexOf('\n'); end !== -1; end = escaped.indexOf('\n', end + 1)) {
-    if (++lines !== 100) continue;
-    chunks.push(`<span class="log-lines" style="--log-lines:100">${escaped.slice(start, end + 1)}</span>`);
-    start = end + 1;
-    lines = 0;
-  }
-  if (chunks.length && start < escaped.length) {
-    chunks.push(`<span class="log-lines" style="--log-lines:${lines + 1}">${escaped.slice(start)}</span>`);
-  }
-  return `<pre class="terminal" dir="ltr">${chunks.length ? chunks.join('') : escaped}</pre>`;
-}
 const MAX_CACHED_LOG_TEXT = 128 * 1024;
 let logIndex;
 let fullLog;
@@ -762,30 +747,30 @@ export function clearLogSearchIndex() {
   logIndex = undefined;
   fullLog = undefined;
 }
-export function logResults(s) {
+export function logResultView(s) {
   if (!s.resources.logs.ready) {
     clearLogSearchIndex();
-    return '';
+    return { markup: '' };
   }
   const text = data(s, 'logs', '');
   if (fullLog?.text !== text) fullLog = undefined;
   const needle = s.logSearch.toLocaleLowerCase();
   if (!needle) {
     logIndex = undefined;
-    if (fullLog) return fullLog.markup;
-    if (!/[^\n]/.test(text)) return empty(t('logs.noLogs'), 'logs');
-    const markup = logTerminal(e(text));
+    if (fullLog) return fullLog;
+    if (!/[^\n]/.test(text)) return { markup: empty(t('logs.noLogs'), 'logs') };
+    const view = { text, chunks: logChunks(text) };
     // A single bounded snapshot avoids escaping and chunking an unchanged
     // log again on refresh or when the search field is cleared.
-    if (text.length <= MAX_CACHED_LOG_TEXT) fullLog = { text, markup };
-    return markup;
+    if (text.length <= MAX_CACHED_LOG_TEXT) fullLog = view;
+    return view;
   }
   if (logIndex?.text !== text) {
     const lines = text.split('\n');
-    logIndex = { text, entries: lines.map(line => ({ line, folded: line.toLocaleLowerCase(), escaped: undefined })) };
+    logIndex = { text, entries: lines.map(line => ({ line, folded: line.toLocaleLowerCase() })) };
   }
   const locale = getLanguage();
-  if (logIndex.needle === needle && logIndex.locale === locale) return logIndex.markup;
+  if (logIndex.needle === needle && logIndex.locale === locale) return logIndex.view;
   // Extending a query cannot match a line that failed its previous prefix.
   const candidates = logIndex.needle && needle.startsWith(logIndex.needle) ? logIndex.matches : logIndex.entries;
   const matches = [];
@@ -795,13 +780,21 @@ export function logResults(s) {
     if (!entry.folded.includes(needle)) continue;
     matches.push(entry);
     if (entry.line) nonempty = true;
-    selected.push(entry.escaped ??= e(entry.line));
+    selected.push(entry.line);
   }
   logIndex.needle = needle;
   logIndex.locale = locale;
   logIndex.matches = matches;
-  logIndex.markup = nonempty ? logTerminal(selected.join('\n')) : empty(t('ui.noResults'), 'logs');
-  return logIndex.markup;
+  if (nonempty) {
+    const selectedText = selected.join('\n');
+    logIndex.view = { text: selectedText, chunks: logChunks(selectedText) };
+  } else {
+    logIndex.view = { markup: empty(t('ui.noResults'), 'logs') };
+  }
+  return logIndex.view;
+}
+export function logResults(s) {
+  return logMarkup(logResultView(s));
 }
 function logsPage(s) {
   return `<div class="segmented" data-key="log-type" role="group" aria-label="${e(t('nav.logs'))}">${['system', 'kernel'].map(type => `<button data-action="log-type" data-type="${type}" aria-pressed="${type === s.logType}">${e(t(`logs.${type}Log`))}</button>`).join('')}</div>

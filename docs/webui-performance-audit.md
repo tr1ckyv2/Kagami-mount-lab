@@ -162,3 +162,16 @@ parsing any button HTML, then restores the 45 missing buttons without parsing
 the retained 15. It also checks node identity, search focus, refreshed labels
 and the same behavior in the offline bundle. Existing off-screen containment
 was left unchanged.
+
+## Log search: update text without parsing a terminal template
+
+Interactive filtering updates the existing terminal and its 100-line blocks
+using text nodes. Ordinary log text is not escaped and parsed as HTML on every
+search update. First-load rendering and special line-ending/control-byte cases
+still use the existing escaped template path. Copying the original log, search
+ordering, off-screen containment and the no-match message are unchanged.
+
+The browser regression narrows a 1,000-line log, searches for a missing match
+and restores the full text. It checks that HTML-looking text stays literal,
+that ordinary search does not parse any terminal template, and that input focus
+survives in both the source and bundled WebUI.
