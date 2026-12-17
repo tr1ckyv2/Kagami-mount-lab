@@ -257,3 +257,14 @@ shared dialog close icon and unchanged ordinary actions are retained.
 Progress and mandatory-acknowledgment editors still get fresh actions.
 For the same language → theme → language fixture, close/action HTML
 assignments fell from four to zero across the two opens.
+
+### Lit route frame
+
+Lit now owns the application shell, the shared heading and controls, and
+the viewport lifecycle of all six primary tabs and their subroutes. A
+route change mounts only the new active viewport; a refresh on the same
+route keeps it. The workspace and refresh control remain stable across
+routes. The existing renderer still manages card/form interiors and the
+search and log fast paths; these keep their existing semantics, including
+native disclosure state and focus on a same-route refresh. The Status
+storage card retains its separate morphdom island.

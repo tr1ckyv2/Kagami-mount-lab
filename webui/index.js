@@ -9,12 +9,13 @@ import { patchLogSearch } from './log-view.js';
 import { checkUpdates } from './updates.js';
 // Kagami interface, adapted from YukiZygisk and KOWX712/ksu-webui-demo.
 // Authors: KOWX712 and Anatdx.
-import { guard, html, morphdom, nothing, render as renderLit, repeat } from './assets/material.js';
+import { guard, html, nothing, render as renderLit, repeat } from './assets/material.js';
 import { backgroundController } from './background.js';
 import { api, BUILTIN_PARTITIONS, getRuntimeMode } from './api.js';
 import { enableEdgeToEdge, hasAsyncExec } from './assets/kernelsu.js';
 import { LANGUAGE_OPTIONS } from './i18n.js';
 import { renderLanguageOptions } from './language-dialog.js';
+import { mountPageShell, renderPageFrame } from './page-frame.js';
 import { createFrameNotifier, createStore } from './state.js';
 import { DNS_PROFILES } from './dns.js';
 import { createNavigation, installEdgeStretch, installTabSwipe } from './navigation.js';
@@ -186,10 +187,12 @@ function renderNavigation(container, current, language) {
       class="nav-label">${label}</span></button>`;
   })), container);
 }
-const headingDependencies = new WeakMap();
+let pageFrame;
 function mountApp() {
-  document.getElementById('app').className = '';
-  document.getElementById('app').innerHTML = `<nav class="side-nav" aria-label="Kagami Mount Lab"><div class="side-brand"><span class="brand-mark" aria-hidden="true"></span><span class="side-brand-name">Kagami Mount Lab</span></div><div id="side-links"></div></nav><div class="workspace"><div class="page"><header class="page-heading" id="page-heading"></header><main id="page-content" tabindex="-1"></main></div></div><nav class="bottom-nav" id="bottom-links" aria-label="Kagami Mount Lab"></nav>`;
+  const app = document.getElementById('app');
+  app.className = '';
+  mountPageShell(app);
+  pageFrame = app.querySelector('.page');
   document.querySelector('.workspace').addEventListener('scroll', () => noteInteraction('scroll'), { passive: true });
   const workspace = document.querySelector('.workspace');
   resetEdgeStretch = installEdgeStretch(workspace);
@@ -210,20 +213,7 @@ function render() {
   renderNavigation(document.getElementById('side-links'), state.route.tab, getLanguage());
   renderNavigation(document.getElementById('bottom-links'), state.route.tab, getLanguage());
   const loading = pageResources(state.route).some(name => state.resources[name].loading);
-  const heading = document.getElementById('page-heading');
-  const key = [title, getLanguage(), Boolean(state.route.view), state.preview, loading];
-  const previousHeading = headingDependencies.get(heading);
-  if (!previousHeading || key.some((value, i) => value !== previousHeading[i])) {
-    const next = document.createElement('header');
-    next.innerHTML = `${state.route.view ? iconButton('back', 'arrow-left', t('ui.back')) : ''}<h1>${e(title)}</h1>${state.preview ? `<span class="preview-badge">${e(t('ui.preview'))}</span>` : ''}${iconButton('refresh', 'refresh-cw', t('ui.refresh'), { disabled: loading, 'aria-busy': loading })}`;
-    morphdom(heading, next, {
-      childrenOnly: true,
-      getNodeKey: node => node.nodeType === 1 ? node.getAttribute('data-action') || node.id : undefined,
-      onBeforeElUpdated: (current, target) => !current.isEqualNode(target),
-    });
-    headingDependencies.set(heading, key);
-  }
-  const content = document.getElementById('page-content');
+  const content = renderPageFrame(pageFrame, state.route, title, state.preview, loading);
   try {
     patchHtml(content, renderPage(state, true), true);
     if (!state.route.view) {
@@ -262,11 +252,6 @@ const navigation = createNavigation({
     if (changed) { noteInteraction('tab', route.tab, route.view ? 'view.' + route.view : undefined); trace(route.tab, 'open'); }
     state.route = route;
     if (!mounted) return;
-    if (changed) {
-      const content = document.getElementById('page-content');
-      invalidatePatchedHtml(content);
-      content.replaceChildren();
-    }
     render();
     if (changed) {
       // Fading the parent isolates glass cards from the wallpaper until the fade ends.

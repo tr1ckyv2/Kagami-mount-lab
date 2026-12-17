@@ -260,6 +260,36 @@ try {
       await page.locator('#page-heading [data-action="back"]').waitFor({ state: "detached" });
       assert.equal(await page.evaluate(() => window.__upstreamRefresh === document.querySelector('#page-heading [data-action="refresh"]')), true);
     });
+    await runCase(project, "lit-page-frame-owns-all-six-tab-viewports", async page => {
+      const current = page.locator("#page-content");
+      await current.locator('[data-key="overview"]').waitFor();
+      await page.evaluate(() => {
+        window.savedWorkspace = document.querySelector(".workspace");
+        window.savedRefresh = document.querySelector('#page-heading [data-action="refresh"]');
+        window.usedViewports = new Set([document.getElementById("page-content")]);
+      });
+      for (const tab of ["modules", "kasumi", "features", "hosts", "settings", "status"]) {
+        await navigate(page, tab);
+        await page.waitForFunction(tab => document.getElementById("page-content")?.dataset.pageTab === tab, tab);
+        const evidence = await page.evaluate(() => {
+          const next = document.getElementById("page-content");
+          const duplicate = window.usedViewports.has(next);
+          window.usedViewports.add(next);
+          return {
+            duplicate,
+            count: document.querySelectorAll("main#page-content").length,
+            workspace: document.querySelector(".workspace") === window.savedWorkspace,
+            refresh: document.querySelector('#page-heading [data-action="refresh"]') === window.savedRefresh,
+            labels: next.getAttribute("aria-labelledby") === "page-title" && !!document.getElementById("page-title")?.textContent,
+            focus: document.activeElement === next,
+          };
+        });
+        assert.deepEqual(evidence, { duplicate: false, count: 1, workspace: true, refresh: true, labels: true, focus: true });
+      }
+      await page.waitForFunction(() => !document.querySelector('#page-heading [data-action="refresh"]').disabled);
+      await page.locator('#page-heading [data-action="refresh"]').click();
+      assert.equal(await page.evaluate(() => window.usedViewports.has(document.getElementById("page-content"))), true);
+    });
     await runCase(project, "glass-card-surfaces", async (page) => {
       async function checkSurface(selector, referenceSelector) {
         const card = page.locator(selector);
