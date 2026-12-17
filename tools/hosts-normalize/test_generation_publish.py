@@ -90,7 +90,8 @@ exec "$GENERATION_HELPER" "$@"
         self.assertEqual(second_payload.stat().st_ino, identity)
         self.assertNotEqual(second, first)
         self.assertFalse((self.cache / first).exists())
-        self.assertEqual(self.calls.read_text().splitlines(), ["collect", "stage", "publish", "collect"] * 2)
+        self.assertEqual(self.calls.read_text().splitlines(),
+                         ["collect", "record-health", "stage", "publish", "collect"] * 2)
 
     def test_failure_on_either_side_of_pointer_commit_is_recoverable(self):
         self.assertEqual(self.action("refresh").returncode, 0)

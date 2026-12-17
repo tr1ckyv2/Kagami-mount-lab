@@ -132,7 +132,7 @@ exec "$REAL_RUST_TOOL" "$@"
         self.assertEqual(results[1][-3:], [b"0.0.0.0 feed.example",
                                           b"127.0.0.1 feed.example", b"192.0.2.8 mapped.example"])
         self.assertEqual(self.calls.read_text().splitlines(),
-                         ["--manual-entries-v1", "--prepare-hosts-v1"])
+                         ["--manual-entries-v1", "--prepare-legacy-hosts-v1"])
 
     def test_partial_assembly_or_failed_producer_does_not_publish(self):
         script = self.prepare_fixture()
