@@ -14,6 +14,7 @@ import { backgroundController } from './background.js';
 import { api, BUILTIN_PARTITIONS, getRuntimeMode } from './api.js';
 import { enableEdgeToEdge, hasAsyncExec } from './assets/kernelsu.js';
 import { LANGUAGE_OPTIONS } from './i18n.js';
+import { renderLanguageOptions } from './language-dialog.js';
 import { createFrameNotifier, createStore } from './state.js';
 import { DNS_PROFILES } from './dns.js';
 import { createNavigation, installEdgeStretch, installTabSwipe } from './navigation.js';
@@ -399,7 +400,9 @@ function showDialog({ logClass, title, body, submit, confirm = t('common.save'),
   dialogModel = { logClass, submit, requiredAck, showProgress, keepOpen, busy: false, resume: null };
   const heading = document.getElementById('dialog-title');
   heading.textContent = title;
-  document.getElementById('dialog-body').innerHTML = body;
+  const dialogBody = document.getElementById('dialog-body');
+  if (typeof body === 'function') body(dialogBody);
+  else dialogBody.innerHTML = body;
   document.getElementById('dialog-error').hidden = true;
   const close = dialog.querySelector('[data-action="close-dialog"]');
   close.innerHTML = icon('x');
@@ -409,7 +412,6 @@ function showDialog({ logClass, title, body, submit, confirm = t('common.save'),
   // Let the browser focus a non-editable control when opening, so Android
   // does not open the keyboard until the user focuses a text field.
   const languageRadio = logClass === 'language' ? dialog.querySelector('input[type="radio"]:checked') : null;
-  if (languageRadio) languageRadio.autofocus = true;
   close.autofocus = !languageRadio && !requiredAck;
   heading.autofocus = requiredAck;
   navigation.openDialog();
@@ -473,7 +475,8 @@ function modes({ includeAuto = true, includeHide = false } = {}) {
 }
 function editPreference(key) {
   const options = key === 'theme' ? ['system', 'light', 'dark'].map(value => ({ value, label: t(`ui.theme.${value}`) })) : LANGUAGE_OPTIONS;
-  showDialog({ logClass: key === 'theme' ? 'theme' : 'language', title: t(key === 'theme' ? 'ui.theme' : 'ui.language'), body: radioOptions(options, state[key]), submit(form) {
+  const body = key === 'language' ? element => renderLanguageOptions(element, state.language) : radioOptions(options, state[key]);
+  showDialog({ logClass: key === 'theme' ? 'theme' : 'language', title: t(key === 'theme' ? 'ui.theme' : 'ui.language'), body, submit(form) {
     const value = form.get('value');
     if (!options.some(option => option.value === value)) throw new Error(t('ui.required'));
     state[key] = value;

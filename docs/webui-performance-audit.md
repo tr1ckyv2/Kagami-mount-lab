@@ -240,3 +240,12 @@ For the 160-module, 16-query Chromium fixture, the previous search
 parsed 4,563 template nodes and the Lit version parsed zero new
 nodes (it still instantiates the cached template when rows reappear).
 This measures template parsing, not GPU work or Android frame rate.
+
+### Language picker
+
+The picker now uses Lit's keyed template and retains one nine-option
+list across closes and intervening dialogs. Lit `live` restores the
+saved radio choice instead of retaining an unsubmitted selection.
+In the Chromium language → theme → language test, reopening reuses
+all nine inputs and parses zero replacement inputs, versus nine before.
+Native radio focus and RTL behavior are covered by the browser suite.

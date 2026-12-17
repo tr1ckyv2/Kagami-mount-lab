@@ -1976,6 +1976,53 @@ try {
       await dialog.waitFor({ state: "hidden" });
     });
 
+    await runCase(project, "language-picker-reuses-options-and-resets-cancelled-draft", async page => {
+      await navigate(page, "settings");
+      const language = page.locator('[data-action="preference"][data-key="language"]');
+      const theme = page.locator('[data-action="preference"][data-key="theme"]');
+      const dialog = page.locator("#editor");
+      await language.click();
+      await dialog.waitFor({ state: "visible" });
+      await dialog.locator('input[value="fr"]').check();
+      await page.evaluate(() => {
+        window.savedLanguageRadios = [...document.querySelectorAll("#editor input[type=radio]")];
+        const inner = Object.getOwnPropertyDescriptor(Element.prototype, "innerHTML");
+        window.reparsedLanguageInputs = 0;
+        Object.defineProperty(Element.prototype, "innerHTML", {
+          ...inner,
+          set(markup) {
+            inner.set.call(this, markup);
+            if (this.id === "dialog-body") window.reparsedLanguageInputs += this.querySelectorAll('input[name="value"][value="fr"]').length
+              ? this.querySelectorAll('input[type="radio"]').length : 0;
+          },
+        });
+      });
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "hidden" });
+      await theme.click();
+      await dialog.locator('input[value="dark"]').waitFor();
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "hidden" });
+      await language.click();
+      await dialog.waitFor({ state: "visible" });
+      const result = await page.evaluate(() => {
+        const radios = [...document.querySelectorAll("#editor input[type=radio]")];
+        return {
+          reused: radios.filter((radio, i) => radio === window.savedLanguageRadios[i]).length,
+          count: radios.length,
+          reparsed: window.reparsedLanguageInputs,
+          selected: radios.find(radio => radio.checked)?.value,
+          focused: document.activeElement.value,
+        };
+      });
+      console.log("LANGUAGE PICKER", project, JSON.stringify(result));
+      assert.ok(result.count > 1);
+      assert.equal(result.reused, result.count);
+      assert.equal(result.reparsed, 0);
+      assert.equal(result.selected, "en");
+      assert.equal(result.focused, "en");
+    });
+
     await runCase(project, "all-languages-save-reopen-and-cancel", async (page) => {
       const labels = [
         ["zh-CN", "状态", "自动更新"], ["zh-TW", "狀態", "自動更新"],
