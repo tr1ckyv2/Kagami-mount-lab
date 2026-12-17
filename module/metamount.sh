@@ -18,11 +18,20 @@ if [ -f "$BASE_DIR/diagnostic-logging.enabled" ]; then
     : >"$LOG_FILE"
 fi
 prepare_component() {
-    local script="$1" notice="$2" target=/dev/null
-    if [ -f "$BASE_DIR/diagnostic-logging.enabled" ]; then target="$LOG_FILE"; fi
-    /system/bin/sh "$MODDIR/$script" prepare >>"$target" 2>&1 || {
-        [ -f "$BASE_DIR/diagnostic-logging.enabled" ] && printf '%s\n' "$notice" >>"$LOG_FILE"
-    }
+    local script="$1" notice="$2"
+    if [ ! -f "$BASE_DIR/diagnostic-logging.enabled" ]; then
+        /system/bin/sh "$MODDIR/$script" prepare >/dev/null 2>&1
+        return
+    fi
+    # Drain preparation output even if logging is switched off while it runs.
+    # Do not keep a log descriptor open for the duration of the script.
+    {
+        /system/bin/sh "$MODDIR/$script" prepare || printf '%s\n' "$notice"
+    } 2>&1 | while IFS= read -r line || [ -n "$line" ]; do
+        if [ -f "$BASE_DIR/diagnostic-logging.enabled" ]; then
+            printf '%s\n' "$line" >>"$LOG_FILE"
+        fi
+    done
 }
 chmod 0755 "$MODDIR/kagamid" 2>/dev/null || true
 
@@ -54,7 +63,7 @@ boot_clock() {
     clock_ticks=$((seconds * 100 + 1$fraction - 100))
 }
 write_timing() {
-    [ -n "$boot_id" ] || return
+    [ -n "$boot_id" ] && [ -f "$BASE_DIR/diagnostic-logging.enabled" ] || return 0
     local tmp
     tmp=$(mktemp "$BASE_DIR/run/mount-times.XXXXXX") || return
     if printf '%s %s %s %s\n' "$boot_id" "$1" "$2" "$3" >"$tmp" &&

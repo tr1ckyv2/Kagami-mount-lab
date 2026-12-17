@@ -318,6 +318,8 @@ add_custom_target(package
     COMMAND ${CMAKE_COMMAND} "-DSOURCE_ROOT=${CMAKE_SOURCE_DIR}"
         "-DPACKAGE_ROOT=${KAGAMI_PACKAGE_DIR}" "-DINCLUDE_WEBUI=${KAGAMI_PACKAGE_WEBUI}"
         -P "${CMAKE_SOURCE_DIR}/cmake/StagePackageLicenses.cmake"
+    COMMAND ${CMAKE_COMMAND} "-DSOURCE_ROOT=${CMAKE_SOURCE_DIR}" "-DPACKAGE_ROOT=${KAGAMI_PACKAGE_DIR}"
+        -P "${CMAKE_SOURCE_DIR}/cmake/StagePackageRevision.cmake"
     COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:kagamid> ${KAGAMI_PACKAGE_DIR}/kagamid
     COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:lkmloader> ${KAGAMI_PACKAGE_DIR}/lkmloader
     COMMAND ${CMAKE_COMMAND} -E chdir ${KAGAMI_PACKAGE_DIR} ${CMAKE_COMMAND} -E tar cf ${KAGAMI_PACKAGE_ZIP} --format=zip .

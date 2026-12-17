@@ -67,6 +67,7 @@ cp "$BIN" "$PKG/kagamid-${ABI}"        # customize.sh picks the right ABI at ins
 cp "$LOADER" "$PKG/lkmloader"
 cmake "-DSOURCE_ROOT=$ROOT" "-DPACKAGE_ROOT=$PKG" -DINCLUDE_WEBUI=ON \
   -P "$ROOT/cmake/StagePackageLicenses.cmake"
+cmake "-DSOURCE_ROOT=$ROOT" "-DPACKAGE_ROOT=$PKG" -P "$ROOT/cmake/StagePackageRevision.cmake"
 find "$PKG" -name '.DS_Store' -delete 2>/dev/null || true
 chmod 0755 "$PKG/kagamid-${ABI}"
 chmod 0755 "$PKG/lkmloader"

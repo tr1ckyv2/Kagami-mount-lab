@@ -43,6 +43,7 @@ b="$m/kagamid"
 d=/data/adb/kagami_mount_lab
 export LC_ALL=C
 warn=0; err=0; skip=0
+rust_sections=0
 note() {
   printf '%s %s\n' "$1" "$2"
   case "$1" in WARN) warn=$((warn+1));; ERROR) err=$((err+1));; SKIP) skip=$((skip+1));; esac
@@ -83,6 +84,7 @@ json_fields() {
     case "$title" in
       Module|Recovery|Storage)
         if matched=$(diagnostic_match --diagnostic-fields-v1 "$title" "$raw"); then
+          rust_sections=$((rust_sections+1))
           if [ -n "$matched" ]; then printf '%s\n' "$matched"; else note SKIP "${title}_FIELDS_NOT_RECOGNIZED"; fi
           return 0
         fi ;;
@@ -104,7 +106,26 @@ for marker in disable remove; do
   if [ -e "$m/$marker" ]; then echo "module_$marker=yes"; else echo "module_$marker=no"; fi
 done
 
+printf '\n[Android system: read-only snapshot]\n'
+patch=$(getprop ro.build.version.security_patch)
+case "$patch" in
+  [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) printf 'Security patch=%s\n' "$patch" ;;
+  *) echo 'Security patch=unknown' ;;
+esac
+awk 'NR==1 && $1 ~ /^[0-9]+(\.[0-9]+)?$/ {print "Uptime seconds=" $1}' /proc/uptime
+awk '$1 ~ /^(MemTotal:|MemAvailable:|SwapTotal:|SwapFree:)$/ && $2 ~ /^[0-9]+$/ && $3 == "kB" {
+  sub(/:$/, "", $1); print $1 "_kB=" $2
+}' /proc/meminfo
+
 json_fields Module 'version|versionCode|mount_stage_result|mount_phase' api meta
+printf '\n[Boot timings: current boot]\n'
+timing=$(printf '%s\n' "$raw" | grep -oE '"boot_timing_ms"[[:space:]]*:[[:space:]]*\{[^{}]{1,128}\}' | head -n 1)
+if [ -n "$timing" ]; then
+  printf '%s\n' "$timing" | grep -oE '"(apks|hosts|mount|scan)"[[:space:]]*:[[:space:]]*[0-9]{1,10}[[:space:]]*[,}]' |
+    sed -E 's/^"([a-z]+)"[[:space:]]*:[[:space:]]*([0-9]+).*$/\1_ms=\2/'
+else
+  echo 'Boot timing=not recorded'
+fi
 stage=$(value "$raw" mount_stage_result)
 if number "$stage" && [ "$stage" -ne 0 ]; then note ERROR "BOOT_MOUNT_STAGE_EXIT=$stage"; fi
 if [ "$stage" = running ] && [ "$(getprop sys.boot_completed)" = 1 ]; then note WARN BOOT_MOUNT_STAGE_STILL_RUNNING; fi
@@ -131,6 +152,22 @@ case "$lkm_version" in
   ''|*[!a-zA-Z0-9._+-]*) echo 'Kernel module version=not reported' ;;
   *) printf 'Kernel module version=%.64s\n' "$lkm_version" ;;
 esac
+# Read a fixed-size allowlisted identifier, never print arbitrary package text.
+package_revision() {
+  [ -f "$1" ] && [ ! -L "$1" ] || { echo 'not recorded'; return; }
+  head -c 66 "$1" | awk '
+    NR == 1 && (length($0) == 40 || length($0) == 64) && $0 ~ /^[a-f0-9]+$/ {sha=$0}
+    END {if (NR == 1 && sha != "") print sha; else print "not recorded"}'
+}
+printf '\n[Build provenance]\n'
+printf 'Kagami source commit=%s\n' "$(package_revision "$m/kagami.revision")"
+case "$(value "$raw" detected_kmi)" in
+  android12-5.10|android13-5.10|android13-5.15|android14-5.15|android14-6.1|android15-6.6|android16-6.12|android17-6.18)
+    kmi=$(value "$raw" detected_kmi)
+    printf 'Packaged Kasumi source commit for %s=%s\n' "$kmi" "$(package_revision "$m/kasumi/$kmi.revision")" ;;
+  *) echo 'Packaged Kasumi source commit=not recorded' ;;
+esac
+echo 'Package revisions identify bundled sources, not the loaded module or active Rust engines.'
 if [ "$(value "$raw" loaded)" = false ] && [ "$(value "$raw" builtin)" != true ] &&
    [ "$(value "$raw" autoload)" = true ] && [ "$(getprop sys.boot_completed)" = 1 ]; then
   note WARN LKM_AUTOLOAD_ON_BUT_NOT_LOADED
@@ -141,6 +178,7 @@ webui_report() {
     [ -f "$helper" ] && [ -x "$helper" ] && [ ! -L "$helper" ] &&
     command -v timeout >/dev/null 2>&1 || return 1
   webui_report_text=$(printf '%s\n' "$2" | timeout -k 1 8 "$helper" "$1" 2>/dev/null) || return 1
+  rust_sections=$((rust_sections+1))
   if [ -n "$webui_report_text" ]; then printf '%s\n' "$webui_report_text"; fi
 }
 # This section contains the previous WebUI observation, not a new native read.
@@ -231,6 +269,7 @@ for log in daemon.log daemon.log.old; do
      [ -f "$helper" ] && [ -x "$helper" ] && [ ! -L "$helper" ] &&
      command -v timeout >/dev/null 2>&1; then
     if summary=$(timeout -k 1 8 "$helper" "$d/$log" 2>/dev/null); then
+      rust_sections=$((rust_sections+1))
       printf '%s\n' "$summary"
     else
       note SKIP LOG_SUMMARY_UNAVAILABLE
@@ -310,6 +349,7 @@ if [ -n "$ui_events" ] && [ "${#ui_events}" -le 8192 ]; then
     $4 ~ /^(-|[0-9]+)$/ { print $1, $2, $3, $4 }'
   fi
 fi
+printf '\n[Report engines]\nSections parsed by Rust during this export=%s\n' "$rust_sections"
 printf '\n[Summary]\nCollector errors=%s\nWarnings=%s\nSkipped checks=%s\n' "$err" "$warn" "$skip"
 echo 'Log counts above are historical and not included in current findings.'
 echo 'END_OF_REPORT'

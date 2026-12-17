@@ -131,7 +131,16 @@ def check_diagnostic_opt_in(source, root):
     module = root / "module"
     module.mkdir()
     controller = module / "kagamid"
-    controller.write_text("#!/bin/sh\nprintf '{}\\n'\n", encoding="utf-8")
+    controller.write_text(
+        "#!/bin/sh\n"
+        'case "$2" in\n'
+        "meta) echo '{\"boot_timing_ms\":{\"apks\":0,\"hosts\":12,\"mount\":100,\"scan\":5}}' ;;\n"
+        "lkm) echo '{\"loaded\":true,\"detected_kmi\":\"android16-6.12\"}' ;;\n"
+        "*) echo '{}' ;;\nesac\n", encoding="utf-8")
+    (module / "kagami.revision").write_text("1" * 40 + "\n")
+    (module / "kasumi").mkdir()
+    kasumi_revision = module / "kasumi" / "android16-6.12.revision"
+    kasumi_revision.write_text("2" * 40 + "\n")
     controller.chmod(0o755)
     script = script.replace("m=/data/adb/modules/kagami_mount_lab", "m=" + shlex.quote(str(module)))
     fixture = root / "diagnostics.sh"
@@ -150,6 +159,16 @@ def check_diagnostic_opt_in(source, root):
     report = run("", "", "", safe)
     assert report.returncode == 0, report.stderr
     content = Path(report.stdout.strip()).read_text()
+    assert "[Android system: read-only snapshot]" in content
+    assert "Uptime seconds=" in content and "MemTotal_kB=" in content
+    assert "apks_ms=0" in content and "mount_ms=100" in content and "scan_ms=5" in content
+    assert "Kagami source commit=" + "1" * 40 in content
+    assert "Packaged Kasumi source commit for android16-6.12=" + "2" * 40 in content
+    kasumi_revision.write_text("2" * 40 + "\nprivate-content\n")
+    rejected_report = run("", "", "", safe)
+    rejected_content = Path(rejected_report.stdout.strip()).read_text()
+    assert "Packaged Kasumi source commit for android16-6.12=not recorded" in rejected_content
+    assert "private-content" not in rejected_content
     assert "Kernel Compatibility: WebUI snapshot" in content
     assert "Response time (ms)=38" in content and "Protocol errors=0" in content
     for forbidden in (safe.replace("android16-6.12", "/private/token"), safe + "\ncom.private.app"):

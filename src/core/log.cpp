@@ -237,9 +237,11 @@ bool prepare_boot_log(std::string& error, const std::string& boot_id) {
     const Fd lock{
         open((path.string() + ".lock").c_str(), O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0600)};
     Fd file;
-    if (lock.get() < 0 || !regular(lock.get()) || flock(lock.get(), LOCK_EX) != 0 ||
-        !prepare_locked(path.string(), boot_id.empty() ? runtime_boot_id() : boot_id, error,
-                        file)) {
+    const bool locked = lock.get() >= 0 && regular(lock.get()) && flock(lock.get(), LOCK_EX) == 0;
+    if (locked && !diagnostics_enabled())
+        return true;
+    if (!locked || !prepare_locked(path.string(), boot_id.empty() ? runtime_boot_id() : boot_id,
+                                   error, file)) {
         if (error.empty())
             error = "prepare " + path.string() + ": " + std::strerror(errno);
         return false;
@@ -261,15 +263,18 @@ void write(Level level, const std::string& component, const std::string& message
         const Fd lock{open((path.string() + ".lock").c_str(),
                            O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0600)};
         Fd file;
-        if (lock.get() < 0 || !regular(lock.get()) || flock(lock.get(), LOCK_EX) != 0 ||
-            !prepare_locked(path.string(), runtime_boot_id(), error, file)) {
+        const bool locked =
+            lock.get() >= 0 && regular(lock.get()) && flock(lock.get(), LOCK_EX) == 0;
+        if (locked && !enabled(level))
+            return;
+        if (!locked || !prepare_locked(path.string(), runtime_boot_id(), error, file)) {
             (void)std::fprintf(stderr, "[ERROR] [logging] %s: %s\n", path.c_str(),
                                std::strerror(errno));
             return;
         }
         const std::string line = timestamp() + " [" + name(level) + "] [" + clean(component) +
                                  "] " + clean(message) + "\n";
-        if (!write_all(file.get(), line))
+        if (enabled(level) && !write_all(file.get(), line))
             (void)std::fprintf(stderr, "[ERROR] [logging] append %s: %s\n", path.c_str(),
                                std::strerror(errno));
     }
