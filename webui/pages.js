@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MIT
 import { workspacesPage } from "./workspaces.js";
-import { projectLinks as links, releaseLink } from './about-links.js';
 import { moduleFilters, moduleRole, hasKagamiMount as isMounted, moduleMatches, conflictModuleIds } from './module-views.js';
-import { buildNumber } from './updates.js';
 import { gallery } from './background.js';
+import { logChunks, logMarkup } from './log-view.js';
 import { LANGUAGE_OPTIONS } from './i18n.js';
 import { bootReport, bootTiming } from './boot-report.js';
 import { kernelDiagnostics, linkKey, moduleKey } from './kernel-diagnostics.js';
@@ -110,7 +109,7 @@ export function setting(s, key) {
 }
 function settings(s, keys) { return `<div class="setting-list">${keys.map(key => setting(s, key)).join('')}</div>`; }
 function viewRow(view, title, subtitle, symbol) { return row({ title: title || t(VIEW_LABELS[view]), subtitle, symbol, action: 'open-view', data: { 'data-view': view }, key: `link-${view}` }); }
-function moduleFilterLabel(filter) {
+export function moduleFilterLabel(filter) {
   const label = moduleFilters.find(([id]) => id === filter)?.[1];
   return label ? t(label) : modeLabel(filter);
 }
@@ -119,17 +118,25 @@ function isNativeModule(module) {
   const backend = module.runtime?.backend;
   return backend === 'native' || (module.nativeOnly && (!backend || backend === 'none'));
 }
-function moduleBadges(module, readFailed = false) {
+function moduleBadgeView(module, readFailed = false) {
   const runtime = module.runtime;
   const failed = readFailed || Boolean(runtime?.error);
   const native = isNativeModule(module);
   const state = failed || native ? 'unknown' : runtime?.state || 'unknown';
   const label = failed ? t('ui.mountReadFailed') : module.skipMount && state === 'unknown' ? t('ui.skipMount') : native ? t(runtime?.externalMounts ? 'ui.nativeExternalObserved' : 'ui.nativeMountUnverified') : state === 'unknown' ? t('ui.mountUnavailable')
     : `${runtime.backend && runtime.backend !== 'none' ? `${modeLabel(runtime.backend)} ` : ''}${t(state === 'mounted' ? 'ui.mounted' : state === 'partial' ? 'ui.partialMount' : 'ui.unmounted')}`;
-  const pending = module.pending && !readFailed ? badge(t('ui.pendingActivation')) : '';
+  const pending = module.pending && !readFailed ? t('ui.pendingActivation') : '';
   const role = moduleRole(module);
-  const framework = role ? badge(`${t(role)} · ${t(!readFailed && module.disabled === true ? 'newUx.disabledMarker' : 'newUx.identityOnly')}`, role === 'ui.zygiskProvider' ? 'role-zygisk' : 'role-xposed') : '';
-  return `${pending}${framework}<span data-key="runtime-status" data-runtime-state="${e(state)}">${badge(label, failed ? 'danger' : state === 'mounted' ? 'success' : state === 'partial' ? 'warning' : 'muted')}</span>`;
+  const framework = role ? t(role) + ' · ' + t(!readFailed && module.disabled === true ? 'newUx.disabledMarker' : 'newUx.identityOnly') : '';
+  return { pending, framework, frameworkTone: role === 'ui.zygiskProvider' ? 'role-zygisk' : 'role-xposed',
+    state, label, tone: failed ? 'danger' : state === 'mounted' ? 'success' : state === 'partial' ? 'warning' : 'muted' };
+}
+function moduleBadges(module, readFailed = false) {
+  return moduleBadgesMarkup(moduleBadgeView(module, readFailed));
+}
+function moduleBadgesMarkup(b) {
+  return (b.pending ? badge(b.pending) : '') + (b.framework ? badge(b.framework, b.frameworkTone) : '') +
+    '<span data-key="runtime-status" data-runtime-state="' + e(b.state) + '">' + badge(b.label, b.tone) + '</span>';
 }
 function bootErrorCard(s) {
   const report = bootReport(s.resources);
@@ -144,7 +151,10 @@ function bootErrorCard(s) {
   return section(t('boot.title'), `<p class="supporting">${e(t('boot.scope'))}</p>${reasons}${fields}${cleanup}<div class="toolbar" style="flex-wrap:wrap">${button('copy-boot-report', t('boot.copy'))}${button('open-boot-logs', t('boot.openLogs'))}</div>`, { key: 'boot-error' });
 }
 
-function status(s) {
+export function storagePanelBody(storage) {
+  return `<div><strong>${storage.percent == null ? '—' : `${Number(storage.percent).toFixed(0)}%`}</strong><span>${e(storage.used || '—')} / ${e(storage.size || '—')} · ${e(storage.mode || t('ui.unknown'))}</span></div><progress max="100" value="${Math.max(0, Math.min(100, storage.percent ?? 0))}" aria-label="${e(t('status.storage'))}"></progress>`;
+}
+export function statusPageModel(s) {
   const system = data(s, 'system'), storage = data(s, 'storage'), lkm = data(s, 'lkm'), recovery = data(s, 'recovery');
   const ready = s.resources.system.ready && !s.resources.system.error;
   const recoveryReady = s.resources.recovery.ready && !s.resources.recovery.error;
@@ -179,6 +189,14 @@ function status(s) {
     if (module.pending && module.id !== 'kagami_mount_lab') stagedCount++;
   }
   const mounted = modulesReady ? mountedCount : '—';
+  return { system, storage, lkm, recovery, ready, recoveryReady, recoveryDisabled, protectionState, tone,
+    title, meta, result, stage, count, kernelMounts, kasumiPaths, total, stats, bootBackends, timing,
+    backendState, stagedCount, mounted };
+}
+function status(s, islands) {
+  const { system, storage, lkm, recovery, ready, recoveryReady, recoveryDisabled, protectionState, tone,
+    title, meta, result, stage, count, kernelMounts, kasumiPaths, total, stats, bootBackends, timing,
+    backendState, stagedCount, mounted } = statusPageModel(s);
   return `${s.preview ? notice(t('ui.preview'), t('ui.previewNote')) : ''}
     <div class="runtime-overview ${tone}" data-key="overview"><span class="runtime-symbol">${icon(ready && !recoveryDisabled ? 'shield-check' : 'circle-alert')}</span><div><h2>${e(title)}</h2><p>${e(t('ui.bootResult'))}: ${e(stage)}</p>${s.updated ? `<small>${e(s.updated)}</small>` : ''}</div></div>
     ${stagedCount ? section(t('ui.nextBoot'), list(row({
@@ -209,7 +227,7 @@ function status(s) {
     ${timing ? section(t('boot.timing'), info(Object.entries(timing).map(([key, ms]) =>
       [t(`boot.timing.${key}`), `${ms.toLocaleString()} ms`])), { key: 'boot-timing' }) : ''}
     ${bootBackends && section(t('status.bootBackends'), info([['Magic Mount', backendState(bootBackends.magic)], ['OverlayFS', backendState(bootBackends.overlay)], ['Kasumi Next', backendState(bootBackends.kasumi)], [t('status.magicSymlinks'), bootBackends.magic?.module_symlinks_created]]), { key: 'boot-backends' }) || ''}
-    ${section(t('status.storage'), `${error(s, 'storage')}<div class="storage-panel"><div><strong>${storage.percent == null ? '—' : `${Number(storage.percent).toFixed(0)}%`}</strong><span>${e(storage.used || '—')} / ${e(storage.size || '—')} · ${e(storage.mode || t('ui.unknown'))}</span></div><progress max="100" value="${Math.max(0, Math.min(100, storage.percent ?? 0))}" aria-label="${e(t('status.storage'))}"></progress></div>`, { key: 'storage' })}
+    ${section(t('status.storage'), `${error(s, 'storage')}${islands ? '<div class="storage-panel" data-webui-island="storage"></div>' : '<div class="storage-panel">' + storagePanelBody(storage) + '</div>'}`, { key: 'storage' })}
     <details class="section disclosure" data-key="system-details"><summary>${e(t('status.kernel'))}${icon('chevron-down')}</summary>${info([[t('status.kernel'), system.kernel, true], [t('status.selinux'), system.selinux], [t('status.mountBase'), system.mountBase, true]])}</details>
     <details class="section disclosure" data-key="partition-details"><summary>${e(t('status.partitions'))}${icon('chevron-down')}</summary>${info((system.detectedPartitions || []).map(part => [part.name, `${part.mount_point} · ${part.fs_type}`, true]))}</details>`, 'activity')}
     ${disclose(t('ui.diagnostics'), 'status-diagnostics', list(row({ title: t('ui.copyDiagnostics'), symbol: 'copy', action: 'copy-diagnostics' }) + row({ title: t('ui.copySupportReport'), symbol: 'copy', action: 'copy-support-report' }) + viewRow('logs', '', t('logs.systemLog'), 'logs') + viewRow('offline-report', '', t('offline.description'), 'logs')), 'logs')}
@@ -232,19 +250,19 @@ function moduleSearchIndex(snapshot, locale, readFailed) {
   }
   return index;
 }
-function moduleRow(module, readFailed) {
-  return `<button type="button" class="list-row module-row" data-action="module-detail" data-id="${e(module.id)}" data-key="${e(module.id)}"><span class="row-symbol">${icon('layers')}</span><span class="row-copy"><strong title="${e(module.name)}">${e(module.name)}</strong><small>${e(module.id)}${module.version ? ` · ${e(module.version)}` : ''}</small><span class="module-meta">${moduleBadges(module, readFailed)}</span></span>${icon('chevron-right', 'chevron')}<md-ripple></md-ripple></button>`;
+function moduleRow(module) {
+  return `<button type="button" class="list-row module-row" data-action="module-detail" data-id="${e(module.id)}" data-key="${e(module.id)}"><span class="row-symbol">${icon('layers')}</span><span class="row-copy"><strong title="${e(module.name)}">${e(module.name)}</strong><small>${e(module.id)}${module.version ? ` · ${e(module.version)}` : ''}</small><span class="module-meta">${moduleBadgesMarkup(module.badges)}</span></span>${icon('chevron-right', 'chevron')}<md-ripple></md-ripple></button>`;
 }
-export function moduleResults(s) {
+export function moduleResultView(s) {
   const resource = s.resources.modules;
   const readFailed = Boolean(resource.error);
-  if (!resource.ready || (s.moduleFilter === 'active' && readFailed)) return '';
+  if (!resource.ready || (s.moduleFilter === 'active' && readFailed)) return { fallback: '' };
   const needle = s.moduleSearch.toLocaleLowerCase();
   const index = moduleSearchIndex(resource.data ?? emptyModuleSnapshot, getLanguage(), readFailed);
   const conflictsResource = s.resources.conflicts;
   const conflicts = s.moduleFilter === 'conflict' && conflictsResource?.ready && !conflictsResource.loading &&
     !conflictsResource.error && s.moduleConflictSnapshot === resource.data ? conflictModuleIds(conflictsResource.data) : null;
-  if (s.moduleFilter === 'conflict' && !conflicts) return notice(t('newUx.conflictsUnavailable'), t('newUx.conflictsHint'));
+  if (s.moduleFilter === 'conflict' && !conflicts) return { fallback: notice(t('newUx.conflictsUnavailable'), t('newUx.conflictsHint')) };
   const rows = [];
   const predicate = { readFailed, conflicts };
   let entries = index.entries;
@@ -273,18 +291,26 @@ export function moduleResults(s) {
     if ((!indexedQuery && !text.includes(needle)) || !moduleMatches(module, s.moduleFilter, predicate)) continue;
     let rowMarkup = index.rows.get(module);
     if (rowMarkup === undefined) {
-      rowMarkup = moduleRow(module, readFailed);
+      rowMarkup = { id: module.id, name: module.name, version: module.version, badges: moduleBadgeView(module, readFailed) };
       index.rows.set(module, rowMarkup);
     }
     rows.push(rowMarkup);
   }
-  return `<p class="supporting" role="status">${e(t('newUx.matchCount', { count: rows.length }))}</p>` +
-    (rows.length ? list(rows.join('')) : empty(t(s.moduleSearch || s.moduleFilter !== 'all' ? 'ui.noResults' : 'modules.noModules')));
+  return { heading: t('newUx.matchCount', { count: rows.length }), rows,
+    emptyLabel: rows.length ? '' : t(s.moduleSearch || s.moduleFilter !== 'all' ? 'ui.noResults' : 'modules.noModules') };
 }
-function modules(s) {
+export function moduleResultsMarkup(view) {
+  if (!view.rows) return view.fallback;
+  return `<p class="supporting" role="status">${e(view.heading)}</p>` +
+    (view.rows.length ? list(view.rows.map(moduleRow).join('')) : empty(view.emptyLabel));
+}
+export function moduleResults(s) {
+  return moduleResultsMarkup(moduleResultView(s));
+}
+function modules(s, islands) {
   return `<div class="toolbar" data-key="module-toolbar">${search('module-search', s.moduleSearch, t('modules.search'))}${iconButton('module-filter', 'filter', t('ui.filter'))}${iconButton('module-views', 'save', t('newUx.views'))}</div>
     <div class="list-heading" data-key="module-heading"><span>${e(moduleFilterLabel(s.moduleFilter))}</span><span class="module-list-actions">${button('open-view', t('mountOutcomes.title'), { 'data-view': 'mount-outcomes' }, 'text')}${button('open-view', t('modules.checkConflicts'), { 'data-view': 'conflicts' }, 'text')}</span></div>
-    ${error(s, 'modules')}<div id="module-results" data-key="module-results">${moduleResults(s)}</div>
+    ${error(s, 'modules')}<div id="module-results" data-key="module-results"${islands ? ' data-webui-island="modules"' : ''}>${islands ? '' : moduleResults(s)}</div>
     ${disclose(t('ui.apkManagement'), 'apk-management', list(
       row({ title: 'Mount as system app', subtitle: 'Choose an APK from Downloads', symbol: 'download', action: 'apk-stage', key: 'apk-stage' }) +
       row({ title: 'Remove mounted APK', subtitle: 'Applies after reboot', symbol: 'trash-2', action: 'apk-remove', key: 'apk-remove' })
@@ -338,7 +364,7 @@ const diagnosticTone = state => ['connected', 'compatible'].includes(state) ? 's
 const protocolLabel = value => t(value === 'compatible' ? 'kernelDiag.compatible' : value === 'mismatch' ? 'status.kasumiMismatch' : 'ui.unverified');
 const freshnessLabel = value => t({ current: 'kernelDiag.current', stale: 'kernelDiag.stale', checking: 'ui.loading', unknown: 'ui.unverified' }[value]);
 const diagnosticBool = value => value === true ? t('kernelDiag.yes') : value === false ? t('kernelDiag.no') : null;
-function mountHealthPanel(s) {
+export function mountHealthView(s) {
   const check = s.mountHealthCheck;
   const details = check?.result;
   const unknown = t('ui.unverified');
@@ -349,9 +375,9 @@ function mountHealthPanel(s) {
   const backend = value => ({ kasumi: 'Kasumi Next', overlay: 'OverlayFS', magic: 'Magic Mount', off: t('ui.none') }[value] ?? unknown);
   const saved = label => t('mountHealth.saved', { value: label });
   const separator = ' · ';
-  const result = details ? `<div role="status" data-key="mount-health-result">
-    <p class="supporting">${e(t('mountHealth.checked', { time: diagnosticTime(check.at), ms: check.duration }))} ${details.partial ? e(t('mountHealth.partial')) : ''}</p>
-    ${info([
+  const description = details ? t('mountHealth.checked', { time: diagnosticTime(check.at), ms: check.duration }) +
+    (details.partial ? ' ' + t('mountHealth.partial') : '') : '';
+  const fields = details ? [
       ['Kasumi Next', [saved(bool(details.preferences.kasumi_enabled)), t(linkKey[details.engineLink]), seen(details.kasumiCount), boot(details.kasumiBoot)].join(separator)],
       [t('kernelDiag.autoload'), [saved(bool(details.preferences.lkm_autoload)), t(moduleKey[details.module]),
         details.autoloadReported == null ? unknown : t('mountHealth.autoloadReported', { value: bool(details.autoloadReported) }), t('mountHealth.bootOriginUnknown')].join(separator)],
@@ -363,7 +389,12 @@ function mountHealthPanel(s) {
       ...Object.entries({ overlay_writable: 'ui.overlayWritable', debug: 'config.debug', verbose: 'config.verbose' }).map(([key, label]) => [
         t(label), saved(bool(details.preferences[key])) + separator + t('mountHealth.preferenceOnly'),
       ]),
-    ])}</div>` : '';
+    ] : [];
+  return { check, details, fields, description };
+}
+function mountHealthPanel(s) {
+  const { check, details, fields, description } = mountHealthView(s);
+  const result = details ? `<div role="status" data-key="mount-health-result"><p class="supporting">${e(description)}</p>${info(fields)}</div>` : '';
   return `<div class="mount-health-panel" data-key="mount-health-panel"><p class="supporting">${e(t('mountHealth.scope'))}</p>
     ${button('check-mount-health', t('mountHealth.check'), { disabled: s.preview || Boolean(check?.pending), 'aria-busy': String(Boolean(check?.pending)) })}
     ${check?.pending ? `<p role="status">${e(t('ui.loading'))}</p>` : ''}${result}</div>`;
@@ -376,32 +407,53 @@ function kernelCompatibility(s, model) {
       ${mountHealthPanel(s)}
     </div>`, { key: 'kernel-compatibility' });
 }
-function kernelDiagnosticPage(s) {
+export function kernelDiagnosticView(s) {
   const model = kernelDiagnostics(s.resources, s.kernelDiagnostics);
-  const loading = s.resources.system.loading || s.resources.lkm.loading;
+  const loading = Boolean(s.resources.system.loading || s.resources.lkm.loading);
+  const canExport = !s.preview && s.diagnosticReady && s.diagnosticOptIn && !s.diagnosticBusy && !s.diagnosticExport;
   const errorKey = { query: 'ui.readFailed', protocol: 'status.kasumiMismatch', load: 'kernelDiag.loadFailed', none: 'ui.none', unknown: 'ui.unverified' };
-  const history = (s.kernelDiagnostics?.history ?? []).slice().reverse();
-  return section(t('kernelDiag.device'), info([[t('kernelDiag.android'), model.android], [t('status.kernel'), model.kernel, true], [t('kernelDiag.kmi'), model.kmi, true]]), { key: 'kernel-device' })
-    + section(t('kernelDiag.module'), info([[t('nav.status'), t(moduleKey[model.availability])], [t('kernelDiag.autoload'), diagnosticBool(model.autoload)], ['CONFIG_NOMOUNT', model.nomount]]), { key: 'kernel-module' })
-    + section(t('engineLink.title'), info([[t('nav.status'), t(linkKey[model.link])], [t('kernelDiag.protocol'), protocolLabel(model.protocol)],
+  const history = (s.kernelDiagnostics?.history ?? []).slice().reverse()
+    .map(item => [diagnosticTime(item.at), t(linkKey[item.link]) + ' · ' + protocolLabel(item.protocol)]);
+  const sections = [
+    ['kernel-device', t('kernelDiag.device'), [[t('kernelDiag.android'), model.android],
+      [t('status.kernel'), model.kernel, true], [t('kernelDiag.kmi'), model.kmi, true]]],
+    ['kernel-module', t('kernelDiag.module'), [[t('nav.status'), t(moduleKey[model.availability])],
+      [t('kernelDiag.autoload'), diagnosticBool(model.autoload)], ['CONFIG_NOMOUNT', model.nomount]]],
+    ['kernel-link', t('engineLink.title'), [[t('nav.status'), t(linkKey[model.link])], [t('kernelDiag.protocol'), protocolLabel(model.protocol)],
       [t('engineLink.controllerApi'), model.controllerApi], [t('engineLink.kernelApi'), model.kernelApi],
       [t('kernelDiag.statusQuery'), t({ observed: 'offline.count.pass', incompatible: 'status.kasumiMismatch',
         unavailable: 'engineLink.unreachable', unmeasured: 'offline.count.unmeasured' }[model.statusQuery])],
       [t('kernelDiag.success'), diagnosticTime(model.lastSuccessfulAt)], [t('kernelDiag.checked'), diagnosticTime(model.lastCheckedAt)],
-      [t('kernelDiag.duration'), model.responseTimeMs == null ? null : model.responseTimeMs + ' ms']]), { key: 'kernel-link' })
+      [t('kernelDiag.duration'), model.responseTimeMs == null ? null : model.responseTimeMs + ' ms']]],
+    ['kernel-diagnostic-actions', t('ui.diagnostics'), [[t('ui.lastError'), model.error === 'load' ? model.localLoadError : t(errorKey[model.error])],
+      [t('kernelDiag.freshness'), freshnessLabel(model.freshness)], [t('kernelDiag.failures'), model.consecutiveFailures]]],
+  ];
+  return { sections, history, loading, canExport };
+}
+function kernelDiagnosticPage(s) {
+  const { sections, history, loading, canExport } = kernelDiagnosticView(s);
+  return sections.slice(0, -1).map(([key, title, fields]) => section(title, info(fields), { key })).join('')
     + section(t('mountHealth.check'), mountHealthPanel(s), { key: 'kernel-mount-health' })
-    + section(t('ui.diagnostics'), info([[t('ui.lastError'), model.error === 'load' ? model.localLoadError : t(errorKey[model.error])], [t('kernelDiag.freshness'), freshnessLabel(model.freshness)],
-      [t('kernelDiag.failures'), model.consecutiveFailures]]) + (history.length ? `<h3>${e(t('kernelDiag.history'))}</h3>` + info(history.map(item => [diagnosticTime(item.at), t(linkKey[item.link]) + ' · ' + protocolLabel(item.protocol)])) : '')
-      + `<div class="toolbar kernel-diagnostic-actions">${button('refresh', t('ui.refresh'), { disabled: loading })}${button('copy-kernel-summary', t('kernelDiag.copy'))}${button('export-diagnostics', t('kernelDiag.export'), { disabled: s.preview || !s.diagnosticReady || !s.diagnosticOptIn || s.diagnosticBusy || s.diagnosticExport })}</div>`, { key: 'kernel-diagnostic-actions' });
+    + section(t('ui.diagnostics'), info(sections.at(-1)[2]) + (history.length ? `<h3>${e(t('kernelDiag.history'))}</h3>` + info(history) : '')
+      + `<div class="toolbar kernel-diagnostic-actions">${button('refresh', t('ui.refresh'), { disabled: loading })}${button('copy-kernel-summary', t('kernelDiag.copy'))}${button('export-diagnostics', t('kernelDiag.export'), { disabled: !canExport })}</div>`, { key: 'kernel-diagnostic-actions' });
+}
+export function kasumiOverview(s) {
+  const model = kernelDiagnostics(s.resources, s.kernelDiagnostics);
+  return { connection: model.link, link: t(linkKey[model.link]), availability: t(moduleKey[model.availability]),
+    mismatch: model.protocol === 'mismatch', builtin: model.availability === 'builtin',
+    protocol: protocolLabel(model.protocol), checked: diagnosticTime(model.lastCheckedAt) };
+}
+export function legacyKasumiLinks(s) {
+  const lkm = data(s, 'lkm');
+  return disclose(t('ui.advancedOptions'), 'kasumi-links', list(viewRow('lkm', '', lkm.builtin ? t('ui.builtin') : t('ui.external'), 'cpu') + viewRow('hide', '', t('hideRules.subtitle'), 'eye-off') + viewRow('rules', '', '', 'list') + viewRow('diagnostics', '', t('kasumi.hooks.title'), 'terminal')), 'cpu');
 }
 function kasumi(s) {
-  const lkm = data(s, 'lkm');
   const model = kernelDiagnostics(s.resources, s.kernelDiagnostics);
   return `${error(s, 'system')}${error(s, 'config')}
     ${model.protocol === 'mismatch' ? notice(t('status.kasumiMismatch'), '', 'danger') : ''}
     <div class="runtime-overview ${model.protocol === 'mismatch' ? 'danger' : ''}" data-key="kasumi-status"><span class="runtime-symbol">${icon('cpu')}</span><div><h2>Kasumi Next</h2><p>${e(t(linkKey[model.link]))}${model.availability === 'builtin' ? ` · ${e(t('ui.builtin'))}` : ''}</p></div></div>
     ${kernelCompatibility(s, model)}
-    ${disclose(t('ui.advancedOptions'), 'kasumi-links', list(viewRow('lkm', '', lkm.builtin ? t('ui.builtin') : t('ui.external'), 'cpu') + viewRow('hide', '', t('hideRules.subtitle'), 'eye-off') + viewRow('rules', '', '', 'list') + viewRow('diagnostics', '', t('kasumi.hooks.title'), 'terminal')), 'cpu')}`;
+    ${legacyKasumiLinks(s)}`;
 }
 function dnsRouting(s) {
   const resource = s.resources.dns;
@@ -426,7 +478,7 @@ export function hostsScheduleHours(state) {
   const hours = resource.data?.hours;
   return resource.ready && !resource.error && Number.isSafeInteger(hours) && hours >= 0 ? hours : null;
 }
-function hostsPage(s) {
+export function hostsPageModel(s) {
   const status = data(s, 'hosts');
   const kasumiReady = hostsKasumiReady(s);
   const { system, lkm } = s.resources;
@@ -468,6 +520,12 @@ function hostsPage(s) {
     overlay: 'OverlayFS layers your hosts file over the system copy, keeping the original intact.',
     magic: 'Magic Mount uses a bind mount to present your hosts file at the system path.',
   }[status.mode];
+  return { status, kasumiReady, bootFallback, automaticFallback, selected, mountNames, runtimeLabel,
+    liveOperation, canToggle, hours, actions, note };
+}
+function hostsPage(s, islands) {
+  const { status, kasumiReady, bootFallback, automaticFallback, selected, mountNames, runtimeLabel,
+    liveOperation, canToggle, hours, actions, note } = hostsPageModel(s);
   return error(s, 'hosts') +
     section(t('hosts.card.live'), `<div class="runtime-overview" data-key="hosts-live-status"><span class="runtime-symbol">${icon('activity')}</span><div><h2>${e(runtimeLabel === 'busy' ? t('hostsOrigin.busy') : t('hosts.card.' + runtimeLabel))}</h2><p>${e(mountNames[status.mounted] ?? t('hosts.card.unverifiedMount'))}</p></div></div>` +
       info([[t('hosts.card.savedBackend'), mountNames[status.mode] ?? t('hosts.scheduleOff')], [t('hosts.card.preparedAtBoot'), mountNames[status.prepared]],
@@ -481,7 +539,7 @@ function hostsPage(s) {
     section(t('hosts.card.blockingRecords'), info([[t('hosts.card.uniqueDomains'), status.count?.toLocaleString()]]),
       { key: 'hosts-blocking' }) +
     section(t('hosts.card.systemless'), list(actions.map(([title, subtitle, action]) => row({ title, subtitle, action, symbol: 'list', disabled: action === 'hosts-hours' && hours == null })).join('') + row({ title: 'Preview Hosts backup', action: 'hosts-import-preview', symbol: 'file-search' }))) +
-    disclose(t('hosts.lastDownload'), 'hosts-downloads', (status.feeds || []).map(({ url, stamp, checked, succeeded, outcome, reason }) => {
+    disclose(t('hosts.lastDownload'), 'hosts-downloads', islands ? '<div data-webui-island="hosts-feeds" style="display:contents"></div>' : (status.feeds || []).map(({ url, stamp, checked, succeeded, outcome, reason }) => {
       const downloaded = stamp ? new Date(stamp * 1000).toLocaleString() : t('hosts.never');
       const resultKey = {
         updated: 'hosts.feedUpdated', unchanged: 'hosts.feedUnchanged',
@@ -509,20 +567,25 @@ function hostsPage(s) {
           : t('ui.nextBoot'))}</p>`) +
       (note ? `<p class="hosts-note">${e(note)}</p>` : '') + dnsRouting(s));
 }
-function diagnosticHistory(record) {
+export function diagnosticHistoryRows(record) {
   if (!record || !['saved', 'failed', 'unverified'].includes(record.result) ||
-      typeof record.at !== 'string' || !Number.isFinite(Date.parse(record.at))) return '';
+      typeof record.at !== 'string' || !Number.isFinite(Date.parse(record.at))) return [];
   const date = new Date(record.at).toLocaleString();
   const file = typeof record.file === 'string' && /^kagami-diagnostics-\d{8}-\d{6}-[A-Za-z0-9]{6}\.txt$/.test(record.file)
     ? record.file : '';
-  return info([
+  return [
     [t('diag.lastAttempt'), date],
     [t('diag.lastResult'), t('diag.result.' + record.result)],
     ...(record.result === 'saved' && file ? [[t('diag.lastFile'), file, true]] : []),
-  ]);
+  ];
 }
-function settingsPage(s) {
-  const diagnosticPause = `<label class="list-row" data-key="diagnostic-pause">
+function diagnosticHistory(record) {
+  const rows = diagnosticHistoryRows(record);
+  return rows.length ? info(rows) : '';
+}
+
+function settingsPage(s, islands) {
+  const diagnosticPause = islands ? '<label class="list-row" data-key="diagnostic-pause" data-webui-island="diagnostic-pause"></label>' : `<label class="list-row" data-key="diagnostic-pause">
     <span class="row-symbol">${icon('logs')}</span>
     <span class="row-copy"><strong id="diag-pause-label">${e(t('diag.pauseLogs'))}</strong>
       <small id="diag-pause-hint">${e(t('diag.pauseHint'))}</small></span>
@@ -567,7 +630,12 @@ function settingsPage(s) {
 
     ${section(t('ui.checkpoint'), `<p class="supporting">${e(t('ui.checkpointScope'))}</p>${list(row({ title: t('ui.checkpointCreate'), symbol: 'save', action: 'checkpoint-create', disabled: !configReady(s) }) + row({ title: t('ui.checkpointRestore'), symbol: 'history', action: 'checkpoint-restore', disabled: !configReady(s) }))}${mutation(s, 'config:checkpoint')}${mutation(s, 'config:restore-checkpoint')}`, { key: 'checkpoint' })}
     ${section('QA workspaces', list(viewRow('workspaces', 'Android workspaces', 'Separate app data for testing', 'layers')), { key: 'workspaces-link' })}
-    <details class="section disclosure" data-key="logging-settings"><summary>${e(t('ui.advancedLogging'))}${icon('chevron-down')}</summary>${settings(s, ['debug', 'verbose', 'enable_kernel_debug'])}</details>`)}
+    <details class="section disclosure" data-key="logging-settings"><summary>${e(t('ui.advancedLogging'))}${icon('chevron-down')}</summary>${settings(s, ['debug', 'verbose', 'enable_kernel_debug'])}<div class="row-list">${row({
+      title: t('diag.saveToDownloads'),
+      subtitle: t(s.diagnosticExport ? 'diag.exporting' : s.diagnosticOptIn ? 'diag.downloads' : 'diag.loggingPaused'),
+      symbol: 'download', action: 'save-logging-report', key: 'save-logging-report',
+      disabled: Boolean(s.preview || !s.diagnosticReady || !s.diagnosticOptIn || s.diagnosticBusy || s.diagnosticExport),
+    })}</div></details>`)}
     ${section(t('info.title'), list(viewRow('about', 'Kagami Mount Lab', data(s, 'meta').version || '—', 'info')), { key: 'about-link' })}`;
 }
 function lkmPage(s) {
@@ -696,17 +764,18 @@ function policySection(s) {
     <div class="toolbar">${button('policy-add-deny', 'Add app to deny list', { disabled }, 'tonal', 'plus')}</div>
     ${Object.keys(s.mutations).filter((key) => key.startsWith('config:policy')).map((key) => mutation(s, key)).join('')}`, { key: 'kasumi-policy' });
 }
-function featuresPage(s) {
-  const system = data(s, 'system');
+export function legacyFeatureEvidence(s) {
   const resource = s.resources.featureDiagnostics;
   const rows = featureDiagnosticRows(s);
   const diagnostic = resource?.loading ? `<p role="status">${e(t('Checking features…'))}</p>`
     : resource?.error ? error(s, 'featureDiagnostics')
     : rows ? list(rows)
     : `<p class="supporting">${e(t('Run feature diagnostics to check the current kernel state.'))}</p>`;
-  return `${error(s, 'config')}${error(s, 'system')}
-    ${section(t('Feature diagnostics'), `<p class="supporting">${e(t('Run a read-only check of each feature on the running kernel and show whether its control is applied.'))}</p><div class="toolbar">${button('features-diagnose', t('Run feature diagnostics'), { disabled: resource?.loading }, 'tonal', 'refresh-cw')}</div>${diagnostic}`, { key: 'feature-diagnostics' })}
-    ${disclose(t('ui.advancedOptions'), 'feature-advanced', `
+  return `<div class="toolbar">${button('features-diagnose', t('Run feature diagnostics'), { disabled: resource?.loading }, 'tonal', 'refresh-cw')}</div>${diagnostic}`;
+}
+export function legacyFeatureControls(s) {
+  const system = data(s, 'system');
+  return `
     ${section(t('ui.behavior'), settings(s, ['kasumi_enabled', 'enable_stealth']), { key: 'feature-engine' })}
     ${policySection(s)}
     ${section(t('ui.protection'), settings(s, ['enable_mount_hide', 'enable_overlay_xattr_hide', 'enable_maps_spoof', 'enable_statfs_spoof', 'enable_selinux_fix']), { key: 'feature-visibility' })}
@@ -715,37 +784,16 @@ function featuresPage(s) {
     ${evasionRulesSection(s)}
     ${section(t('Lifecycle'), settings(s, ['enable_quiesce']), { key: 'feature-lifecycle' })}
     ${section(t('ui.features'), `<div class="chips">${(system.features?.names || []).map(name => badge(name)).join('') || e(t('ui.empty'))}</div>`, { key: 'feature-list' })}
-    <details class="section disclosure" data-key="hooks"><summary>${e(t('kasumi.hooks.title'))}${icon('chevron-down')}</summary><pre class="terminal" dir="ltr">${e(system.hooks || t('ui.noHooks'))}</pre></details>`)}`;
+    <details class="section disclosure" data-key="hooks"><summary>${e(t('kasumi.hooks.title'))}${icon('chevron-down')}</summary><pre class="terminal" dir="ltr">${e(system.hooks || t('ui.noHooks'))}</pre></details>`;
+}
+function featuresPage(s) {
+  return `${error(s, 'config')}${error(s, 'system')}
+    ${section(t('Feature diagnostics'), `<p class="supporting">${e(t('Run a read-only check of each feature on the running kernel and show whether its control is applied.'))}</p>${legacyFeatureEvidence(s)}`, { key: 'feature-diagnostics' })}
+    ${disclose(t('ui.advancedOptions'), 'feature-advanced', legacyFeatureControls(s))}`;
 }
 function diagnostics(s) {
   const system = data(s, 'system');
   return `${error(s, 'system')}${info([[t('ui.logPath'), data(s, 'meta').log_file || data(s, 'config').logfile || '—', true]])}${section(t('kasumi.hooks.title'), `<pre class="terminal" dir="ltr">${e(system.hooks || t('ui.noHooks'))}</pre>`, { key: 'hooks' })}`;
-}
-function storagePage(s) {
-  return `${error(s, 'config')}${notice(t('ui.nextBoot'))}${section(t('config.fsType'), settings(s, ['fs_type', 'overlay_writable']), { key: 'filesystems' })}${section(t('ui.storage'), settings(s, ['moduledir', 'work_dir', 'mirror_dir', 'mirror_img', 'mirror_img_size_mb', 'mountsource']), { key: 'paths' })}`;
-}
-function partitionsPage(s) {
-  const partitions = data(s, 'config').partitions || [];
-  const disabled = !configReady(s) || s.mutations['config:partitions']?.phase === 'saving';
-  return `${error(s, 'config')}${notice(t('ui.nextBoot'))}<div class="actions">${button('partition-add', t('ui.add'), { disabled }, 'filled', 'plus')}${button('partition-scan', t('config.scanPartitions'), { disabled }, 'tonal', 'search')}</div>
-    ${partitions.length ? list(partitions.map(name => `<div class="rule-row" data-key="${e(name)}"><code class="rule-content" dir="ltr">${e(name)}</code>${iconButton('partition-remove', 'trash-2', t('ui.remove'), { 'data-name': name, disabled })}</div>`).join('')) : empty()}
-    ${mutation(s, 'config:partitions')}`;
-}
-// Keep log text and selection intact; the browser can skip layout and paint
-// for off-screen runs without unmounting text or changing the copied log.
-function logTerminal(escaped) {
-  const chunks = [];
-  let start = 0, lines = 0;
-  for (let end = escaped.indexOf('\n'); end !== -1; end = escaped.indexOf('\n', end + 1)) {
-    if (++lines !== 100) continue;
-    chunks.push(`<span class="log-lines" style="--log-lines:100">${escaped.slice(start, end + 1)}</span>`);
-    start = end + 1;
-    lines = 0;
-  }
-  if (chunks.length && start < escaped.length) {
-    chunks.push(`<span class="log-lines" style="--log-lines:${lines + 1}">${escaped.slice(start)}</span>`);
-  }
-  return `<pre class="terminal" dir="ltr">${chunks.length ? chunks.join('') : escaped}</pre>`;
 }
 const MAX_CACHED_LOG_TEXT = 128 * 1024;
 let logIndex;
@@ -754,30 +802,30 @@ export function clearLogSearchIndex() {
   logIndex = undefined;
   fullLog = undefined;
 }
-export function logResults(s) {
+export function logResultView(s) {
   if (!s.resources.logs.ready) {
     clearLogSearchIndex();
-    return '';
+    return { markup: '' };
   }
   const text = data(s, 'logs', '');
   if (fullLog?.text !== text) fullLog = undefined;
   const needle = s.logSearch.toLocaleLowerCase();
   if (!needle) {
     logIndex = undefined;
-    if (fullLog) return fullLog.markup;
-    if (!/[^\n]/.test(text)) return empty(t('logs.noLogs'), 'logs');
-    const markup = logTerminal(e(text));
+    if (fullLog) return fullLog;
+    if (!/[^\n]/.test(text)) return { markup: empty(t('logs.noLogs'), 'logs') };
+    const view = { text, chunks: logChunks(text) };
     // A single bounded snapshot avoids escaping and chunking an unchanged
     // log again on refresh or when the search field is cleared.
-    if (text.length <= MAX_CACHED_LOG_TEXT) fullLog = { text, markup };
-    return markup;
+    if (text.length <= MAX_CACHED_LOG_TEXT) fullLog = view;
+    return view;
   }
   if (logIndex?.text !== text) {
     const lines = text.split('\n');
-    logIndex = { text, entries: lines.map(line => ({ line, folded: line.toLocaleLowerCase(), escaped: undefined })) };
+    logIndex = { text, entries: lines.map(line => ({ line, folded: line.toLocaleLowerCase() })) };
   }
   const locale = getLanguage();
-  if (logIndex.needle === needle && logIndex.locale === locale) return logIndex.markup;
+  if (logIndex.needle === needle && logIndex.locale === locale) return logIndex.view;
   // Extending a query cannot match a line that failed its previous prefix.
   const candidates = logIndex.needle && needle.startsWith(logIndex.needle) ? logIndex.matches : logIndex.entries;
   const matches = [];
@@ -787,18 +835,21 @@ export function logResults(s) {
     if (!entry.folded.includes(needle)) continue;
     matches.push(entry);
     if (entry.line) nonempty = true;
-    selected.push(entry.escaped ??= e(entry.line));
+    selected.push(entry.line);
   }
   logIndex.needle = needle;
   logIndex.locale = locale;
   logIndex.matches = matches;
-  logIndex.markup = nonempty ? logTerminal(selected.join('\n')) : empty(t('ui.noResults'), 'logs');
-  return logIndex.markup;
+  if (nonempty) {
+    const selectedText = selected.join('\n');
+    logIndex.view = { text: selectedText, chunks: logChunks(selectedText) };
+  } else {
+    logIndex.view = { markup: empty(t('ui.noResults'), 'logs') };
+  }
+  return logIndex.view;
 }
-function logsPage(s) {
-  return `<div class="segmented" data-key="log-type" role="group" aria-label="${e(t('nav.logs'))}">${['system', 'kernel'].map(type => `<button data-action="log-type" data-type="${type}" aria-pressed="${type === s.logType}">${e(t(`logs.${type}Log`))}</button>`).join('')}</div>
-    <div class="toolbar" data-key="log-toolbar">${search('log-search', s.logSearch, t('ui.searchLogs'))}${iconButton('copy-logs', 'copy', t('ui.copy'), { disabled: !s.resources.logs.ready || Boolean(s.resources.logs.error) })}${s.logType === 'system' ? iconButton('clear-logs', 'trash-2', t('logs.clear'), { disabled: s.mutations['logs:clear']?.phase === 'saving' }) : ''}</div>
-    ${error(s, 'logs')}${mutation(s, 'logs:clear')}<div id="log-results" data-key="log-results">${logResults(s)}</div>`;
+export function logResults(s) {
+  return logMarkup(logResultView(s));
 }
 function conflictTargetRow(item, modules, symbol, key) {
   const owners = item.modules.map(id => {
@@ -831,7 +882,7 @@ function conflictsPage(s) {
   }).join('');
   return scope + (conflicts.length ? list(rows) : empty(t('modules.noConflicts'), 'shield-check'));
 }
-function mountOutcomesPage(s) {
+export function mountOutcomesModel(s) {
   const resource = s.resources.modules;
   const model = kernelDiagnostics(s.resources, s.kernelDiagnostics);
   const { availability } = model;
@@ -842,9 +893,9 @@ function mountOutcomesPage(s) {
     ...(link === 'unknown' ? [] : [[t('engineLink.controllerApi'), model.controllerApi ?? t('ui.unverified')],
       [t('engineLink.kernelApi'), model.kernelApi ?? t('ui.unverified')]]),
   ];
-  const scope = `<p class="supporting">${e(t('mountOutcomes.scope'))}</p><div class="mount-outcome-kasumi" data-key="mount-outcome-kasumi" data-lkm-status="${availability}" data-engine-link="${link}">${info(fields)}</div>`;
+  const scope = t('mountOutcomes.scope');
   if (resource.loading || resource.error || !resource.ready) {
-    return scope + resourceState({ ...resource, ready: false }, 'modules');
+    return { scope, availability, link, fields, rows: null };
   }
   const reasons = {
     no_record: 'mountOutcomes.noRecord',
@@ -862,38 +913,20 @@ function mountOutcomesPage(s) {
     const reason = module.skipMount ? 'ui.skipMount' : module.pending && state === 'unknown' ? 'ui.pendingActivation'
       : Object.hasOwn(reasons, stateReason) ? reasons[stateReason] : '';
     const summary = `${t('ui.configMode')}: ${modeLabel(module.mode)} · ${t('mountOutcomes.observed')}: ${observed}`;
-    return `<article class="mount-outcome" data-key="${e(module.id)}" data-module="${e(module.id)}">${row({
+    return { module, summary, reason, badges: moduleBadgeView(module) };
+  });
+  return { scope, availability, link, fields, rows };
+}
+function mountOutcomesPage(s) {
+  const { scope, availability, link, fields, rows } = mountOutcomesModel(s);
+  const intro = `<p class="supporting">${e(scope)}</p><div class="mount-outcome-kasumi" data-key="mount-outcome-kasumi" data-lkm-status="${availability}" data-engine-link="${link}">${info(fields)}</div>`;
+  if (!rows) return intro + resourceState({ ...s.resources.modules, ready: false }, 'modules');
+  const markup = rows.map(({ module, summary, reason, badges }) => `<article class="mount-outcome" data-key="${e(module.id)}" data-module="${e(module.id)}">${row({
       title: module.name, subtitle: summary, symbol: 'layers', action: 'module-detail',
       data: { 'data-id': module.id }, key: 'detail',
-    })}<div class="mount-outcome-status" data-key="outcome-status">${moduleBadges(module)}${reason
-      ? `<small>${e(t(reason))}</small>` : ''}</div></article>`;
-  }).join('');
-  return scope + (rows ? list(rows) : empty(t('ui.empty'), 'layers'));
-}
-function aboutPage(s) {
-  const meta = data(s, 'meta');
-
-  const ciChannel = 'tr1ckyscrappylab';
-  const ciBuild = s.updateResults?.build;
-  const telegram = [
-    [t('info.ciBuilds'), ciChannel, 'download'],
-    [t('info.discussionGroup'), 'tr1ckyscrappyworks', 'link'],
-  ];
-  return `<div class="module-intro" data-key="brand"><button type="button" class="update-banner" data-action="check-updates" ${s.checkingUpdates ? 'disabled' : ''}><img class="project-banner" src="./banner.jpg" alt="Kagami Mount Lab" width="1280" height="640"><span class="update-banner-footer" dir="ltr"><span class="update-banner-credit" aria-hidden="true">tr1ckyv2</span><span dir="auto" class="update-banner-label">${e(t(s.checkingUpdates ? 'updates.checking' : 'updates.check'))}</span></span></button>
-    <div class="toolbar"><span>${e(s.pinnedVersion ? t('newUx.pinnedVersion', { version: s.pinnedVersion }) : t('newUx.pinHint'))}</span>${button('toggle-update-pin', t(s.pinnedVersion ? 'newUx.unpin' : 'newUx.pin'), { disabled: !s.pinnedVersion && !/^v?\d+\.\d+\.\d+$/.test(meta.version || '') }, 'text')}</div>
-    <div role="status" class="update-results">${s.updateResults ? `
-      <div class="build-pair">
-        <span>${e(t('updates.installedBuild'))}<strong>${e(buildNumber)}</strong></span>
-        <span>${e(t('updates.latestBuild'))}<strong>${s.updateResults.build.number ? '#' + s.updateResults.build.number : e(t('updates.unavailable'))}</strong></span>
-      </div>
-      <a data-action="open-about" href="${releaseLink}" target="_blank" rel="noopener noreferrer">${e(s.updateResults.release)}</a>
-      <a data-action="open-telegram" data-telegram="${ciChannel}" href="https://t.me/${ciChannel}" target="_blank" rel="noopener noreferrer">${e(ciBuild.text || ciBuild)}</a>
-      ${s.updateResults.releaseNotes ? `<details data-key="release-notes"><summary>${e(t('newUx.releaseNotes', { version: s.updateResults.releaseNotes.tag }))}</summary><p class="supporting">${e(t('newUx.releaseNotesScope'))}</p><pre dir="auto" class="offline-help-text">${e(s.updateResults.releaseNotes.text)}${s.updateResults.releaseNotes.truncated ? '\n…' : ''}</pre></details>` : ''}` : ''}</div><h2>Kagami Mount Lab</h2><p>${e(t('ui.aboutDescription'))}</p></div>${error(s, 'meta')}${info([[t('ui.version'), meta.version], [t('updates.buildNumber'), buildNumber], [t('ui.author'), meta.author || 'Anatdx & tr1ckyv2']])}
-    ${section(t('newUx.offlineHelp'), list(row({ title: t('newUx.openProjectHelp'), action: 'open-project-help', symbol: 'file-text' })), { key: 'help-link' })}
-    ${section('Telegram', list(telegram.map(([label, username, symbol]) =>
-      `<a class="list-row telegram-link" data-action="open-telegram" data-telegram="${username}" href="https://t.me/${username}" target="_blank" rel="noopener noreferrer"><span class="row-symbol">${icon(symbol)}</span><span class="row-copy"><strong>${e(label)}</strong><small>@${username}</small></span>${icon('external-link')}</a>`).join('')), { key: 'telegram-links' })}
-    ${section(t('info.links'), list(links.map(([label, url]) => `<a class="list-row" data-action="open-about" href="${url}" target="_blank" rel="noopener noreferrer"><span class="row-symbol">${icon('link')}</span><span class="row-copy"><strong>${e(label)}</strong></span>${icon('external-link')}</a>`).join('')), { key: 'project-links' })}
-    ${section(t('info.acknowledgments'), `<p class="supporting"><strong>Fork maintainer:</strong> tr1ckyv2</p><p class="supporting"><strong>Original Kagami:</strong> Anatdx and upstream contributors</p><p class="supporting"><strong>WebUI lineage:</strong> KOWX712 · YukiZygisk</p><p class="supporting"><strong>Default wallpaper:</strong> Dusk Basin (original Kagami artwork)</p><p class="supporting">KernelSU · WebUI X · Kasumi · Magisk · KernelPatch · susfs4ksu · meta-hybrid_mount · meta-magic_mount</p><p class="supporting"><strong>Interface libraries:</strong> Material Web · Lucide</p>`, { key: 'credits' })}`;
+    })}<div class="mount-outcome-status" data-key="outcome-status">${moduleBadgesMarkup(badges)}${reason
+      ? `<small>${e(t(reason))}</small>` : ''}</div></article>`).join('');
+  return intro + (markup ? list(markup) : empty(t('ui.empty'), 'layers'));
 }
 function offlineComparison(s) {
   const controls = `<label class="text-field"><span>${e(t('offline.diff.paste'))}</span><textarea id="offline-compare-json" rows="4" maxlength="1000000" autocomplete="off" spellcheck="false"></textarea></label><input id="offline-compare-file" type="file" accept=".json,application/json" hidden>
@@ -943,9 +976,8 @@ function rroReportSummary(report) {
   ]) + button('offline-copy', t('offline.copy')), { key: 'rro-report' });
 }
 
-function kasumiOfflineSummary(report) {
+export function kasumiOfflineModel(report) {
   const support = report.kind === 'kasumi-next-support-summary';
-  const scope = `<p class="supporting">${e(t('ksReport.scope'))}</p>`;
   let fields;
   if (support) {
     const { package: pkg, stock_arm64_qemu: guest } = report;
@@ -977,7 +1009,11 @@ function kasumiOfflineSummary(report) {
       ...(report.regressions !== null ? [[t('ksReport.regressions'), report.regressions]] : []),
     ];
   }
-  return section(t(support ? 'ksReport.support' : 'ksReport.plan'), scope + info(fields) +
+  return { title: t(support ? 'ksReport.support' : 'ksReport.plan'), fields };
+}
+function kasumiOfflineSummary(report) {
+  const { title, fields } = kasumiOfflineModel(report);
+  return section(title, `<p class="supporting">${e(t('ksReport.scope'))}</p>` + info(fields) +
     button('offline-copy', t('offline.copy')), { key: report.kind });
 }
 
@@ -1012,9 +1048,9 @@ function offlineReport(s) {
     (rows ? `<p class="supporting">${e(t('offline.pathNotice'))}</p>${list(rows)}` : ''), { key: 'offline-summary' }) + offlineComparison(s);
 }
 
-const PAGES = { 'kernel-diagnostics': kernelDiagnosticPage, workspaces: workspacesPage, 'offline-report': offlineReport, status, modules, kasumi, features: featuresPage, hosts: hostsPage, settings: settingsPage, module: moduleDetail, lkm: lkmPage, hide: hidePage, rules: rulesPage, diagnostics, storage: storagePage, partitions: partitionsPage, logs: logsPage, conflicts: conflictsPage, 'mount-outcomes': mountOutcomesPage, about: aboutPage };
-export function renderPage(s) {
-  return PAGES[s.route.view || s.route.tab](s);
+const PAGES = { 'kernel-diagnostics': kernelDiagnosticPage, workspaces: workspacesPage, 'offline-report': offlineReport, status, modules, kasumi, features: featuresPage, hosts: hostsPage, settings: settingsPage, module: moduleDetail, lkm: lkmPage, hide: hidePage, rules: rulesPage, diagnostics, conflicts: conflictsPage, 'mount-outcomes': mountOutcomesPage };
+export function renderPage(s, islands = false) {
+  return PAGES[s.route.view || s.route.tab](s, islands);
 }
 export function pageTitle(s) {
   if (s.route.view === 'module') return data(s, 'modules', []).find(module => module.id === s.route.id)?.name || t('ui.moduleInfo');

@@ -2,6 +2,14 @@
 #![forbid(unsafe_code)]
 
 use std::io::{self, BufRead, Read, Write};
+pub mod inspect;
+pub mod legacy;
+pub mod manual;
+pub mod merge;
+pub mod policy;
+pub mod source_urls;
+#[cfg(unix)]
+pub mod stage;
 
 const MAX_INPUT_BYTES: usize = 32 * 1024 * 1024;
 const MAX_LINE_BYTES: usize = 256 * 1024;
@@ -63,7 +71,8 @@ fn valid_domain(domain: &[u8]) -> bool {
 /// caller operation. On error, callers must discard any partial stdout.
 pub fn normalize(mut input: impl BufRead, mut output: impl Write) -> io::Result<usize> {
     let mut row = Vec::with_capacity(256);
-    let mut canonical = [0; 253];
+    let mut canonical = [0; PREFIX.len() + 253 + 1];
+    canonical[..PREFIX.len()].copy_from_slice(PREFIX);
     let mut read_bytes = 0;
     let mut written = 0;
     let mut count = 0;
@@ -98,12 +107,12 @@ pub fn normalize(mut input: impl BufRead, mut output: impl Write) -> io::Result<
                 if written > MAX_OUTPUT_BYTES {
                     return Err(invalid("host snapshot exceeds output limit"));
                 }
-                let canonical = &mut canonical[..domain.len()];
-                canonical.copy_from_slice(domain);
-                canonical.make_ascii_lowercase();
-                output.write_all(PREFIX)?;
-                output.write_all(canonical)?;
-                output.write_all(b"\n")?;
+                let end = PREFIX.len() + domain.len();
+                let name = &mut canonical[PREFIX.len()..end];
+                name.copy_from_slice(domain);
+                name.make_ascii_lowercase();
+                canonical[end] = b'\n';
+                output.write_all(&canonical[..=end])?;
                 count += 1;
             }
             Ok(())
@@ -120,10 +129,104 @@ pub fn normalize(mut input: impl BufRead, mut output: impl Write) -> io::Result<
     }
 }
 
+const MAX_SORT_BYTES: usize = 8 * 1024 * 1024;
+const MAX_SORT_ROWS: usize = 400_000;
+
+struct SortBuffer {
+    bytes: Vec<u8>,
+    limit: usize,
+}
+
+impl Write for SortBuffer {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        if buf.len() > self.limit - self.bytes.len() {
+            return Err(invalid(
+                "normalized rows exceed the offline sort byte limit",
+            ));
+        }
+        self.bytes.extend_from_slice(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Normalizes a saved feed and produces canonical bytewise sorted unique rows.
+/// No output is emitted until the whole feed has passed normalization and the
+/// sort budget; a caller must still discard partial output on write failure.
+pub fn normalize_sorted(input: impl BufRead, output: impl Write) -> io::Result<usize> {
+    normalize_sorted_bounded(input, output, MAX_SORT_BYTES, MAX_SORT_ROWS)
+}
+
+fn normalize_sorted_bounded(
+    input: impl BufRead,
+    mut output: impl Write,
+    max_bytes: usize,
+    max_rows: usize,
+) -> io::Result<usize> {
+    let mut sorted = SortBuffer {
+        bytes: Vec::new(),
+        limit: max_bytes,
+    };
+    let count = normalize(input, &mut sorted)?;
+    if count > max_rows {
+        return Err(invalid("normalized rows exceed the offline sort row limit"));
+    }
+    let mut rows: Vec<&[u8]> = sorted.bytes.split_inclusive(|&b| b == b'\n').collect();
+    rows.sort_unstable();
+    rows.dedup();
+    for row in &rows {
+        output.write_all(row)?;
+    }
+    output.flush()?;
+    Ok(rows.len())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::io::Cursor;
+
+    #[test]
+    fn canonical_sort_matches_c_locale_for_prefixes_and_duplicates() {
+        let mut out = Vec::new();
+        let payload = b"B.TEST\na.test\na.test.long\n::1 A.TEST b.test z.test\n";
+        let count = normalize_sorted(Cursor::new(payload), &mut out).unwrap();
+        assert_eq!(count, 4);
+        assert_eq!(
+            out,
+            b"0.0.0.0 a.test\n0.0.0.0 a.test.long\n0.0.0.0 b.test\n0.0.0.0 z.test\n"
+        );
+    }
+
+    #[test]
+    fn sort_retains_max_length_rows_near_byte_budget() {
+        let long_domain = [63, 63, 63, 61].map(|length| "a".repeat(length)).join(".");
+        assert_eq!(long_domain.len(), 253);
+        let mut payload = "repeat.example\n".repeat((MAX_SORT_BYTES - 262) / 23);
+        payload.push_str(&long_domain);
+        let mut out = Vec::new();
+        assert_eq!(normalize_sorted(Cursor::new(payload), &mut out).unwrap(), 2);
+        assert_eq!(
+            out,
+            format!("0.0.0.0 {long_domain}\n0.0.0.0 repeat.example\n").as_bytes()
+        );
+    }
+
+    #[test]
+    fn sorting_emits_nothing_if_the_budget_or_input_is_invalid() {
+        for (payload, bytes, rows) in [
+            (&b"a.test\nb.test\n"[..], 1, 10),
+            (&b"a.test\nb.test\n"[..], 100, 1),
+            (&b"a.test\n\0bad\n"[..], 100, 10),
+        ] {
+            let mut out = Vec::new();
+            assert!(normalize_sorted_bounded(Cursor::new(payload), &mut out, bytes, rows).is_err());
+            assert!(out.is_empty());
+        }
+    }
 
     #[test]
     fn valid_forms_preserve_order_duplicates_and_ascii_case() {
@@ -162,5 +265,39 @@ mod tests {
             1
         );
         assert_eq!(normalize(Cursor::new(unsupported), &mut out).unwrap(), 0);
+    }
+
+    #[test]
+    fn mixed_domain_lengths_never_emit_stale_bytes_from_reused_row() {
+        let long = [63, 63, 63, 61].map(|len| "A".repeat(len)).join(".");
+        let input = format!("::1 {long} X.Y {long} A.B\r\nC.TEST. IN CNAME .");
+        let expected = format!(
+            "0.0.0.0 {}\n0.0.0.0 x.y\n0.0.0.0 {}\n0.0.0.0 a.b\n0.0.0.0 c.test\n",
+            long.to_ascii_lowercase(),
+            long.to_ascii_lowercase()
+        );
+        let mut out = Vec::new();
+        assert_eq!(normalize(Cursor::new(input), &mut out).unwrap(), 5);
+        assert_eq!(out, expected.as_bytes());
+    }
+    #[test]
+    fn comment_detection_preserves_field_boundaries_and_control_checks() {
+        let input =
+            b"Plain.Example\r\n0.0.0.0 Embedded.Example#tag kept.example\t# note\r\n# full row\n";
+        let mut out = Vec::new();
+        assert_eq!(normalize(Cursor::new(input), &mut out).unwrap(), 2);
+        assert_eq!(out, b"0.0.0.0 plain.example\n0.0.0.0 kept.example\n");
+        for bad in [
+            b"a.example # bad\0\n".as_slice(),
+            b"# marker\x0b\n",
+            b"a.example\0\n",
+        ] {
+            assert_eq!(
+                normalize(Cursor::new(bad), io::sink())
+                    .unwrap_err()
+                    .to_string(),
+                "unsupported control byte in host snapshot"
+            );
+        }
     }
 }

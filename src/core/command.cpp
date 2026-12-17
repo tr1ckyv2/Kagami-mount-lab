@@ -13,14 +13,20 @@
 #include "core/path_rules.hpp"
 #include "core/prepared_input.hpp"
 #include "core/runtime.hpp"
+#include "core/storage_summary.hpp"
 #include "core/update_preview.hpp"
 #include "kagami/config.hpp"
 #include "kagami/kasumi_client.hpp"
 #include "kagami/kasumi_uapi.h"
 #include "mount/backend.hpp"
 #include "mount/backend_preview.hpp"
+#include "mount/boot_status.hpp"
+#include "mount/boot_timing.hpp"
 #include "mount/cleanup_preview.hpp"
 #include "mount/conflict_preview.hpp"
+#if defined(KAGAMI_RUST_CONFLICT_SCAN)
+#include "mount/rust_conflict_scan.hpp"
+#endif
 #include "mount/diagnostics.hpp"
 #include "mount/kasumi.hpp"
 #include "mount/kasumi_evasion.hpp"
@@ -33,7 +39,6 @@
 #include "mount/storage.hpp"
 #include "mount/workspace_fixture.hpp"
 
-#include <sys/statvfs.h>
 #include <algorithm>
 #include <cctype>
 #include <cerrno>
@@ -370,26 +375,23 @@ int print_storage_json(output::Context& destination) {
         return true;
     });
 
-    struct statvfs st = {};
-    if (statvfs(target, &st) != 0) {
+    const auto numbers = storage_summary::read(target);
+    if (numbers.measured == 0) {
         output::out(destination, "{\"error\":\"not mounted\"}\n");
         return 0;
     }
 
-    const auto total = static_cast<unsigned long long>(st.f_blocks) * st.f_frsize;
-    const auto avail = static_cast<unsigned long long>(st.f_bavail) * st.f_frsize;
-    const auto used = total > avail ? total - avail : 0;
-    const int percent = total > 0 ? static_cast<int>((used * 100ULL) / total) : 0;
-
     output::out(destination, "{\"size\":\"");
-    if (!write_human_bytes(destination.out, total) || !destination.out.append("\",\"used\":\"") ||
-        !write_human_bytes(destination.out, used) || !destination.out.append("\",\"avail\":\"") ||
-        !write_human_bytes(destination.out, avail)) {
+    if (!write_human_bytes(destination.out, numbers.total) ||
+        !destination.out.append("\",\"used\":\"") ||
+        !write_human_bytes(destination.out, numbers.used) ||
+        !destination.out.append("\",\"avail\":\"") ||
+        !write_human_bytes(destination.out, numbers.avail)) {
         destination.error = ENOBUFS;
         return 1;
     }
-    output::out(destination, "\",\"percent\":", percent, ",\"mode\":", bounded::quoted(mode),
-                "}\n");
+    output::out(destination, "\",\"percent\":", static_cast<int>(numbers.percent),
+                ",\"mode\":", bounded::quoted(mode), "}\n");
     return 0;
 }
 
@@ -1051,8 +1053,8 @@ void print_backend_statuses_json(output::Context& destination) {
 }
 
 mount::diagnostics::MountStage current_mount_stage() {
-    std::ifstream input(runtime_data_dir() / "run" / "mount-stage");
-    auto stage = mount::diagnostics::read_mount_stage(input, runtime_boot_id());
+    auto stage = mount::diagnostics::read_mount_stage_selected(
+        runtime_data_dir() / "run" / "mount-stage", runtime_boot_id());
     std::error_code error;
     if (!std::filesystem::exists(runtime_data_dir() / "diagnostic-logging.enabled", error)) {
         stage.phase.clear();
@@ -1085,7 +1087,7 @@ mount::diagnostics::CleanupPreview sample_cleanup(const fs::path& journal, std::
     if (count != 0) {
         return {};
     }
-    return mount::diagnostics::preview_cleanup(
+    return mount::diagnostics::preview_cleanup_selected(
         content, boot, [](const std::string& target, uint64_t id, uint64_t device, uint64_t inode) {
             return mount::fsutil::mount_matches({"/proc/1/root" + target, id, device, inode});
         });
@@ -1097,8 +1099,13 @@ void print_boot_mount_diagnostics(output::Context& destination) {
     int observed = 0;
     int failed = 0;
     const auto emit = [&](const char* backend) {
-        std::ifstream input(path / (std::string("mount-result-") + backend));
-        const auto result = mount::diagnostics::read_result(input, boot);
+        const auto result_path = path / (std::string("mount-result-") + backend);
+        const auto result = [&] {
+            if (std::string_view(backend) == "magic" || std::string_view(backend) == "overlay")
+                return mount::diagnostics::read_ordinary_backend_selected(result_path, boot);
+            std::ifstream input(result_path);
+            return mount::diagnostics::read_result(input, boot);
+        }();
         output::out(destination, bounded::quoted(backend), ":");
         if (!result) {
             output::out(destination, "null");
@@ -1240,13 +1247,12 @@ int print_meta_json(output::Context& destination) {
     print_backend_statuses_json(destination);
     const auto run = runtime_data_dir() / "run";
     const auto boot = runtime_boot_id();
-    std::ifstream phases(run / "mount-times");
-    if (const auto times = mount::diagnostics::read_timing<3>(phases, boot)) {
-        output::out(destination, ",\"boot_timing_ms\":{\"apks\":", (*times)[0],
-                    ",\"hosts\":", (*times)[1], ",\"mount\":", (*times)[2]);
-        std::ifstream scan(run / "module-scan-time");
-        if (const auto measured = mount::diagnostics::read_timing<1>(scan, boot)) {
-            output::out(destination, ",\"scan\":", (*measured)[0]);
+    const auto times = mount::diagnostics::read_boot_timing(run, boot);
+    if (times.phases_valid) {
+        output::out(destination, ",\"boot_timing_ms\":{\"apks\":", times.apks,
+                    ",\"hosts\":", times.hosts, ",\"mount\":", times.mount);
+        if (times.scan_valid) {
+            output::out(destination, ",\"scan\":", times.scan);
         }
         output::out(destination, "}");
     }
@@ -1771,7 +1777,7 @@ int preview_module_backends(output::Context& destination, const std::string& id)
         return unavailable("unknown", "metadata_unavailable");
     }
     return emit_previews([&](std::size_t i) {
-        return mount::explain_backend(plans[i], facts, mount::preview_modes[i], global);
+        return mount::explain_backend_selected(plans[i], facts, mount::preview_modes[i], global);
     });
 }
 
@@ -2207,6 +2213,40 @@ int handle_module(output::Context& destination, Arguments args) {
         }
         const Arguments parts =
             cfg.partitions.empty() ? mount::fsutil::managed_partitions() : cfg.partitions;
+#if defined(KAGAMI_RUST_CONFLICT_SCAN)
+        std::vector<mount::RustConflictRoot> rust_roots;
+        rust_roots.reserve(modules.size());
+        for (const auto& module : modules) {
+            rust_roots.push_back(
+                {mount::conflict_bytes(module.id), mount::conflict_bytes(module.path.native())});
+        }
+        std::vector<mount::RustConflictBytes> rust_parts;
+        rust_parts.reserve(parts.size());
+        for (const auto& part : parts) {
+            rust_parts.push_back(mount::conflict_bytes(std::string_view(part)));
+        }
+        const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
+                                   deadline - std::chrono::steady_clock::now())
+                                   .count();
+        if (remaining <= 0) {
+            return timed_out();
+        }
+        const int result = mount::kagami_report_file_conflicts(
+            rust_roots.data(), rust_roots.size(), rust_parts.data(), rust_parts.size(),
+            static_cast<std::uint64_t>(remaining),
+            [](void* context, const char* bytes, std::size_t len) {
+                auto& dest = *static_cast<output::Context*>(context);
+                output::out(dest, std::string_view(bytes, len));
+            },
+            &destination);
+        if (result == 124) {
+            return timed_out();
+        }
+        if (result) {
+            output::err(destination, "module conflict scan failed or exceeded its bounds\n");
+        }
+        return result;
+#else
         mount::ConflictOwners owners;
         for (const auto& module : modules) {
             for (const auto& part : parts) {
@@ -2284,6 +2324,7 @@ int handle_module(output::Context& destination, Arguments args) {
         }
         output::out(destination, "]\n");
         return 0;
+#endif
     }
     if (sub == "mount-all") {
         // Pass the stage per request because an existing daemon may predate late-load.

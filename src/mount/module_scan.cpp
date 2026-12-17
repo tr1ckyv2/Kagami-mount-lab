@@ -1,4 +1,7 @@
 #include "mount/module_scan.hpp"
+#if defined(KAGAMI_RUST_MODULE_METADATA)
+#include "mount/rust_module_metadata.hpp"
+#endif
 
 #include <algorithm>
 
@@ -36,12 +39,26 @@ bool ModuleScanner::read_properties(int fd, ModuleProperties& props, int& error)
         error = ENOBUFS;
         return false;
     }
+    char* bytes = storage_.data() + (directory_bytes * 3);
+#if defined(KAGAMI_RUST_MODULE_METADATA)
+    RustModuleFields fields{};
+    const int status = kagami_read_module_fields_at(fd, bytes, property_bytes + 1, &fields);
+    if (status == -1)
+        return true;  // Keep unavailable or non-regular file metadata empty.
+    error = status;
+    if (error)
+        return false;
+    const auto view = [](RustConflictBytes field) {
+        return field.len ? std::string_view(field.data, field.len) : std::string_view{};
+    };
+    props = {view(fields.name), view(fields.version), view(fields.author), view(fields.description),
+             fields.name.data != nullptr};
+#else
     // Opening a FIFO for reading must not block discovery before fstat.
     const posix::Fd file(openat(fd, "module.prop", O_RDONLY | O_CLOEXEC | O_NONBLOCK));
     struct stat info{};
     if (file.get() < 0 || fstat(file.get(), &info) != 0 || !S_ISREG(info.st_mode))
         return true;  // Keep metadata empty for unavailable or non-regular files.
-    char* bytes = storage_.data() + (directory_bytes * 3);
     std::size_t used = 0;
     for (;;) {
         const auto count = read(file.get(), bytes + used, property_bytes + 1 - used);
@@ -81,6 +98,7 @@ bool ModuleScanner::read_properties(int fd, ModuleProperties& props, int& error)
             break;
         text.remove_prefix(newline + 1);
     }
+#endif
     return true;
 }
 

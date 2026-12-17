@@ -22,6 +22,10 @@ or WebGL conversion was added.
 
 ## Reproduce
 
+The WebUI bundle requires Node.js and host Rust/Cargo 1.65 or newer. Its offline
+Lucide sprite generator uses only the Rust standard library; Android WebView
+still renders the SVG and CSS.
+
 ```sh
 npm --prefix tools/webui ci
 npm --prefix tools/webui run bundle
@@ -142,3 +146,158 @@ new delayed-dialog scenario added. Run the benchmark with:
 ```sh
 npm --prefix tools/webui run perf
 ```
+
+## Module search: reuse unchanged result rows
+
+[Lit’s keyed list documentation](https://lit.dev/docs/templates/lists/#the-repeat-directive)
+and [morphdom’s DOM reconciliation notes](https://github.com/patrick-steele-idem/morphdom#readme)
+describe two relevant shortcuts: keep stable nodes keyed by identity, and skip
+work on unchanged subtrees. For Kagami's flat module search list, keep the
+existing buttons and parse only rows that enter the result or change markup.
+A full page refresh clears this local state and still uses the existing
+reconciler. No runtime dependency was added.
+
+The Chromium regression narrows the result from 60 buttons to 15 without
+parsing any button HTML, then restores the 45 missing buttons without parsing
+the retained 15. It also checks node identity, search focus, refreshed labels
+and the same behavior in the offline bundle. Existing off-screen containment
+was left unchanged.
+
+## Log search: update text without parsing a terminal template
+
+Interactive filtering updates the existing terminal and its 100-line blocks
+using text nodes. Ordinary log text is not escaped and parsed as HTML on every
+search update. First-load rendering and special line-ending/control-byte cases
+still use the existing escaped template path. Copying the original log, search
+ordering, off-screen containment and the no-match message are unchanged.
+
+The browser regression narrows a 1,000-line log, searches for a missing match
+and restores the full text. It checks that HTML-looking text stays literal,
+that ordinary search does not parse any terminal template, and that input focus
+survives in both the source and bundled WebUI.
+
+## Custom wallpaper imports: smaller header reads and shorter bitmap lifetime
+
+PNG and WebP dimensions are read from a 32-byte header when the bytes confirm
+the format. JPEG and unknown formats retain the old bounded header scan.
+The original bitmap closes after drawing, before the JPEG encoding begins,
+and the temporary canvas is cleared when encoding finishes or fails. The
+size limit, fill color, scaling, JPEG quality, decode check and storage are
+unchanged.
+
+The browser regression imports PNG and WebP with alpha and downscaling. It
+checks the header read, resource cleanup and byte-for-byte parity with the
+original drawing and encoding path. This is an import optimization, not an
+FPS or peak-RAM measurement.
+
+### Sparse Status refreshes
+
+Two disjoint updates (boot attempts and disk usage) used to parse everything between the
+changed cards, even though the KPI cards stayed identical. Inspired by DOM reuse in
+[Lit](https://lit.dev/docs/templates/directives/#repeat) and
+[morphdom](https://github.com/patrick-steele-idem/morphdom), Kagami's existing renderer
+now leaves sufficiently large stable islands out of template parsing. It retains the
+existing fallback for insertions, reorders, and browser parser normalization. No new
+runtime dependency is required.
+
+In a headless Chromium fixture, the unchanged metrics block was parsed once before
+and zero times after. The test counts parsed elements, not elapsed milliseconds or
+Android frame rate.
+
+### Template adoption and guarded headings
+
+Fresh template roots are inserted directly. An empty render region receives the whole
+detached fragment in a single DOM operation; reordered existing keyed rows still use
+the keyed matcher. This avoids immediately cloning what the browser just parsed.
+Heading markup is generated only when its title, locale, back mode, preview label,
+or loading state changes. This is the same dependency-guard principle described by
+[Lit](https://lit.dev/docs/templates/directives/#guard); it does not add a runtime
+dependency. Existing switches only receive property writes when their value changes.
+
+### Narrow upstream replacements
+
+The dock and side navigation now use Lit `repeat` and `guard`, replacing the
+local navigation string/DOM patch. The page header uses morphdom's keyed
+child diff with an equality guard. Both ship in the existing local
+Material asset, not from a CDN. Versions are pinned; the upstream MIT
+notice is included in the bundle and ZIP. The page body still uses
+Kagami's sparse reconciliation and form/disclosure rules: the upstream
+header adapter is not a drop-in replacement for dynamic form state,
+nested keys, or the search/log fast paths. Evaluate DOM-work measures
+and bundle size independently before widening the migration.
+
+### Upstream list, device switch, and storage card
+
+The Modules list now uses a single compiled Lit row template and keyed
+`repeat` instead of parsing individual row HTML during search. The Settings
+diagnostic pause switch uses Lit `live` against the device-backed state; the
+text editor and other editable controls are left alone. The Status storage
+card uses a narrow morphdom child update, leaving the outer Status layout
+and disclosure state to the existing renderer. These regions explicitly
+own their children so the outer page does not tear down their DOM on refresh.
+
+For the 160-module, 16-query Chromium fixture, the previous search
+parsed 4,563 template nodes and the Lit version parsed zero new
+nodes (it still instantiates the cached template when rows reappear).
+This measures template parsing, not GPU work or Android frame rate.
+
+### Language picker
+
+The picker now uses Lit's keyed template and retains one nine-option
+list across closes and intervening dialogs. Lit `live` restores the
+saved radio choice instead of retaining an unsubmitted selection.
+In the Chromium language → theme → language test, reopening reuses
+all nine inputs and parses zero replacement inputs, versus nine before.
+Native radio focus and RTL behavior are covered by the browser suite.
+
+The language list is now rendered only once. On reopen, native radio
+group behavior restores the saved choice with at most one checked
+write; autofocus changes only when the saved locale changes. The
+shared dialog close icon and unchanged ordinary actions are retained.
+Progress and mandatory-acknowledgment editors still get fresh actions.
+For the same language → theme → language fixture, close/action HTML
+assignments fell from four to zero across the two opens.
+
+### Lit route frame
+
+Lit now owns the application shell, the shared heading and controls, and
+the viewport lifecycle of all six primary tabs and their subroutes. A
+route change mounts only the new active viewport; a refresh on the same
+route keeps it. The workspace and refresh control remain stable across
+routes. The existing renderer still manages card/form interiors and the
+search and log fast paths; these keep their existing semantics, including
+native disclosure state and focus on a same-route refresh. The Status
+storage card retains its separate morphdom island.
+
+### Native Lit subpages and ordinary form fields
+Modules also renders its toolbar, search, list and disclosure layout with Lit.
+
+Logs, Storage, Partitions and About now render their own content
+as Lit templates inside the existing route frame. The log list keeps its
+specialized text-node fast path inside the Lit-owned toolbar. Hosts feed
+cards use a keyed Lit list so source refreshes retain open disclosures.
+Ordinary appearance, module filter/view, partition, storage, hosts
+schedule and DNS editor fields now use Lit templates. Existing validation,
+configuration writes and device bridges are unchanged. Other pages
+still use their earlier card rendering path.
+
+### Native Status and Hosts rendering
+
+Status and Hosts now render their cards and nested disclosures directly
+with Lit. Following morphdom's equal-subtree short circuit, Lit guards
+use stable scalar dependencies for the Status metrics, storage progress,
+Hosts counters and keyed source cards. Unchanged cards skip template
+evaluation; changed values update without replacing the card or closing
+its disclosure. The earlier morphdom storage adapter is retired, so the
+unused runtime and license entry are removed. In Chromium, the existing
+Status telemetry fixture now parses zero template nodes during refresh.
+
+### Settings, appearance and Android QA
+
+Settings and the Android workspaces view now render their cards directly
+with Lit. Storage, Partitions and About already use the native subpage
+renderer. In the spirit of morphdom's unchanged-child short circuit, Lit
+guards the wallpaper gallery and the diagnostic export summary using only
+their own dependencies. Debug logging saves leave the gallery and open
+disclosures in place. The accessibility, checkpoint review, quick guide
+and QA forms use Lit without changing their save handlers or validation.

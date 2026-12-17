@@ -118,6 +118,7 @@ export default () => ({
   "diag.lastResult": "Result",
   "diag.lastFile": "Report file",
   "diag.result.saved": "Saved to Downloads",
+  "diag.saveToDownloads": "Save to Downloads",
   "diag.result.failed": "Export failed",
   "diag.result.unverified": "Export not confirmed",
   "diag.title": "Diagnose",

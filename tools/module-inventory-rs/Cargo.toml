@@ -1,0 +1,9 @@
+[package]
+name = "kagami-module-inventory"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.65"
+publish = false
+default-run = "kagami-module-inventory"
+
+[dependencies]

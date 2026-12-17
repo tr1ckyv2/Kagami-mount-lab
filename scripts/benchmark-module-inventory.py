@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Compare the inventory scanner with a basic pathlib reference on synthetic data."""
 import argparse
-import importlib.util
 import json
 import math
 import os
@@ -14,9 +13,8 @@ import tempfile
 import time
 from pathlib import Path
 
-SPEC = importlib.util.spec_from_file_location("module_inventory", Path(__file__).with_name("module-inventory.py"))
-inventory = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(inventory)
+ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_BINARY = ROOT / "tools/module-inventory-rs/target/release/kagami-module-inventory"
 
 
 def reference(root):
@@ -27,7 +25,7 @@ def reference(root):
         for path in (module / "system").rglob("*"):
             if path.is_file():
                 files += 1
-                target = inventory.target_for(path.relative_to(module).parts)
+                target = "/" + path.relative_to(module).as_posix()
                 owners.setdefault(target, set()).add(module.name)
     return len(modules), files, sum(len(modules) > 1 for modules in owners.values())
 
@@ -38,16 +36,17 @@ def counts(report):
     return tuple(report["counts"][key] for key in ("modules", "files", "conflicts"))
 
 
-def optimized(root):
-    return counts(inventory.scan(root))
-
-
-def fresh_process(root):
-    run = subprocess.run(
-        [sys.executable, str(Path(__file__).with_name("module-inventory.py")), str(root)],
-        capture_output=True, check=True, text=True, timeout=30,
-    )
-    return counts(json.loads(run.stdout))
+def scan_rust(binary, root, expected):
+    started = time.perf_counter()
+    run = subprocess.run([binary, root], capture_output=True, check=True, text=True, timeout=30)
+    process_ms = (time.perf_counter() - started) * 1000
+    result = json.loads(run.stdout)
+    if counts(result) != expected:
+        raise RuntimeError("Rust inventory disagreed with the known fixture")
+    scan_ms = result.get("elapsed_ms")
+    if type(scan_ms) not in (int, float) or not 0 < scan_ms <= 30_000:
+        raise RuntimeError("Rust inventory did not supply a valid scan time")
+    return scan_ms, process_ms
 
 
 def measure(scanner, root, expected):
@@ -81,7 +80,7 @@ def read_baseline(path):
     return report
 
 
-PROFILE = ("schema", "workload", "platform", "machine", "python", "modules", "files", "conflicts", "runs")
+PROFILE = ("schema", "engine", "workload", "platform", "machine", "python", "modules", "files", "conflicts", "runs")
 
 
 def compare_budget(current, previous, max_regression):
@@ -109,6 +108,7 @@ def compare_budget(current, previous, max_regression):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--binary", type=Path, default=DEFAULT_BINARY, help="release Rust inventory executable")
     parser.add_argument("--modules", type=int, default=20, choices=range(2, 65), metavar="2..64")
     parser.add_argument("--files-per-module", type=int, default=750, choices=range(2, 2001), metavar="2..2000")
     parser.add_argument("--runs", type=int, default=15, choices=range(3, 31), metavar="3..30")
@@ -121,10 +121,12 @@ def main():
     args = parser.parse_args()
     if not 0 <= args.max_p95_regression_percent <= 1000:
         parser.error("p95 regression threshold must be between 0 and 1000 percent")
-    scans = [("pathlib_reference", reference), ("inventory", optimized)]
+    binary = args.binary.resolve()
+    if not binary.is_file() or not os.access(binary, os.X_OK):
+        parser.error("Rust inventory is not built; see tools/module-inventory-rs/README.md")
+    timings = {"pathlib_reference": [], "inventory": []}
     if args.fresh_process:
-        scans.append(("fresh_process", fresh_process))
-    timings = {name: [] for name, _ in scans}
+        timings["fresh_process"] = []
     shared = max(1, args.files_per_module // 10)
     with tempfile.TemporaryDirectory(prefix="kagami-benchmark-") as temp:
         root = Path(temp)
@@ -137,13 +139,19 @@ def main():
                 (directory / name).touch()
         expected = args.modules, args.modules * args.files_per_module, shared
         # Warm both implementations, then alternate which one runs first.
-        for _, scanner in scans:
-            measure(scanner, root, expected)
-        for run in range(args.runs):
-            for name, scanner in scans[::1 if run % 2 == 0 else -1]:
-                timings[name].append(measure(scanner, root, expected))
+        measure(reference, root, expected)
+        scan_rust(binary, root, expected)
+        for index in range(args.runs):
+            if index % 2 == 0:
+                timings["pathlib_reference"].append(measure(reference, root, expected))
+            scan_ms, process_ms = scan_rust(binary, root, expected)
+            timings["inventory"].append(scan_ms)
+            if args.fresh_process:
+                timings["fresh_process"].append(process_ms)
+            if index % 2 != 0:
+                timings["pathlib_reference"].append(measure(reference, root, expected))
     report = dict(
-        schema=1, workload="synthetic_offline_inventory_v1",
+        schema=2, engine="rust", workload="synthetic_offline_inventory_v1",
         platform=platform.system(), machine=platform.machine(), python=platform.python_version(),
         modules=expected[0], files=expected[1], conflicts=expected[2], runs=args.runs,
         results={name: summarize(samples) for name, samples in timings.items()})

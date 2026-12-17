@@ -21,7 +21,7 @@ Open **Hosts → Protocol selection** to choose a backend. If a conflicting Host
 ## Diagnostics and recovery
 
 - **Status → Mount details:** Distinguishes conventional mount-table entries from Kasumi Next path mappings. A count of zero conventional mounts can be normal when Kasumi Next is handling the paths. See [reading mount diagnostics](./mount-diagnostics.md).
-- **Settings → Diagnose → Get full log:** Saves a timestamped TXT under Downloads with boot, kernel module, mount, Hosts, and DNS status, plus grouped daemon events. It excludes raw system logs, application names, and DNS queries. The screen shows the last export result and filename.
+- **Settings → Diagnose → Get full log:** Saves a timestamped TXT under Downloads with boot, kernel module, mount, Hosts, and DNS status, plus current-boot timing (when recorded), packaged source commits, grouped daemon events, and WebUI timing. Packaged commits do not identify the loaded kernel binary or prove that a Rust engine ran. The report excludes raw system logs, application names, and DNS queries. With **Disable diagnostic logging** on, new diagnostic collection is paused; existing logs and operational recovery state are kept. The screen shows the last export result and filename.
 - **Status → Offline reports:** Opens source-health, module inventory, and RRO preflight JSON locally. Compare two inventories to find new or resolved file-target overlaps. A partial scan cannot establish definitive target changes. RRO preflight does not install or activate an Android overlay.
 - **Settings → Configuration checkpoint:** Saves and compares a copy of `config.json`. Restoring a checkpoint does not change live mounts; reboot to use the restored settings. Module rules and runtime state are not part of the checkpoint.
 
@@ -64,9 +64,14 @@ The CI package checks validate ZIP structure, required files, metadata, and ARM6
 See also the [read-only update preview](./update-preview.md).
 
 ```sh
-python3 scripts/source-health.py
-python3 scripts/module-inventory.py ./copied-modules > inventory.json
-python3 scripts/rro-preflight.py ./AndroidManifest.xml > rro-report.json
+cargo run --locked --offline --release --manifest-path tools/source-health-rs/Cargo.toml -- --root .
+cargo build --locked --offline --release --manifest-path tools/module-inventory-rs/Cargo.toml
+tools/module-inventory-rs/target/release/kagami-module-inventory ./copied-modules > inventory.json
+cargo run --locked --release --manifest-path tools/rro-preflight-rs/Cargo.toml -- \
+  ./AndroidManifest.xml > rro-report.json
 ```
 
-The inventory scanner checks copied module trees for predicted target overlaps, not live mounts. RRO preflight expects a decoded XML manifest, not an APK. See the [offline diagnostics comparison and benchmark](./diagnostics-comparison.md).
+The source health command only reads an explicitly supplied checkout. The
+inventory scanner checks copied module trees for predicted target overlaps, not
+live mounts. RRO preflight expects a decoded XML manifest, not an APK. See the
+[offline diagnostics comparison and benchmark](./diagnostics-comparison.md).

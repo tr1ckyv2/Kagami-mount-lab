@@ -1,0 +1,9 @@
+[package]
+name = "kagami-rro-preflight"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.65"
+publish = false
+
+[dependencies]
+roxmltree = { git = "https://github.com/RazrFalcon/roxmltree.git", rev = "6dffb22cb4113a168928ca9a2eec3c2961820a98", default-features = false, features = ["std"] }

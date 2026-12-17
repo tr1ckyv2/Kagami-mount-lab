@@ -12,6 +12,13 @@ boot=$(cat "$bootfile")
 case "$boot" in ''|*[!a-f0-9-]*) exit 1 ;; esac
 [ "${#boot}" -eq 36 ] || exit 1
 
+helper=${0%/*}/bin/kagami-boot-inventory
+if [ "${KAGAMI_BOOT_INVENTORY_ENGINE:-legacy}" = rust ] &&
+    [ -f "$helper" ] && [ -x "$helper" ] && [ ! -L "$helper" ] &&
+    command -v timeout >/dev/null 2>&1; then
+    exec timeout -k 1 8 "$helper" "${1:-}" "$base" "$modules" "$boot"
+fi
+
 scan() {
     [ -d "$modules" ] && [ ! -L "$modules" ] && [ -r "$modules" ] && [ -x "$modules" ] || return 1
     count=0

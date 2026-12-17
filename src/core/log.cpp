@@ -1,6 +1,9 @@
 #include "core/log.hpp"
 #include "core/directory.hpp"
 #include "core/runtime.hpp"
+#if defined(KAGAMI_RUST_LOG_ROTATION)
+#include "core/rust_log_rotation.hpp"
+#endif
 
 #include <fcntl.h>
 #include <sys/file.h>
@@ -37,11 +40,13 @@ bool diagnostics_enabled() noexcept {
     struct stat st{};
     return lstat(marker.c_str(), &st) == 0 && S_ISREG(st.st_mode) && st.st_nlink == 1;
 }
+#if !defined(KAGAMI_RUST_LOG_ROTATION)
 struct Rotation {
     std::string boot;
     char phase = 'R';
     unsigned long long device = 0, inode = 0;
 };
+#endif
 bool write_all(int fd, const std::string& text) {
     size_t offset = 0;
     while (offset < text.size()) {
@@ -67,6 +72,25 @@ bool regular(int fd) {
     }
     return true;
 }
+#if defined(KAGAMI_RUST_LOG_ROTATION)
+bool prepare_locked(const std::string& path, const std::string& boot, std::string& error,
+                    Fd& ready) {
+    if (boot.empty() || boot.find_first_of(" \r\n\t") != std::string::npos) {
+        error = "boot identity unavailable";
+        errno = EINVAL;
+        return false;
+    }
+    int fd = -1;
+    const int result = kagami_prepare_diagnostic_log(mount::conflict_bytes(path),
+                                                     mount::conflict_bytes(boot), &fd);
+    if (result != 0) {
+        errno = result;
+        return false;
+    }
+    ready = Fd(fd);
+    return true;
+}
+#else
 bool save_rotation(const std::string& path, const Rotation& state) {
     std::string temporary = path + ".tmp.XXXXXX";
     const Fd file{mkostemp(temporary.data(), O_CLOEXEC)};
@@ -138,6 +162,7 @@ bool prepare_locked(const std::string& path, const std::string& boot, std::strin
     ready = std::move(file);
     return true;
 }
+#endif
 const char* name(Level level) {
     switch (level) {
     case Level::Debug:
@@ -212,9 +237,11 @@ bool prepare_boot_log(std::string& error, const std::string& boot_id) {
     const Fd lock{
         open((path.string() + ".lock").c_str(), O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0600)};
     Fd file;
-    if (lock.get() < 0 || !regular(lock.get()) || flock(lock.get(), LOCK_EX) != 0 ||
-        !prepare_locked(path.string(), boot_id.empty() ? runtime_boot_id() : boot_id, error,
-                        file)) {
+    const bool locked = lock.get() >= 0 && regular(lock.get()) && flock(lock.get(), LOCK_EX) == 0;
+    if (locked && !diagnostics_enabled())
+        return true;
+    if (!locked || !prepare_locked(path.string(), boot_id.empty() ? runtime_boot_id() : boot_id,
+                                   error, file)) {
         if (error.empty())
             error = "prepare " + path.string() + ": " + std::strerror(errno);
         return false;
@@ -236,15 +263,18 @@ void write(Level level, const std::string& component, const std::string& message
         const Fd lock{open((path.string() + ".lock").c_str(),
                            O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0600)};
         Fd file;
-        if (lock.get() < 0 || !regular(lock.get()) || flock(lock.get(), LOCK_EX) != 0 ||
-            !prepare_locked(path.string(), runtime_boot_id(), error, file)) {
+        const bool locked =
+            lock.get() >= 0 && regular(lock.get()) && flock(lock.get(), LOCK_EX) == 0;
+        if (locked && !enabled(level))
+            return;
+        if (!locked || !prepare_locked(path.string(), runtime_boot_id(), error, file)) {
             (void)std::fprintf(stderr, "[ERROR] [logging] %s: %s\n", path.c_str(),
                                std::strerror(errno));
             return;
         }
         const std::string line = timestamp() + " [" + name(level) + "] [" + clean(component) +
                                  "] " + clean(message) + "\n";
-        if (!write_all(file.get(), line))
+        if (enabled(level) && !write_all(file.get(), line))
             (void)std::fprintf(stderr, "[ERROR] [logging] append %s: %s\n", path.c_str(),
                                std::strerror(errno));
     }

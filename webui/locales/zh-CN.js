@@ -118,6 +118,7 @@ export default () => ({
   "diag.lastResult": "结果",
   "diag.lastFile": "报告文件",
   "diag.result.saved": "已保存到下载目录",
+  "diag.saveToDownloads": "保存到下载目录",
   "diag.result.failed": "导出失败",
   "diag.result.unverified": "未确认是否已导出",
   "diag.title": "诊断",

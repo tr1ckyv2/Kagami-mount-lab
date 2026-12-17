@@ -56,7 +56,35 @@ set(KAGAMI_SOURCES
     src/mount/storage.cpp
 )
 
+set(KAGAMI_RUST_CONFLICT_ARCHIVE "" CACHE FILEPATH
+    "Optional prebuilt Rust archive for the ordinary read-only conflict preview")
+option(KAGAMI_RUST_MODULE_METADATA "Use Rust for display metadata and module listing index" OFF)
+option(KAGAMI_RUST_PARTITION_DISCOVERY "Use Rust for read-only partition suggestions" OFF)
+option(KAGAMI_RUST_LOG_ROTATION "Use Rust for opt-in diagnostic log rotation" OFF)
+if((KAGAMI_RUST_MODULE_METADATA OR KAGAMI_RUST_PARTITION_DISCOVERY OR KAGAMI_RUST_LOG_ROTATION)
+   AND NOT KAGAMI_RUST_CONFLICT_ARCHIVE)
+    message(FATAL_ERROR "Optional Rust engines require KAGAMI_RUST_CONFLICT_ARCHIVE")
+endif()
 add_executable(kagamid ${KAGAMI_SOURCES})
+if(KAGAMI_RUST_CONFLICT_ARCHIVE)
+    if(NOT EXISTS "${KAGAMI_RUST_CONFLICT_ARCHIVE}")
+        message(FATAL_ERROR "KAGAMI_RUST_CONFLICT_ARCHIVE must point to an existing static library")
+    endif()
+    find_package(Threads REQUIRED)
+    target_compile_definitions(kagamid PRIVATE
+        KAGAMI_RUST_CONFLICT_SCAN=1 KAGAMI_RUST_STORAGE_SUMMARY=1 KAGAMI_RUST_CLEANUP_PREVIEW=1
+        KAGAMI_RUST_BOOT_TIMING=1 KAGAMI_RUST_BACKEND_PREVIEW=1)
+    if(KAGAMI_RUST_MODULE_METADATA)
+        target_compile_definitions(kagamid PRIVATE KAGAMI_RUST_MODULE_METADATA=1)
+    endif()
+    if(KAGAMI_RUST_PARTITION_DISCOVERY)
+        target_compile_definitions(kagamid PRIVATE KAGAMI_RUST_PARTITION_DISCOVERY=1)
+    endif()
+    if(KAGAMI_RUST_LOG_ROTATION)
+        target_compile_definitions(kagamid PRIVATE KAGAMI_RUST_LOG_ROTATION=1)
+    endif()
+    target_link_libraries(kagamid PRIVATE "${KAGAMI_RUST_CONFLICT_ARCHIVE}" Threads::Threads ${CMAKE_DL_LIBS} m)
+endif()
 kagami_production(kagamid)
 include(cmake/ClangTidy.cmake)
 kagami_enable_clang_tidy(kagamid)
@@ -242,8 +270,8 @@ if(ANDROID)
     endif()
 endif()
 
-# Keep readable sources separate from the self-contained distribution. Node
-# is only required when building the WebUI or a package that includes it.
+# Keep readable sources separate from the self-contained distribution. Node and Cargo
+# are only required when building the WebUI or a package that includes it.
 if(CMAKE_HOST_WIN32)
     find_program(KAGAMI_NPM_EXECUTABLE NAMES npm.cmd npm)
 else()
@@ -283,6 +311,8 @@ add_custom_target(package
     COMMAND ${CMAKE_COMMAND} "-DSOURCE_ROOT=${CMAKE_SOURCE_DIR}"
         "-DPACKAGE_ROOT=${KAGAMI_PACKAGE_DIR}" "-DINCLUDE_WEBUI=${KAGAMI_PACKAGE_WEBUI}"
         -P "${CMAKE_SOURCE_DIR}/cmake/StagePackageLicenses.cmake"
+    COMMAND ${CMAKE_COMMAND} "-DSOURCE_ROOT=${CMAKE_SOURCE_DIR}" "-DPACKAGE_ROOT=${KAGAMI_PACKAGE_DIR}"
+        -P "${CMAKE_SOURCE_DIR}/cmake/StagePackageRevision.cmake"
     COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:kagamid> ${KAGAMI_PACKAGE_DIR}/kagamid
     COMMAND ${CMAKE_COMMAND} -E chdir ${KAGAMI_PACKAGE_DIR} ${CMAKE_COMMAND} -E tar cf ${KAGAMI_PACKAGE_ZIP} --format=zip .
     DEPENDS kagamid ${KAGAMI_WEBUI_PACKAGE_DEPENDENCY}

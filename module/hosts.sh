@@ -56,7 +56,13 @@ conflict() {
     return 0
 }
 # A bare domain blocks ads. An explicit IPv4 address or ::1 maps a hostname.
-entries() {
+entries() (
+    helper=${0%/*}/bin/kagami-hosts-normalize
+    if [ "${KAGAMI_HOSTS_ENGINE:-legacy}" = rust ] &&
+        [ -f "$helper" ] && [ -x "$helper" ] && [ ! -L "$helper" ] &&
+        command -v timeout >/dev/null 2>&1; then
+        exec timeout -k 1 3 "$helper" --manual-entries-v1
+    fi
     LC_ALL=C awk '
         { sub(/\r$/, ""); if (!NF) next
           host=tolower($NF)
@@ -70,7 +76,7 @@ entries() {
           }
           if (!seen[ip " " host]++) print ip,host
         }'
-}
+)
 case "${1:-}" in
     inspect-domain|inspect-domain-why)
         [ "$#" -eq 2 ] || fail 'Enter a single domain.'
@@ -90,6 +96,13 @@ case "${1:-}" in
             echo not_ready
             exit 0
         fi
+        helper=${0%/*}/bin/kagami-hosts-normalize
+        rust_lookup=false
+        if [ "${KAGAMI_HOSTS_ENGINE:-legacy}" = rust ] &&
+            [ -f "$helper" ] && [ -x "$helper" ] && [ ! -L "$helper" ] &&
+            command -v timeout >/dev/null 2>&1; then
+            rust_lookup=true
+        fi
         if [ "$1" = inspect-domain-why ]; then
             marker=$run/hosts-evidence.current
             identity=$(stat -c '%i:%s:%Y' "$full") || fail "Hosts evidence unavailable."
@@ -104,6 +117,17 @@ case "${1:-}" in
             [ "$name" = ".hosts-evidence.${name##*.}" ] || fail "Invalid evidence directory."
             evidence=$run/$name
             [ -d "$evidence" ] && [ ! -L "$evidence" ] || fail "Hosts evidence unavailable."
+            evidence_unchanged() {
+                [ "$(stat -c '%i:%s:%Y' "$full")" = "$identity" ] &&
+                    [ "$(cat "$marker")" = "$boot $identity $name" ]
+            }
+            if "$rust_lookup"; then
+                report=$(timeout -k 1 12 "$helper" --inspect-domain-why-v1 "$domain" "$evidence") ||
+                    fail "Hosts evidence unavailable."
+                evidence_unchanged || { echo unverified; exit 0; }
+                printf '%s\n' "$report"
+                exit 0
+            fi
             stock_match=$(LC_ALL=C awk -v domain="$domain" '
                 !/^[ \t]*#/ && NF>=2 {
                     for(i=2;i<=NF;i++) {
@@ -137,8 +161,7 @@ case "${1:-}" in
                     ' "$@"
                 fi
             ) || fail "Hosts evidence unavailable."
-            [ "$(stat -c '%i:%s:%Y' "$full")" = "$identity" ] &&
-                [ "$(cat "$marker")" = "$boot $identity $name" ] || {
+            evidence_unchanged || {
                     echo unverified
                     exit 0
                 }
@@ -152,6 +175,9 @@ case "${1:-}" in
             [ -z "$stock_match" ] || echo stock
             [ -z "$source_matches" ] || printf '%s\n' "$source_matches"
             exit 0
+        fi
+        if "$rust_lookup"; then
+            exec timeout -k 1 12 "$helper" --inspect-domain-v1 "$domain" "$full"
         fi
         LC_ALL=C awk -v domain="$domain" '
           /^[ \t]*#/ || NF<2 { next }
@@ -328,29 +354,40 @@ case "${1:-}" in
                 : > "$evidence/$list"
             fi
         done
-        # POSIX pipelines only return the last command's status. Record
-        # producer success separately before publishing the assembled payload.
-        (sh "${0%/*}/hosts-feeds.sh" append "$evidence" && printf 'ok\n' > "$rows") |
-        awk -v base="$evidence" -v manual="$evidence/manual" -v counter="$rows.count" '
-            BEGIN {
-                while ((getline h < (base "/allow")) > 0) allow[h]=1
-                while ((getline h < (base "/deny")) > 0) deny[h]=1
-                for (h in deny) if (!(h in allow)) {print "0.0.0.0",h; blocked[h]=1; n++}
-            }
-            NF==2 {
-                h=$2
-                if (h in allow || h in deny) next
-                if (FILENAME==manual) custom[h]=1
-                else if (h in custom) next
-                print
-                if (($1=="0.0.0.0" || $1=="127.0.0.1" || $1=="::" || $1=="::1") && !(h in blocked)) {
-                    blocked[h]=1
-                    n++
+        helper=${0%/*}/bin/kagami-hosts-normalize
+        counter=$rows.count
+        if [ "${KAGAMI_HOSTS_ENGINE:-legacy}" = rust ] &&
+            [ -f "$helper" ] && [ -x "$helper" ] && [ ! -L "$helper" ] &&
+            command -v timeout >/dev/null 2>&1; then
+            counter=$evidence/count
+            sh "${0%/*}/hosts-feeds.sh" assemble "$evidence" >> "$tmp" ||
+                fail "Could not assemble Hosts rules."
+        else
+            # POSIX pipelines only return the last command's status. Record
+            # producer success separately before publishing the assembled payload.
+            (sh "${0%/*}/hosts-feeds.sh" append "$evidence" && printf 'ok\n' > "$rows") |
+            awk -v base="$evidence" -v manual="$evidence/manual" -v counter="$rows.count" '
+                BEGIN {
+                    while ((getline h < (base "/allow")) > 0) allow[h]=1
+                    while ((getline h < (base "/deny")) > 0) deny[h]=1
+                    for (h in deny) if (!(h in allow)) {print "0.0.0.0",h; blocked[h]=1; n++}
                 }
-            }
-            END {print n+0 > counter}
-        ' "$evidence/manual" - >> "$tmp"
-        [ "$(cat "$rows")" = ok ] || fail "Could not read cached blocklists."
+                NF==2 {
+                    h=$2
+                    if (h in allow || h in deny) next
+                    if (FILENAME==manual) custom[h]=1
+                    else if (h in custom) next
+                    print
+                    if (($1=="0.0.0.0" || $1=="127.0.0.1" || $1=="::" || $1=="::1") && !(h in blocked)) {
+                        blocked[h]=1
+                        n++
+                    }
+                }
+                END {print n+0 > counter}
+            ' "$evidence/manual" - >> "$tmp" || fail "Could not assemble Hosts rules."
+            [ "$(cat "$rows")" = ok ] || fail "Could not read cached blocklists."
+        fi
+        [ -f "$counter" ] && [ ! -L "$counter" ] || fail "Missing Hosts block count."
         chmod 0644 "$tmp"
         if [ -x /system/bin/chcon ]; then /system/bin/chcon u:object_r:system_file:s0 "$tmp"; fi
         cp "$evidence/stock" "$run/hosts.original"
@@ -358,7 +395,7 @@ case "${1:-}" in
         chmod 0600 "$evidence/full"
         mv -f "$evidence/full" "$run/hosts.full"
         mv -f "$tmp" "$dir/hosts"
-        mv "$rows.count" "$base/hosts.count"
+        mv "$counter" "$base/hosts.count"
         identity=$(stat -c '%i:%s:%Y' "$run/hosts.full") || fail "Could not identify prepared Hosts."
         printf '%s %s %s\n' "$boot" "$identity" "${evidence##*/}" > "$rows"
         published=$evidence

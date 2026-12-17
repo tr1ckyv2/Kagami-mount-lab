@@ -8,12 +8,18 @@ cache=$cache_root
 sources() {
     if [ -f "$base/hosts.sources" ]; then cat "$base/hosts.sources"; else cat "$defaults"; fi
 }
-valid_sources() {
+valid_sources() (
+    helper=${0%/*}/bin/kagami-hosts-normalize
+    if [ "${KAGAMI_HOSTS_ENGINE:-legacy}" = rust ] &&
+        [ -f "$helper" ] && [ -x "$helper" ] && [ ! -L "$helper" ] &&
+        command -v timeout >/dev/null 2>&1; then
+        exec timeout -k 1 3 "$helper" --source-urls-v1
+    fi
     LC_ALL=C awk 'NF {
         if (NR>16 || length($0)>2048 || $0 !~ /^https:\/\/[A-Za-z0-9.-]+\// || $0 ~ /[[:space:][:cntrl:]]/) exit 1
         if (!seen[$0]++) print
     }'
-}
+)
 key() { printf %s "$1" | sha256sum | cut -d " " -f1; }
 # The caller's shell holds the open file description. Android mksh can
 # close saved descriptors on exec, so pass each lock fd as stdin.
@@ -93,8 +99,21 @@ normalize() {
       }
     } END {if(!found) exit 42}'
 }
+hosts_http_rust_available() (
+    helper=${0%/*}/bin/kagami-hosts-normalize
+    [ "${KAGAMI_HOSTS_ENGINE:-legacy}" = rust ] &&
+        [ -f "$helper" ] && [ -x "$helper" ] && [ ! -L "$helper" ] &&
+        command -v timeout >/dev/null 2>&1
+)
+hosts_http_rust() {
+    timeout -k 1 3 "${0%/*}/bin/kagami-hosts-normalize" --http-cache-v1 "$@"
+}
 # Only store response validators safe to use in a later request header.
 response_validator() {
+    if hosts_http_rust_available; then
+        hosts_http_rust validator
+        return "$?"
+    fi
     LC_ALL=C awk '
         /^HTTP\// { etag=""; modified=""; next }
         {
@@ -130,6 +149,11 @@ fetch() {
     fi
 }
 download_failed() {
+    if hosts_http_rust_available && rust_reason=$(hosts_http_rust failure "$1"); then
+        case "$rust_reason" in
+            timeout|http|invalid|disk|network) reason=$rust_reason; return 1 ;;
+        esac
+    fi
     case "$1" in
         28) reason=timeout ;;
         22|47) reason=http ;;
@@ -139,13 +163,102 @@ download_failed() {
     esac
     return 1
 }
+# Run only the separately supplied module-relative helper. A nonzero
+# result never transfers ownership of the cache candidate to Rust.
+hosts_rust_candidate() (
+    helper=${0%/*}/bin/kagami-hosts-normalize
+    if [ ! -f "$helper" ] || [ ! -x "$helper" ] || [ -L "$helper" ] ||
+        ! command -v timeout >/dev/null 2>&1; then
+        exit 127
+    fi
+    rm -f "$2" || exit 1
+    ulimit -f 16384 || exit 1
+    timeout -k 1 "$3" "$helper" "$4" < "$1/raw" > "$2" 2>/dev/null
+)
+# Comparison mode never replaces the candidate produced by Awk and sort.
+hosts_rust_shadow() (
+    candidate=$1/rust-shadow.sorted
+    result=failed
+    if hosts_rust_candidate "$1" "$candidate" 10 --sorted; then
+        if cmp -s "$candidate" "$1/sorted"; then
+            result=match
+        elif [ "$?" -eq 1 ]; then
+            result=mismatch
+        fi
+    elif [ "$?" -eq 127 ] && [ ! -e "$candidate" ]; then
+        result=unavailable
+    fi
+    rm -f "$candidate" || :
+    printf 'Hosts Rust shadow: %s\n' "$result" >&2
+)
+stage_feed_rows() {
+    # Rollout is explicit and local to this invocation. On first rejection,
+    # stop trying Rust for this refresh and use the established transform.
+    if [ "${KAGAMI_HOSTS_ENGINE:-legacy}" = rust ] &&
+        [ "${hosts_rust_rejected:-0}" = 0 ]; then
+        if hosts_rust_candidate "$1" "$1/rust-primary.sorted" 3 --feed-sort-v1 &&
+            [ -s "$1/rust-primary.sorted" ] &&
+            mv -f "$1/rust-primary.sorted" "$1/sorted"; then
+            return 0
+        fi
+        hosts_rust_rejected=1
+        rm -f "$1/rust-primary.sorted" || :
+    fi
+    # Keep normalization independent so parse errors are not masked by sort.
+    (ulimit -f 131072 && normalize < "$1/raw" > "$1/rows") || return "$?"
+    (ulimit -f 131072 && LC_ALL=C sort -u "$1/rows" > "$1/sorted") || return 1
+    if [ "${KAGAMI_HOSTS_ENGINE:-legacy}" != rust ] &&
+        [ "${KAGAMI_HOSTS_RUST_SHADOW:-0}" = 1 ] &&
+        [ "${hosts_rust_shadowed:-0}" = 0 ]; then
+        hosts_rust_shadowed=1
+        hosts_rust_shadow "$1" || :
+    fi
+    return 0
+}
+exact_domains() (
+    helper=${0%/*}/bin/kagami-hosts-normalize
+    if [ "${KAGAMI_HOSTS_ENGINE:-legacy}" = rust ] &&
+        [ -f "$helper" ] && [ -x "$helper" ] && [ ! -L "$helper" ] &&
+        command -v timeout >/dev/null 2>&1; then
+        exec timeout -k 1 3 "$helper" --exact-domains-v1
+    fi
+    LC_ALL=C awk 'NF {
+            h=tolower($0); if(length(h)>253 || h !~ /[.]/ || h ~ /^[0-9.]+$/) exit 1
+            n=split(h,a,"[.]"); for(i=1;i<=n;i++) if(length(a[i])>63 || a[i]!~/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/) exit 1
+            if(!seen[h]++) print h
+        }'
+)
+conditional_response() {
+    if hosts_http_rust_available && rust_decision=$(hosts_http_rust conditional "$1"); then
+        case "$rust_decision" in
+            check-identity|retry|continue) printf "%s\n" "$rust_decision"; return 0 ;;
+        esac
+    fi
+    case "$1" in
+        304:0) echo check-identity ;;
+        3*:0) echo retry ;;
+        *) echo continue ;;
+    esac
+}
+same_feed_payload() {
+    if hosts_http_rust_available; then
+        if timeout -k 1 3 "${0%/*}/bin/kagami-hosts-normalize" --same-feed-v1 "$1" "$2" </dev/null; then
+            return 0
+        elif [ "$?" -eq 1 ]; then
+            return 1
+        fi
+    fi
+    cmp -s "$1" "$2"
+}
 refresh_source() {
     reason=disk
     source_url=$1; cached=$2; work=$3
     meta=$cached.validator
     validator=''
     identity=''
-    if [ -s "$cached" ] && [ -r "$meta" ] && identity=$(cache_identity "$cached"); then
+    # An old unmarked row set needs a fresh body, not only a 304.
+    if { ! "$rust_generation" || [ -f "$cached.sorted" ]; } &&
+        [ -s "$cached" ] && [ -r "$meta" ] && identity=$(cache_identity "$cached"); then
         {
             IFS= read -r saved_identity || saved_identity=''
             if [ "$identity" = "$saved_identity" ]; then
@@ -164,14 +277,14 @@ refresh_source() {
         # Do not forward a validator to any redirect destination. If the
         # source now redirects, retry the download without that header.
         result=$(ulimit -f 65536; fetch "$source_url" "$work/raw" "$work/headers" -H "$condition") || { download_failed "$?"; return 1; }
-        case "$result" in
-            304:0)
+        case "$(conditional_response "$result")" in
+            check-identity)
                 if [ -s "$cached" ] && [ "$(cache_identity "$cached")" = "$identity" ]; then
                     outcome=unchanged
                     return 0
                 fi
                 result='' ;;
-            3*:0) result='' ;;
+            retry) result='' ;;
         esac
     fi
     if [ -z "$result" ]; then
@@ -179,15 +292,11 @@ refresh_source() {
         result=$(ulimit -f 65536; fetch "$source_url" "$work/raw" "$work/headers" -L) || { download_failed "$?"; return 1; }
     fi
     case "$result" in 200:*) ;; *) reason=http; return 1 ;; esac
-    (ulimit -f 131072 && normalize < "$work/raw" > "$work/rows") || {
+    stage_feed_rows "$work" || {
         [ "$?" -ne 42 ] || reason=invalid
         return 1
     }
-    # New cache generations can be merged directly at boot. Check
-    # normalization independently so an upstream parse error is never masked
-    # by the success of sort.
-    (ulimit -f 131072 && LC_ALL=C sort -u "$work/rows" > "$work/sorted") || return 1
-    if [ -f "$cached" ] && cmp -s "$work/sorted" "$cached"; then
+    if [ -f "$cached" ] && same_feed_payload "$work/sorted" "$cached"; then
         outcome=unchanged
         identity=$(cache_identity "$cached") || identity=''
     else
@@ -208,6 +317,29 @@ refresh_source() {
         rm -f "$meta" || :
     fi
     return 0
+}
+hosts_generation_available() (
+    helper=${0%/*}/bin/kagami-hosts-generation
+    [ "${KAGAMI_HOSTS_ENGINE:-legacy}" = rust ] &&
+        [ -f "$helper" ] && [ -x "$helper" ] && [ ! -L "$helper" ] &&
+        command -v timeout >/dev/null 2>&1
+)
+read_source_health() {
+    case "$cache" in
+        "$cache_root") health_generation=legacy ;;
+        *) health_generation=${cache##*/} ;;
+    esac
+    if hosts_generation_available &&
+        health=$(timeout -k 1 3 "${0%/*}/bin/kagami-hosts-generation" read-health "$cache_root" "$health_generation" "${1##*/}" </dev/null); then
+        IFS=' ' read -r stamp checked succeeded outcome reason <<EOF
+$health
+EOF
+    else
+        stamp=0
+        if [ -s "$1" ]; then stamp=$(stat -c %Y "$1" 2>/dev/null || echo 0); fi
+        read_outcome "$1"
+        read_times "$1"
+    fi
 }
 read_outcome() {
     outcome=unknown
@@ -233,20 +365,29 @@ case "${1:-}" in
         open_snapshot || exit 1
         cat "$base/hosts.count" 2>/dev/null || echo unknown
         cat "$base/hosts.hours" 2>/dev/null || echo 24
+        if hosts_generation_available && [ -d "$cache_root" ]; then
+            case "$cache" in
+                "$cache_root") health_generation=legacy ;;
+                *) health_generation=${cache##*/} ;;
+            esac
+            if health_rows=$(
+                sources | while IFS= read -r url; do
+                    printf '%s %s\n' "$(key "$url")" "$url"
+                done | timeout -k 1 3 "${0%/*}/bin/kagami-hosts-generation" read-health-batch "$cache_root" "$health_generation" "${2:-}" 2>/dev/null
+            ); then
+                [ -z "$health_rows" ] || printf '%s\n' "$health_rows"
+                exit 0
+            fi
+        fi
         sources | while IFS= read -r url; do
             file=$cache/$(key "$url")
-            stamp=0
-            if [ -s "$file" ]; then stamp=$(stat -c %Y "$file" 2>/dev/null || echo 0); fi
+            read_source_health "$file"
             case "${2:-}" in
                 health-v3)
-                    read_outcome "$file"
-                    read_times "$file"
                     printf '%s %s %s %s %s %s\n' "$stamp" "$checked" "$succeeded" "$outcome" "$reason" "$url" ;;
                 health-v2)
-                    read_outcome "$file"
                     printf '%s %s %s %s\n' "$stamp" "$outcome" "$reason" "$url" ;;
                 health-v1)
-                    read_outcome "$file"
                     printf '%s %s %s\n' "$stamp" "$outcome" "$url" ;;
                 *) printf '%s %s\n' "$stamp" "$url" ;;
             esac
@@ -256,6 +397,9 @@ case "${1:-}" in
         mkdir -p "$base"
         tmp=$(mktemp "$base/.hours.XXXXXX"); echo "$2" > "$tmp"; mv "$tmp" "$base/hosts.hours" ;;
     worker)
+        if hosts_generation_available; then
+            exec "${0%/*}/bin/kagami-hosts-generation" worker "$base" "${0%/*}"
+        fi
         while [ -d "$base" ] && [ -d "${0%/*}" ] && [ ! -e "${0%/*}/disable" ] && [ ! -e "${0%/*}/remove" ]; do
             hours=$(cat "$base/hosts.hours" 2>/dev/null || echo 24)
             case "$hours" in 6|12|24|48|168)
@@ -282,11 +426,8 @@ case "${1:-}" in
         mkdir -p "$base"
         tmp=$(mktemp "$base/.domains.XXXXXX")
         trap 'rm -f "$tmp"' EXIT
-        printf '%s\n' "$2" | LC_ALL=C awk 'NF {
-            h=tolower($0); if(length(h)>253 || h !~ /[.]/ || h ~ /^[0-9.]+$/) exit 1
-            n=split(h,a,"[.]"); for(i=1;i<=n;i++) if(length(a[i])>63 || a[i]!~/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/) exit 1
-            if(!seen[h]++) print h
-        }' > "$tmp" || { echo "Enter one exact domain per line." >&2; exit 1; }
+        printf '%s\n' "$2" | exact_domains > "$tmp" ||
+            { echo "Enter one exact domain per line." >&2; exit 1; }
         mv "$tmp" "$file" ;;
     list) sources ;;
     save)
@@ -304,12 +445,21 @@ case "${1:-}" in
         fi
         current_generation || exit 1
         previous=$cache
+        generation_tool=${0%/*}/bin/kagami-hosts-generation
+        rust_generation=false
+        if hosts_generation_available; then
+            rust_generation=true
+        fi
         # Bound abandoned generations after process death even if the next
         # download fails. The writer lock is already held. If a reader is
         # taking a snapshot, wait until publication to collect the old tree.
         exec 8>"$cache_root/snapshot.lock"
         if feed_flock -x -n <&8; then
-            remove_unused_generations "${previous##*/}"
+            if "$rust_generation"; then
+                timeout -k 1 15 "$generation_tool" collect "$cache_root" || exit 1
+            else
+                remove_unused_generations "${previous##*/}"
+            fi
         fi
         exec 8>&-
         tmp=$(mktemp -d "$cache_root/.download.XXXXXX")
@@ -327,6 +477,8 @@ case "${1:-}" in
         fi
         next=$(mktemp -d "$cache_root/.gen.XXXXXX")
         failed=0
+        hosts_rust_shadowed=0
+        hosts_rust_rejected=0
         while IFS= read -r url; do
             hash=$(key "$url")
             [ "${#hash}" -eq 64 ] || exit 1
@@ -345,30 +497,62 @@ case "${1:-}" in
                 echo "Could not refresh Hosts source ($reason)" >&2
                 failed=1
             fi
-            printf '%s %s\n' "$outcome" "$reason" > "$tmp/outcome"
-            mv -f "$tmp/outcome" "$file.outcome"
-            read_times "$file"
-            checked=$(date +%s)
-            [ "$outcome" = failed ] || succeeded=$checked
-            printf '%s %s\n' "$checked" "$succeeded" > "$tmp/times"
-            mv -f "$tmp/times" "$file.times"
+            if "$rust_generation"; then
+                timeout -k 1 3 "$generation_tool" record-health "$cache_root" "${next##*/}" "$hash" "${tmp##*/}" "$outcome" "$reason" </dev/null || exit 1
+            else
+                printf '%s %s\n' "$outcome" "$reason" > "$tmp/outcome"
+                mv -f "$tmp/outcome" "$file.outcome"
+                read_times "$file"
+                checked=$(date +%s)
+                [ "$outcome" = failed ] || succeeded=$checked
+                printf '%s %s\n' "$checked" "$succeeded" > "$tmp/times"
+                mv -f "$tmp/times" "$file.times"
+            fi
         done < "$tmp/all"
         # Readers hold this only while collecting leaf data or hard links;
         # downloads never hold it. One rename commits the complete generation.
-        printf '%s\n' "${next##*/}" > "$tmp/current"
+        if "$rust_generation"; then
+            generation=${next##*/}
+            if [ "$failed" -ne 0 ]; then
+                migration=$(timeout -k 1 3 "$generation_tool" guard-migration "$cache_root" "$generation" </dev/null) || exit 1
+                case "$migration" in
+                    retain) echo 'Keeping the old Hosts cache until a complete refresh succeeds.' >&2; exit 1 ;;
+                    publish) ;;
+                    *) exit 1 ;;
+                esac
+            fi
+            # Sync immutable leaf data outside the reader lock.
+            timeout -k 1 30 "$generation_tool" stage "$cache_root" "$generation" || exit 1
+        else
+            printf '%s\n' "${next##*/}" > "$tmp/current"
+        fi
         exec 8>"$cache_root/snapshot.lock"
         feed_flock -x -n <&8 || { echo 'Hosts snapshot is busy.' >&2; exit 75; }
-        # The signal handler must not delete a directory once a pointer may
-        # refer to it. A crash before publish can only leave an unused cache.
+        # Disarm before the helper/rename: an interrupted helper may already
+        # have switched the reader pointer to the new directory.
         next=''
-        mv -f "$tmp/current" "$cache_root/current"
-        # Remove stale generations (including an abandoned, unpublished one).
-        IFS= read -r published < "$cache_root/current"
-        remove_unused_generations "$published"
+        if "$rust_generation"; then
+            timeout -k 1 15 "$generation_tool" publish "$cache_root" "$generation" || exit 1
+            timeout -k 1 15 "$generation_tool" collect "$cache_root" ||
+                echo 'Hosts cache cleanup deferred.' >&2
+        else
+            mv -f "$tmp/current" "$cache_root/current"
+            IFS= read -r published < "$cache_root/current"
+            remove_unused_generations "$published"
+        fi
         exit "$failed" ;;
-    append)
-        [ -d "$cache_root" ] || exit 0
+    append|assemble)
+        action=$1
         output=${2:-}
+        if [ "$action" = assemble ]; then
+            [ "$#" -eq 2 ] && [ -n "$output" ] || exit 2
+            helper=${0%/*}/bin/kagami-hosts-normalize
+            [ "${KAGAMI_HOSTS_ENGINE:-legacy}" = rust ] &&
+                [ -f "$helper" ] && [ -x "$helper" ] && [ ! -L "$helper" ] &&
+                command -v timeout >/dev/null 2>&1 || exit 2
+        elif [ ! -d "$cache_root" ]; then
+            exit 0
+        fi
         if [ -n "$output" ]; then
             # The prepare path passes an existing, private boot staging
             # directory. Never allow the privileged helper to write to an
@@ -378,6 +562,9 @@ case "${1:-}" in
             [ "$output" = "$base/run/.hosts-evidence.$suffix" ] || exit 2
             case "$suffix" in ''|*[!a-zA-Z0-9]*) exit 2 ;; esac
             [ -d "$output" ] && [ ! -L "$output" ] || exit 2
+            if [ "$action" = assemble ] && [ ! -d "$cache_root" ]; then
+                exec timeout -k 1 15 "$helper" --prepare-hosts-v1 "$output" "$output/count" < /dev/null
+            fi
             tmp=$output/feeds
             mkdir "$tmp"
         else
@@ -409,13 +596,37 @@ case "${1:-}" in
             fi
         done < "$tmp/list"
         exec 8>&-
-        [ "$#" -gt 0 ] || exit 0
-        if "$merge" && [ "$#" -eq 1 ]; then
-            cat "$1"
-        elif "$merge" && LC_ALL=C sort -m -u /dev/null >/dev/null 2>&1; then
-            LC_ALL=C sort -m -u "$@"
+        stream_snapshot() {
+            [ "$#" -gt 0 ] || return 0
+            if "$merge" && [ "$#" -eq 1 ]; then
+                cat "$1"
+            elif "$merge" && LC_ALL=C sort -m -u /dev/null >/dev/null 2>&1; then
+                LC_ALL=C sort -m -u "$@"
+            else
+                LC_ALL=C sort -u "$@"
+            fi
+        }
+        if [ "$action" = append ]; then
+            stream_snapshot "$@"
+        elif "$merge" && [ "$#" -gt 0 ]; then
+            # Merge, deduplicate and apply policy in one process. Rust checks
+            # the sorted-marker assumption before the parent can publish.
+            exec timeout -k 1 15 "$helper" --prepare-sorted-hosts-v1 "$output" "$output/count" "$@"
         else
-            LC_ALL=C sort -u "$@"
+            # Sort unmarked snapshots by raw C-locale record order in Rust.
+            # The helper's budget result guarantees nothing was written yet.
+            if [ "$#" -gt 0 ] && [ "$#" -le 32 ]; then
+                if timeout -k 1 15 "$helper" --prepare-legacy-hosts-v1 "$output" "$output/count" "$@" </dev/null; then
+                    exit 0
+                else
+                    [ "$?" -eq 42 ] || exit 1
+                fi
+            fi
+            # Over-budget inputs retain the established external-sort path.
+            (stream_snapshot "$@" && : > "$tmp/producer-ok") |
+                timeout -k 1 15 "$helper" --prepare-hosts-v1 "$output" "$output/count" || exit 1
+            [ -f "$tmp/producer-ok" ] || exit 1
+            rm -f "$tmp/producer-ok"
         fi ;;
     *) exit 2 ;;
 esac
