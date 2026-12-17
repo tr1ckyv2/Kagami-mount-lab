@@ -4,7 +4,7 @@ import { trace, noteInteraction, observeFrames, suspendTrace, setSessionLogging,
 import { cardClass } from './diagnostic-classes.js';
 import { moduleFilters, savedViews, saveView, viewSettings } from './module-views.js';
 import { projectGuide, readLocalHelp } from './offline-help.js';
-import { renderModuleList, renderDiagnosticSwitch } from './render-islands.js';
+import { renderModuleList } from './render-islands.js';
 import { patchLogSearch } from './log-view.js';
 import { checkUpdates } from './updates.js';
 // Kagami interface, adapted from YukiZygisk and KOWX712/ksu-webui-demo.
@@ -220,7 +220,6 @@ function render() {
     else if (!renderNativePrimary(content, state) && !renderNativeSubpage(content, state)) patchHtml(content, renderPage(state, true), true);
     if (!state.route.view) {
       if (state.route.tab === 'modules') renderModuleList(document.getElementById('module-results'), moduleResultView(state));
-      else if (state.route.tab === 'settings') renderDiagnosticSwitch(content.querySelector('[data-webui-island="diagnostic-pause"]'), state);
     }
     trace('render', 'ok', renderStart);
   } catch {
@@ -538,11 +537,10 @@ function showHelpText(text) {
   });
 }
 function showProjectGuide() {
-  const body = projectGuide.map(({ title, entries }) => `<details class="disclosure quick-guide-group" name="quick-guide">
-    <summary><span>${e(title)}</span>${icon('chevron-down')}</summary>
-    <dl>${entries.map(([label, explanation]) => `<div><dt>${e(label)}</dt><dd>${e(explanation)}</dd></div>`).join('')}</dl>
-  </details>`).join('');
-  showDialog({ logClass: 'module-filter', title: t('newUx.openProjectHelp'), body: `<div class="quick-guide">${body}</div>`,
+  const body = litDialog(html`<div class="quick-guide">${projectGuide.map(({ title, entries }) => html`<details class="disclosure quick-guide-group" name="quick-guide">
+    <summary><span>${title}</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="./assets/icons.svg#chevron-down"></use></svg></summary>
+    <dl>${entries.map(([label, explanation]) => html`<div><dt>${label}</dt><dd>${explanation}</dd></div>`)}</dl></details>`)}</div>`);
+  showDialog({ logClass: 'module-filter', title: t('newUx.openProjectHelp'), body,
     confirm: t('ui.close'), submit: () => true });
 }
 function editAccessibilityAppearance() {
@@ -551,9 +549,9 @@ function editAccessibilityAppearance() {
     ['motion', 'newUx.motion', state.reducedMotion],
   ];
   showDialog({ logClass: 'theme', title: t('newUx.accessibility'),
-    body: toggles.map(([name, key, checked]) =>
-      `<label class="radio-option"><span class="row-copy"><strong>${e(t(key))}</strong></span><input name="${name}" type="checkbox" ${checked ? 'checked' : ''}></label>`).join('') +
-      `<p class="appearance-contrast-sample" data-sample-high="${state.contrast ? 'on' : 'off'}">${e(t('newUx.contrastSample'))}</p>`,
+    body: litDialog(html`${toggles.map(([name, key, checked]) => html`<label class="radio-option"><span class="row-copy">
+      <strong>${t(key)}</strong></span><input name=${name} type="checkbox" .checked=${Boolean(checked)}></label>`)}
+      <p class="appearance-contrast-sample" data-sample-high=${state.contrast ? 'on' : 'off'}>${t('newUx.contrastSample')}</p>`),
     async submit(form) {
       state.contrast = form.has('contrast');
       state.reducedMotion = form.has('motion');
@@ -565,7 +563,7 @@ function editAccessibilityAppearance() {
     },
   });
 }
-const litStorageFields = new Set(['fs_type', 'moduledir', 'work_dir', 'mirror_dir', 'mirror_img', 'mirror_img_size_mb', 'mountsource']);
+const litStorageFields = new Set(['mount_backend', 'fs_type', 'moduledir', 'work_dir', 'mirror_dir', 'mirror_img', 'mirror_img_size_mb', 'mountsource']);
 function editConfig(key) {
   const field = FIELDS[key];
   if (!field || !configReady(state)) return;
@@ -1035,9 +1033,9 @@ async function handleAction(target) {
   if (action === 'workspace-create') {
     if (!state.resources.workspaces.ready || state.resources.workspaces.error) return;
     showDialog({ logClass: 'workspace-create', title: 'Create Android workspace',
-      body: '<p>Creates a separate Android user. The owner profile and its data are not changed.</p>' +
-        textField('Workspace name', '', { name: 'alias', placeholder: 'qa-clean' }) +
-        textField('Installed package', '', { name: 'package', placeholder: 'com.example.app' }),
+      body: litDialog(html`<p>Creates a separate Android user. The owner profile and its data are not changed.</p>
+        ${textInput('Workspace name', '', { name: 'alias', placeholder: 'qa-clean' })}
+        ${textInput('Installed package', '', { name: 'package', placeholder: 'com.example.app' })}`),
       submit(form) {
         return runMutation('workspace:create', () => api.workspaceAction('create', form.get('alias'), form.get('package')), { reload: ['workspaces', 'workspaceFixture'] });
       } });
@@ -1053,8 +1051,8 @@ async function handleAction(target) {
     const run = value => runMutation('workspace:' + verb, () => api.workspaceAction(verb, alias, value), { reload: ['workspaces', 'workspaceFixture'] });
     if (verb === 'fixture') {
       showDialog({ logClass: 'workspace-fixture', title: 'Stage public fixture',
-        body: '<p>Kasumi Next publishes the preset at the next boot. This file is not private to the Android user.</p>' +
-          radioOptions([{ value: 'off', label: 'Off' }, { value: 'empty', label: 'Empty test fixture' }, { value: 'sample', label: 'Sample test fixture' }], item.fixture),
+        body: litDialog(html`<p>Kasumi Next publishes the preset at the next boot. This file is not private to the Android user.</p>
+          ${radioFields([{ value: 'off', label: 'Off' }, { value: 'empty', label: 'Empty test fixture' }, { value: 'sample', label: 'Sample test fixture' }], item.fixture)}`),
         confirm: 'Stage for next boot', submit(form) { return run(form.get('value')); } });
       return;
     }
@@ -1062,10 +1060,10 @@ async function handleAction(target) {
     const remove = verb === 'remove';
     showDialog({ logClass: remove ? 'workspace-remove' : 'workspace-launch',
       title: remove ? 'Delete Android workspace' : verb === 'select' ? 'Switch Android user' : 'Switch Android user and launch',
-      body: remove
-        ? `<p>This deletes Android user ${e(item.user_id)} and all data in that user, not just ${e(item.package)}. The owner profile is not removed.</p><p>Type <strong>${e(alias)}</strong> to confirm.</p>` +
-          textField('Workspace name', '', { name: 'confirmation' })
-        : `<p>Android will switch to user ${e(item.user_id)}${verb === 'launch' ? ' to open ' + e(item.package) : ''}. Use the system user switcher to return to the owner.</p>`,
+      body: litDialog(remove
+        ? html`<p>This deletes Android user ${item.user_id} and all data in that user, not just ${item.package}. The owner profile is not removed.</p>
+          <p>Type <strong>${alias}</strong> to confirm.</p>${textInput('Workspace name', '', { name: 'confirmation' })}`
+        : html`<p>Android will switch to user ${item.user_id}${verb === 'launch' ? ' to open ' + item.package : ''}. Use the system user switcher to return to the owner.</p>`),
       confirm: remove ? 'Delete Android user' : verb === 'select' ? 'Switch user' : 'Switch and launch',
       submit(form) {
         if (remove && form.get('confirmation') !== alias) throw new Error('Workspace name does not match.');
@@ -1281,8 +1279,9 @@ async function handleAction(target) {
   }
   if (action === 'checkpoint-create') {
     if (!configReady(state)) throw new Error(t('ui.saveBlocked'));
-    confirmAction('checkpoint-create', t('ui.checkpointCreate'), t('ui.checkpointCreateDesc'), 'config:checkpoint',
-      () => api.createCheckpoint(), { reload: ['config'] });
+    showDialog({ logClass: 'checkpoint-create', title: t('ui.checkpointCreate'),
+      body: litDialog(html`<p>${t('ui.checkpointCreateDesc')}</p>`), confirm: t('common.confirm'),
+      submit: () => runMutation('config:checkpoint', () => api.createCheckpoint(), { reload: ['config'] }) });
     return;
   }
   if (action === 'checkpoint-restore') {
@@ -1295,9 +1294,9 @@ async function handleAction(target) {
     if (!status.available) throw new Error(t('ui.checkpointMissing'));
     if (!status.changed_keys.length) throw new Error(t('ui.checkpointNoChanges'));
     showDialog({ logClass: 'checkpoint-restore', title: t('ui.checkpointRestore'), confirm: t('common.confirm'),
-      body: `<p>${e(t('ui.checkpointDiff'))}</p><ul>${status.changes ? status.changes.map(change =>
-        `<li class="checkpoint-change"><strong>${e(change.key)}</strong><code>${e(change.current ?? t('ui.absent'))} → ${e(change.saved ?? t('ui.absent'))}</code></li>`).join('') :
-        status.changed_keys.map(key => `<li><code>${e(key)}</code></li>`).join('')}</ul><p>${e(t('ui.checkpointRestoreDesc'))}</p>`,
+      body: litDialog(html`<p>${t('ui.checkpointDiff')}</p><ul>${status.changes ? status.changes.map(change =>
+        html`<li class="checkpoint-change"><strong>${change.key}</strong><code>${change.current ?? t('ui.absent')} → ${change.saved ?? t('ui.absent')}</code></li>`) :
+        status.changed_keys.map(key => html`<li><code>${key}</code></li>`)}</ul><p>${t('ui.checkpointRestoreDesc')}</p>`),
       submit: () => runMutation('config:restore-checkpoint', async () => {
         const fresh = await api.inspectCheckpoint();
         if (!fresh.available || fresh.revision !== status.revision)

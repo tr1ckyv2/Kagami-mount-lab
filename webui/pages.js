@@ -541,18 +541,23 @@ function hostsPage(s, islands) {
           : t('ui.nextBoot'))}</p>`) +
       (note ? `<p class="hosts-note">${e(note)}</p>` : '') + dnsRouting(s));
 }
-function diagnosticHistory(record) {
+export function diagnosticHistoryRows(record) {
   if (!record || !['saved', 'failed', 'unverified'].includes(record.result) ||
-      typeof record.at !== 'string' || !Number.isFinite(Date.parse(record.at))) return '';
+      typeof record.at !== 'string' || !Number.isFinite(Date.parse(record.at))) return [];
   const date = new Date(record.at).toLocaleString();
   const file = typeof record.file === 'string' && /^kagami-diagnostics-\d{8}-\d{6}-[A-Za-z0-9]{6}\.txt$/.test(record.file)
     ? record.file : '';
-  return info([
+  return [
     [t('diag.lastAttempt'), date],
     [t('diag.lastResult'), t('diag.result.' + record.result)],
     ...(record.result === 'saved' && file ? [[t('diag.lastFile'), file, true]] : []),
-  ]);
+  ];
 }
+function diagnosticHistory(record) {
+  const rows = diagnosticHistoryRows(record);
+  return rows.length ? info(rows) : '';
+}
+
 function settingsPage(s, islands) {
   const diagnosticPause = islands ? '<label class="list-row" data-key="diagnostic-pause" data-webui-island="diagnostic-pause"></label>' : `<label class="list-row" data-key="diagnostic-pause">
     <span class="row-symbol">${icon('logs')}</span>

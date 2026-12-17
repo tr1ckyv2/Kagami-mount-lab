@@ -597,6 +597,43 @@ try {
       }
     }, { touch: true });
 
+    await runCase(project, "settings-guard-preserves-unrelated-open-panels", async page => {
+      await navigate(page, "settings");
+      await reveal(page, "settings-advanced");
+      await reveal(page, "logging-settings");
+      const background = page.locator('[data-key="background"]');
+      await background.locator("summary").click();
+      await background.locator(".gallery button").first().waitFor();
+      await page.evaluate(() => {
+        const background = document.querySelector('[data-key="background"]');
+        window.settingsSavedGallery = background.querySelector(".gallery button");
+        window.settingsSavedLogging = document.querySelector('[data-key="logging-settings"]');
+        window.settingsGalleryMutations = 0;
+        const observer = new MutationObserver(records => { window.settingsGalleryMutations += records.length; });
+        observer.observe(background.querySelector(".gallery"), { subtree: true, childList: true, attributes: true, characterData: true });
+        const descriptor = Object.getOwnPropertyDescriptor(Element.prototype, "innerHTML");
+        window.settingsTemplateNodes = 0;
+        Object.defineProperty(Element.prototype, "innerHTML", { ...descriptor, set(value) {
+          descriptor.set.call(this, value);
+          if (this instanceof HTMLTemplateElement) window.settingsTemplateNodes += this.content.querySelectorAll("*").length;
+        }});
+      });
+      const toggle = page.locator('md-switch[data-field="debug"]');
+      await toggle.click();
+      await page.waitForFunction(() => window.__kagamiFixture.config.debug === true);
+      await page.locator('[data-key="save-config:debug"]').getByText("Saved and applied", { exact: true }).waitFor();
+      const evidence = await page.evaluate(() => ({
+        nodes: window.settingsTemplateNodes,
+        mutations: window.settingsGalleryMutations,
+        sameGallery: window.settingsSavedGallery === document.querySelector('[data-key="background"] .gallery button'),
+        sameLogging: window.settingsSavedLogging === document.querySelector('[data-key="logging-settings"]'),
+        open: document.querySelector('[data-key="background"]').open && window.settingsSavedLogging.open,
+      }));
+      console.log("SETTINGS GUARD", project, JSON.stringify(evidence));
+      const { nodes, ...stable } = evidence;
+      assert.ok(nodes <= 2, "Only a small status template may be parsed");
+      assert.deepEqual(stable, { mutations: 0, sameGallery: true, sameLogging: true, open: true });
+    });
     await runCase(project, "settings-layering-is-readable-at-mobile-widths", async page => {
       await navigate(page, "settings");
       const preferences = page.locator('[data-key="preferences"] > .row-list');

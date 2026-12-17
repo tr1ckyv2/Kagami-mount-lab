@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { html, live, render, repeat, unsafeHTML } from './assets/material.js';
-import { t } from './ui.js';
+import { html, render, repeat, unsafeHTML } from './assets/material.js';
 
 const pictogram = (name, css = 'icon') => html`<svg class=${css} viewBox="0 0 24 24" aria-hidden="true"><use href=${'./assets/icons.svg#' + name}></use></svg>`;
 const chip = (text, tone = 'muted') => html`<span class=${'badge ' + tone}>${text}</span>`;
@@ -21,12 +20,4 @@ export function renderModuleList(element, view) {
   render(html`<p class="supporting" role="status">${view.heading}</p>${view.rows.length
     ? html`<div class="row-list">${repeat(view.rows, (row, index) => unique ? row.id : index, moduleRow)}</div>`
     : html`<div class="empty-state">${pictogram('boxes')}<p>${view.emptyLabel}</p></div>`}`, element);
-}
-
-export function renderDiagnosticSwitch(element, state) {
-  const disabled = state.preview || !state.diagnosticReady || state.diagnosticBusy || state.diagnosticExport;
-  render(html`<span class="row-symbol">${pictogram('logs')}</span><span class="row-copy"><strong
-    id="diag-pause-label">${t('diag.pauseLogs')}</strong><small id="diag-pause-hint">${t('diag.pauseHint')}</small></span>
-    <md-switch data-ui-diagnostic-pause aria-labelledby="diag-pause-label" aria-describedby="diag-pause-hint"
-      .selected=${live(!state.diagnosticOptIn)} ?disabled=${disabled}></md-switch>`, element);
 }

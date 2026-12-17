@@ -291,3 +291,13 @@ evaluation; changed values update without replacing the card or closing
 its disclosure. The earlier morphdom storage adapter is retired, so the
 unused runtime and license entry are removed. In Chromium, the existing
 Status telemetry fixture now parses zero template nodes during refresh.
+
+### Settings, appearance and Android QA
+
+Settings and the Android workspaces view now render their cards directly
+with Lit. Storage, Partitions and About already use the native subpage
+renderer. In the spirit of morphdom's unchanged-child short circuit, Lit
+guards the wallpaper gallery and the diagnostic export summary using only
+their own dependencies. Debug logging saves leave the gallery and open
+disclosures in place. The accessibility, checkpoint review, quick guide
+and QA forms use Lit without changing their save handlers or validation.

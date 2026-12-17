@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: MIT
 import { guard, html, live, nothing, render, repeat } from './assets/material.js';
 import { t, modeLabel, getLanguage } from './ui.js';
-import { FIELDS, configReady, configValue, logResultView, moduleFilterLabel, hostsPageModel, statusPageModel } from './pages.js';
+import { FIELDS, configReady, configValue, logResultView, moduleFilterLabel, hostsPageModel, statusPageModel, diagnosticHistoryRows } from './pages.js';
 import { patchLogSearch } from './log-view.js';
 import { projectLinks, releaseLink } from './about-links.js';
 import { buildNumber } from './updates.js';
 import { bootReport } from './boot-report.js';
+import { gallery } from './background.js';
+import { LANGUAGE_OPTIONS } from './i18n.js';
+import { workspaceStateLabels } from './workspaces.js';
 
 const glyph = (name, extra = '', slot = nothing) => html`<svg class=${'icon' + (extra ? ' ' + extra : '')} viewBox="0 0 24 24"
   aria-hidden="true" slot=${slot}><use href=${'./assets/icons.svg#' + name}></use></svg>`;
@@ -62,22 +65,10 @@ export function litDialog(template) {
 }
 
 function storage(s) {
-  const controls = keys => html`<div class="setting-list">${keys.map(key => {
-    const f = FIELDS[key];
-    const value = configValue(s, key);
-    const disabled = !configReady(s) || s.mutations['config:' + key]?.phase === 'saving';
-    const subtitle = f.choices ? t(f.choices.find(([id]) => id === value)?.[1] ?? String(value ?? 'ui.unknown')) : String(value ?? '');
-    return html`<div class="setting-item" data-key=${'field-' + key}>${f.type === 'switch'
-      ? html`<label class=${disabled ? 'setting-row disabled' : 'setting-row'}>${inputLabel(f.icon,
-        html`<strong id=${'label-' + key}>${t(f.title)}</strong>`)}<md-switch data-field=${key} aria-labelledby=${'label-' + key}
-          .selected=${live(Boolean(value))} ?disabled=${disabled}></md-switch></label>`
-      : html`<button type="button" class="list-row" data-action="config-edit" data-field=${key} ?disabled=${disabled}>${inputLabel(f.icon,
-        html`<strong>${t(f.title)}</strong><small>${subtitle || t('ui.default')}</small>`)}${glyph('chevron-right', 'chevron')}<md-ripple></md-ripple></button>`}
-      ${mutation(s, 'config:' + key)}</div>`;
-  })}</div>`;
   return html`${resourceState(s, 'config')}${notice(t('ui.nextBoot'))}
-    ${section('filesystems', t('config.fsType'), controls(['fs_type', 'overlay_writable']))}
-    ${section('paths', t('ui.storage'), controls(['moduledir', 'work_dir', 'mirror_dir', 'mirror_img', 'mirror_img_size_mb', 'mountsource']))}`;
+    ${section('filesystems', t('config.fsType'), ordinarySettings(s, ['fs_type', 'overlay_writable']))}
+    ${section('paths', t('ui.storage'), ordinarySettings(s,
+      ['moduledir', 'work_dir', 'mirror_dir', 'mirror_img', 'mirror_img_size_mb', 'mountsource']))}`;
 }
 function partitions(s) {
   const names = s.resources.config.data?.partitions || [];
@@ -148,7 +139,7 @@ function about(s) {
       <p class="supporting">KernelSU · WebUI X · Kasumi · Magisk · KernelPatch · susfs4ksu · meta-hybrid_mount · meta-magic_mount</p>
       <p class="supporting"><strong>Interface libraries:</strong> Material Web · Lucide</p>`)}`;
 }
-const views = { storage, partitions, logs, about };
+const views = { storage, partitions, logs, about, workspaces };
 export function hasNativeSubpage(view) { return Object.hasOwn(views, view); }
 export function renderNativeError(element) {
   render(notice(t('ui.readFailed'), nothing, true, textButton('retry-render', t('ui.retry'))), element);
@@ -303,10 +294,107 @@ function status(s) {
       actionRow('open-view', t('nav.logs'), 'logs', { view: 'logs', key: 'link-logs', subtitle: t('logs.systemLog') }),
       actionRow('open-view', t('offline.title'), 'logs', { view: 'offline-report', key: 'link-offline-report', subtitle: t('offline.description') })]))}`;
 }
-const primary = { status, hosts };
+const primary = { status, hosts, settings };
 export function hasNativePrimary(tab) { return Object.hasOwn(primary, tab); }
 export function renderNativePrimary(root, state) {
   if (state.route.view || !hasNativePrimary(state.route.tab)) return false;
   render(primary[state.route.tab](state), root);
   return true;
+}
+
+function ordinarySettings(s, keys) {
+  return html`<div class="setting-list">${keys.map(key => {
+    const field = FIELDS[key];
+    const value = configValue(s, key);
+    const disabled = !configReady(s) || s.mutations['config:' + key]?.phase === 'saving';
+    const heading = t(field.title);
+    const summary = field.type === 'mode' ? modeLabel(value) : field.choices
+      ? t(field.choices.find(([id]) => id === value)?.[1] ?? String(value ?? 'ui.unknown')) : String(value ?? '');
+    return html`<div class="setting-item" data-key=${'field-' + key}>${field.type === 'switch'
+      ? html`<label class=${disabled ? 'setting-row disabled' : 'setting-row'}>${inputLabel(field.icon,
+        html`<strong id=${'label-' + key}>${heading}</strong>`)}<md-switch data-field=${key} aria-labelledby=${'label-' + key}
+        .selected=${live(Boolean(value))} ?disabled=${disabled}></md-switch></label>`
+      : html`<button class="list-row" type="button" data-action="config-edit" data-field=${key} ?disabled=${disabled}>
+        ${inputLabel(field.icon, html`<strong>${heading}</strong><small>${summary || t('ui.default')}</small>`)}${glyph('chevron-right', 'chevron')}<md-ripple></md-ripple></button>`}
+      ${mutation(s, 'config:' + key)}</div>`;
+  })}</div>`;
+}
+
+function settings(s) {
+  const locale = getLanguage();
+  const blocked = s.preview || !s.diagnosticReady || s.diagnosticBusy || s.diagnosticExport;
+  const exportLabel = t(s.diagnosticExport ? 'diag.exporting' : s.diagnosticOptIn ? 'diag.downloads' : 'diag.loggingPaused');
+  const backgroundStatus = s.backgroundBusy ? t('appearance.loading')
+    : s.backgroundName || (s.backgroundSet ? t('appearance.backgroundStored') : 'Dusk Basin');
+  const last = s.diagnosticLast;
+  const warmingGallery = guard([locale, s.backgroundName, Boolean(s.backgroundBusy)], () => html`<div class="gallery">
+    <strong>${t('appearance.wallpapers')}</strong><small>${t('appearance.wallpapersHint')}</small>
+    <div>${repeat(gallery, name => name, name => html`<button type="button" data-action="gallery" data-name=${name}
+      aria-pressed=${String(s.backgroundName === name)} ?disabled=${Boolean(s.backgroundBusy)}>${name}</button>`)}</div></div>`);
+  const background = html`<details class="background-options" data-key="background"><summary class="background-copy">
+    <span class="background-swatch" aria-hidden="true"></span><span class="row-copy"><strong>${t('appearance.backgroundImage')}</strong>
+    <small role="status">${backgroundStatus}</small>${s.backgroundError
+      ? html`<small role="alert" class="field-error">${s.backgroundError}</small>` : nothing}</span>${glyph('chevron-down')}</summary>
+    <p class="supporting">${t('appearance.backgroundLimits')}</p>${warmingGallery}<div class="background-buttons">
+    ${tonalButton('choose-background', t(s.backgroundSet ? 'appearance.changeImage' : 'appearance.chooseImage'), s.backgroundBusy)}
+    ${s.backgroundSet || s.backgroundError ? textButton('reset-background', t('appearance.resetImage'), s.backgroundBusy) : nothing}</div></details>`;
+  return html`${section('preferences', t('ui.preferences'), list(html`
+    ${actionRow('preference', t('ui.theme'), 'moon', { key: 'theme', subtitle: t(`ui.theme.${s.theme}`) })}
+    <label class="list-row" data-key="glass-blur">${inputLabel('layers', html`<strong id="blur-label">${t('appearance.blur')}</strong>
+      <small id="blur-hint">${t('appearance.blurHint')}</small>`)}<md-switch data-ui-blur aria-labelledby="blur-label"
+      aria-describedby="blur-hint" .selected=${live(!s.blur)}></md-switch></label>
+    ${actionRow('accessibility-appearance', t('newUx.accessibility'), 'monitor')}
+    ${actionRow('preference', t('ui.language'), 'languages', { key: 'language',
+      subtitle: LANGUAGE_OPTIONS.find(option => option.value === s.language)?.label })}${background}`))}
+    ${section('diagnose-export', t('ui.diagnostics'), html`<p class="supporting">${t('diag.description')}</p>${list(html`
+      <label class="list-row" data-key="diagnostic-pause">${inputLabel('logs', html`<strong id="diag-pause-label">${t('diag.pauseLogs')}</strong>
+      <small id="diag-pause-hint">${t('diag.pauseHint')}</small>`)}<md-switch data-ui-diagnostic-pause aria-labelledby="diag-pause-label"
+        aria-describedby="diag-pause-hint" .selected=${live(!s.diagnosticOptIn)} ?disabled=${blocked}></md-switch></label>
+      ${actionRow('export-diagnostics', t('diag.export'), 'download', { key: 'export-diagnostics', subtitle: exportLabel, disabled: blocked || !s.diagnosticOptIn })}`)}
+      ${guard([locale, Boolean(s.preview), last?.at, last?.result, last?.file], () => {
+        const history = s.preview ? [] : diagnosticHistoryRows(last);
+        return history.length ? info(history) : nothing;
+      })}`)}
+    ${disclose('settings-advanced', t('ui.advancedOptions'), 'sliders-horizontal', html`${resourceState(s, 'config')}
+      ${section('mount-settings', t('ui.mounting'), html`${ordinarySettings(s, ['mount_backend', 'overlayfs_enabled', 'magic_mount_enabled'])}
+      ${list([actionRow('open-view', t('ui.storage'), 'hard-drive', { key: 'link-storage', view: 'storage', subtitle: t('config.fsType') }),
+        actionRow('open-view', t('config.partitions'), 'folder', { key: 'link-partitions', view: 'partitions', subtitle: String(s.resources.config.data?.partitions?.length ?? '—') })])}
+      <p class="supporting">${t('ui.nextBoot')}</p>`)}
+      ${section('checkpoint', t('ui.checkpoint'), html`<p class="supporting">${t('ui.checkpointScope')}</p>
+        ${list([actionRow('checkpoint-create', t('ui.checkpointCreate'), 'save', { disabled: !configReady(s) }),
+          actionRow('checkpoint-restore', t('ui.checkpointRestore'), 'history', { disabled: !configReady(s) })])}
+        ${mutation(s, 'config:checkpoint')}${mutation(s, 'config:restore-checkpoint')}`)}
+      ${section('workspaces-link', 'QA workspaces', list(actionRow('open-view', 'Android workspaces', 'layers',
+        { key: 'link-workspaces', view: 'workspaces', subtitle: 'Separate app data for testing' })))}
+      <details class="section disclosure" data-key="logging-settings"><summary>${t('ui.advancedLogging')}${glyph('chevron-down')}</summary>
+        ${ordinarySettings(s, ['debug', 'verbose', 'enable_kernel_debug'])}${list(actionRow('save-logging-report',
+          t('diag.saveToDownloads'), 'download', { key: 'save-logging-report', subtitle: exportLabel, disabled: blocked || !s.diagnosticOptIn }))}
+      </details>`)}
+    ${section('about-link', t('info.title'), list(actionRow('open-view', 'Kagami Mount Lab', 'info',
+      { key: 'link-about', view: 'about', subtitle: s.resources.meta.data?.version || '—' })))}`;
+}
+
+function workspaces(s) {
+  const r = s.resources.workspaces;
+  if (s.preview) return notice('Android QA workspaces', 'An Android device is required.');
+  const ready = r.ready && !r.error && !r.loading;
+  const busy = Object.entries(s.mutations).some(([key, op]) => key.startsWith('workspace:') && op.phase === 'saving');
+  const observed = s.resources.workspaceFixture;
+  const published = observed?.ready && !observed.error ? observed.data : 'unverified';
+  const data = r.data || [];
+  return html`<p class="supporting">Android manages app data and permissions. Fixtures are public and change after a reboot. Never put secrets in the fixture path.</p>
+    <p class="supporting">Published this boot: ${published || 'unverified'} · <code dir="ltr">/system/etc/kagami-workspace/fixture.json</code></p>
+    <div class="toolbar"><md-filled-button data-action="workspace-create" ?disabled=${!ready || busy}>Create workspace</md-filled-button></div>
+    ${resourceState(s, 'workspaces')}${data.length ? repeat(data, item => item.alias, item => {
+      const registered = ['active', 'registered'].includes(item.state);
+      const disabled = !ready || busy || (!registered && item.state !== 'created');
+      const button = (action, label, blocked = false) => html`<md-filled-tonal-button data-action=${'workspace-' + action}
+        data-workspace=${item.alias} ?disabled=${disabled || blocked}>${label}</md-filled-tonal-button>`;
+      return section('workspace-' + item.alias, item.alias, html`<p class="supporting"><code dir="ltr">${item.package}</code>
+        · Android user ${item.user_id ?? '—'} · ${workspaceStateLabels[item.state]}</p>
+        <p class="supporting">Fixture: ${item.fixture}${item.selected ? ' · selected for next boot' : ''}</p>
+        <div class="toolbar" style="flex-wrap:wrap">${button('register', 'Register app', registered)}${button('fixture', 'Fixture preset')}
+        ${button('select', 'Switch user', !registered)}${button('launch', 'Switch and launch', !registered)}
+        <md-text-button data-action="workspace-remove" data-workspace=${item.alias} ?disabled=${disabled || item.state === 'active'}>Remove workspace</md-text-button></div>`);
+    }) : ready ? notice('No workspaces yet', 'Create a workspace for an app already installed in the owner profile.') : nothing}`;
 }
