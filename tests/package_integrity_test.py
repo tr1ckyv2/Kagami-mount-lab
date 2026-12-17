@@ -25,7 +25,7 @@ class PackageIntegrityTest(unittest.TestCase):
             loader.mkdir(parents=True)
             (root / "LICENSE").write_bytes(b"Kagami license\n")
             (loader / "LICENSE").write_bytes(b"loader license\n")
-            for name in ("webui", "material", "lit", "tslib", "lucide", "morphdom"):
+            for name in ("webui", "material", "lit", "tslib", "lucide"):
                 (assets / f"LICENSE.{name}").write_text(f"{name} license\n")
 
             def stage(package, flag):

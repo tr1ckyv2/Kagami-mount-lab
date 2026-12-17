@@ -280,3 +280,14 @@ Ordinary appearance, module filter/view, partition, storage, hosts
 schedule and DNS editor fields now use Lit templates. Existing validation,
 configuration writes and device bridges are unchanged. Other pages
 still use their earlier card rendering path.
+
+### Native Status and Hosts rendering
+
+Status and Hosts now render their cards and nested disclosures directly
+with Lit. Following morphdom's equal-subtree short circuit, Lit guards
+use stable scalar dependencies for the Status metrics, storage progress,
+Hosts counters and keyed source cards. Unchanged cards skip template
+evaluation; changed values update without replacing the card or closing
+its disclosure. The earlier morphdom storage adapter is retired, so the
+unused runtime and license entry are removed. In Chromium, the existing
+Status telemetry fixture now parses zero template nodes during refresh.

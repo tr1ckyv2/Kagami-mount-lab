@@ -1,20 +1,21 @@
 // SPDX-License-Identifier: MIT
-import { html, live, nothing, render, repeat } from './assets/material.js';
-import { t, modeLabel } from './ui.js';
-import { FIELDS, configReady, configValue, logResultView, moduleFilterLabel } from './pages.js';
+import { guard, html, live, nothing, render, repeat } from './assets/material.js';
+import { t, modeLabel, getLanguage } from './ui.js';
+import { FIELDS, configReady, configValue, logResultView, moduleFilterLabel, hostsPageModel, statusPageModel } from './pages.js';
 import { patchLogSearch } from './log-view.js';
 import { projectLinks, releaseLink } from './about-links.js';
 import { buildNumber } from './updates.js';
+import { bootReport } from './boot-report.js';
 
 const glyph = (name, extra = '', slot = nothing) => html`<svg class=${'icon' + (extra ? ' ' + extra : '')} viewBox="0 0 24 24"
   aria-hidden="true" slot=${slot}><use href=${'./assets/icons.svg#' + name}></use></svg>`;
-const section = (key, title, body) => html`<section class="section" data-key=${key}><div class="section-heading"><h2>${title}</h2></div>${body}</section>`;
+const section = (key, title, body, actions = nothing) => html`<section class="section" data-key=${key}><div class="section-heading"><h2>${title}</h2>${actions}</div>${body}</section>`;
 const notice = (title, body = nothing, danger = false, action = nothing) => html`<div class=${danger ? 'notice danger' : 'notice'}
   role=${danger ? 'alert' : 'status'}>${glyph(danger ? 'circle-alert' : 'info')}<div><strong>${title}</strong>
   ${body === nothing ? nothing : html`<p>${body}</p>`}${action}</div></div>`;
 const list = body => html`<div class="row-list">${body}</div>`;
-const info = items => html`<dl class="info-list">${items.map(([label, value]) =>
-  html`<div data-key=${label}><dt>${label}</dt><dd>${value ?? '—'}</dd></div>`)}</dl>`;
+const info = items => html`<dl class="info-list">${items.map(([label, value, code]) =>
+  html`<div data-key=${label}><dt>${label}</dt><dd>${code ? html`<code dir="ltr">${value ?? '—'}</code>` : value ?? '—'}</dd></div>`)}</dl>`;
 const iconButton = (action, name, label, disabled = false, value = nothing) => html`<md-icon-button data-action=${action}
   aria-label=${label} title=${label} ?disabled=${disabled} data-name=${value}>${glyph(name)}</md-icon-button>`;
 const textButton = (action, label, disabled = false) => html`<md-text-button data-action=${action} ?disabled=${disabled}>${label}</md-text-button>`;
@@ -160,10 +161,11 @@ export function renderNativeSubpage(element, state) {
   return true;
 }
 
-export function renderHostsFeeds(element, resource) {
+function hostFeedCards(resource) {
   const feeds = resource.data?.feeds || [];
   const unique = new Set(feeds.map(feed => feed.url)).size === feeds.length;
-  render(repeat(feeds, (feed, index) => unique ? feed.url : index, ({ url, stamp, checked, succeeded, outcome, reason }) => {
+  return repeat(feeds, (feed, index) => unique ? feed.url : index, ({ url, stamp, checked, succeeded, outcome, reason }) =>
+    guard([getLanguage(), url, stamp, checked, succeeded, outcome, reason, resource.ready, Boolean(resource.error)], () => {
     const date = value => new Date(value * 1000).toLocaleString();
     const downloaded = stamp ? date(stamp) : t('hosts.never');
     const resultKey = { updated: 'hosts.feedUpdated', unchanged: 'hosts.feedUnchanged',
@@ -178,5 +180,133 @@ export function renderHostsFeeds(element, resource) {
         ...(succeeded ? [[t('hostsOrigin.succeeded'), date(succeeded)]] : [])])}
       ${outcome === 'failed' && reason && resource.ready && !resource.error ? html`<md-filled-tonal-button data-action="hosts-retry-source"
         data-url=${url} aria-label=${t('hosts.retrySource') + ': ' + url}>${t('hosts.retrySource')}</md-filled-tonal-button>` : nothing}</details>`;
-  }), element);
+  }));
+}
+
+const disclose = (key, title, icon, body) => html`<details class="section disclosure compact-details" data-key=${key}>
+  <summary><span class="disclosure-label">${glyph(icon)}<span>${title}</span></span>${glyph('chevron-down')}</summary><div class="disclosure-body">${body}</div></details>`;
+const pill = (label, tone = 'muted') => html`<span class=${'badge ' + tone}>${label}</span>`;
+const actionRow = (action, title, icon, { subtitle, disabled, key, view, mode, pressed, trailing } = {}) => html`
+  <button class="list-row" type="button" data-action=${action} data-key=${key ?? nothing} data-view=${view ?? nothing}
+    data-mode=${mode ?? nothing} aria-pressed=${pressed == null ? nothing : String(pressed)} ?disabled=${Boolean(disabled)}>
+    ${icon ? html`<span class="row-symbol">${glyph(icon)}</span>` : nothing}<span class="row-copy"><strong>${title}</strong>
+    ${subtitle ? html`<small>${subtitle}</small>` : nothing}</span>
+    ${trailing ?? glyph('chevron-right', 'chevron')}<md-ripple></md-ripple></button>`;
+const tonalButton = (action, title, disabled = false, operation = nothing) => html`<md-filled-tonal-button
+  data-action=${action} data-operation=${operation} ?disabled=${disabled}>${title}</md-filled-tonal-button>`;
+const runtime = (key, icon, title, detail, tone = '', updated = '') => html`<div class=${'runtime-overview ' + tone}
+  data-key=${key}><span class="runtime-symbol">${glyph(icon)}</span><div><h2>${title}</h2><p>${detail}</p>
+  ${updated ? html`<small>${updated}</small>` : nothing}</div></div>`;
+
+function hosts(s) {
+  const { status, kasumiReady, bootFallback, automaticFallback, selected, mountNames, runtimeLabel,
+    liveOperation, canToggle, hours, actions, note } = hostsPageModel(s);
+  const hostsResource = s.resources.hosts;
+  const dns = s.resources.dns;
+  const dnsReady = dns.ready && !dns.error;
+  const dnsConnection = dnsReady && dns.data.state === 'connected';
+  return html`${resourceState(s, 'hosts')}
+    ${section('hosts-live', t('hosts.card.live'), html`
+      ${runtime('hosts-live-status', 'activity', runtimeLabel === 'busy' ? t('hostsOrigin.busy') : t('hosts.card.' + runtimeLabel),
+        mountNames[status.mounted] ?? t('hosts.card.unverifiedMount'))}
+      ${info([[t('hosts.card.savedBackend'), mountNames[status.mode] ?? t('hosts.scheduleOff')],
+        [t('hosts.card.preparedAtBoot'), mountNames[status.prepared]], [t('hosts.card.mountTarget'), status.mounted ? '/system/etc/hosts' : null, true]])}
+      ${bootFallback ? html`<p class="supporting">Using OverlayFS fallback this boot.</p>` : nothing}
+      <p class="supporting">${status.mounted === 'overlay' ? 'Live switching is unavailable for the staged OverlayFS copy.'
+        : 'Live controls reuse this boot’s prepared list. Backend changes apply after reboot.'}</p>`,
+      tonalButton('hosts-live', t(liveOperation === 'load' ? 'hosts.card.load' : 'hosts.card.unload'), !canToggle, liveOperation))}
+    ${guard([getLanguage(), status.count], () => section('hosts-blocking', t('hosts.card.blockingRecords'),
+      info([[t('hosts.card.uniqueDomains'), status.count?.toLocaleString()]])))}
+    ${section(nothing, t('hosts.card.systemless'), list([...actions.map(([title, subtitle, action]) =>
+      actionRow(action, title, 'list', { subtitle, disabled: action === 'hosts-hours' && hours == null })),
+      actionRow('hosts-import-preview', 'Preview Hosts backup', 'file-search')]))}
+    ${disclose('hosts-downloads', t('hosts.lastDownload'), 'history', hostFeedCards(hostsResource))}
+    ${disclose('hosts-advanced', t('ui.advancedOptions'), 'sliders-horizontal', html`
+      ${section(nothing, t('hosts.card.protocol'), html`${list([['off', t('hosts.scheduleOff')],
+        ['kasumi', kasumiReady ? 'Kasumi Next (Recommended)' : 'Kasumi Next (Load Kernel Module First)'],
+        ['overlay', 'OverlayFS'], ['magic', 'Magic Mount']].map(([value, label]) =>
+        actionRow('hosts-protocol', label, '', { mode: value, pressed: value === selected,
+          subtitle: value === 'overlay' && automaticFallback ? t('hosts.card.automaticFallback') : '',
+          trailing: value === selected ? glyph('check') : html`<span></span>`,
+          disabled: !hostsResource.ready || Boolean(hostsResource.error || (status.conflict && value !== 'off') || (value === 'kasumi' && !kasumiReady)) })))}
+      <p class="supporting">${status.conflict ? `Remove ${status.conflict} to enable hosts.`
+        : automaticFallback && !bootFallback ? 'OverlayFS will be used at boot if Kasumi Next is unavailable.' : t('ui.nextBoot')}</p>`)}
+      ${note ? html`<p class="hosts-note">${note}</p>` : nothing}
+      ${dnsConnection ? runtime('dns-connected', 'activity', 'Connected', t(`dns.profile.${dns.data.applied}`) + ' (IPv4)') : nothing}
+      ${section('dns-routing', t('dns.title'), html`${dnsReady ? info([[t('dns.saved'), t(`dns.profile.${dns.data.profile}`)],
+        [t('dns.boot'), t(`dns.state.${dns.data.state}`)], [t('dns.applied'), dns.data.applied ? t(`dns.profile.${dns.data.applied}`) : null]])
+        : resourceState(s, 'dns')}<p class="supporting">${t('dns.note')}</p>`,
+        tonalButton('dns-editor', t('dns.configure'), !dnsReady))}`)}`;
+}
+
+function bootIssue(s) {
+  const report = bootReport(s.resources);
+  if (!report.signals.length) return nothing;
+  return section('boot-error', t('boot.title'), html`<p class="supporting">${t('boot.scope')}</p>
+    <ul>${report.signals.map(signal => html`<li>${t(`boot.signal.${signal}`)}</li>`)}</ul>
+    ${info([[t('ui.bootResult'), t(`boot.mount.${report.mount_status}`)], [t('boot.exit'), report.mount_exit_code],
+      [t('ui.unconfirmedBoots'), report.unconfirmed_boots == null || report.threshold == null ? null : `${report.unconfirmed_boots} / ${report.threshold}`]])}
+    ${info(Object.entries(report.cleanup_preview ?? {}).map(([backend, result]) => [backend === 'magic' ? 'Magic Mount' : 'OverlayFS',
+      result ? t('boot.cleanupPreview', result) : t('ui.unverified')]))}
+    <div class="toolbar" style="flex-wrap:wrap">${tonalButton('copy-boot-report', t('boot.copy'))}${tonalButton('open-boot-logs', t('boot.openLogs'))}</div>`);
+}
+
+function status(s) {
+  const v = statusPageModel(s);
+  const { system, storage, lkm, recovery, ready, recoveryReady, recoveryDisabled, protectionState, tone,
+    title, meta, result, stage, count, kernelMounts, kasumiPaths, total, stats, bootBackends, timing,
+    backendState, stagedCount, mounted } = v;
+  const installed = count('modules');
+  const locale = getLanguage();
+  const disk = storage.percent ?? null;
+  return html`${s.preview ? notice(t('ui.preview'), t('ui.previewNote')) : nothing}
+    ${runtime('overview', ready && !recoveryDisabled ? 'shield-check' : 'circle-alert', title, t('ui.bootResult') + ': ' + stage, tone, s.updated)}
+    ${stagedCount ? section('staged-modules', t('ui.nextBoot'), list(actionRow('modules-pending', t('ui.pendingActivation'), 'layers',
+      { subtitle: stagedCount.toLocaleString() }))) : nothing}
+    ${section('boot-protection', t('ui.bootProtection'), html`${info([[t('nav.status'), t(protectionState)],
+      [t('ui.unconfirmedBoots'), recoveryReady ? `${recovery.boot_attempts} / ${recovery.max_attempts}` : '—']])}
+      ${recoveryDisabled ? notice(t('ui.recoveryTitle'), t('ui.recoveryDesc'), true, html`<md-filled-button data-action="recovery-reset"
+        ?disabled=${s.mutations['recovery:reset']?.phase === 'saving'}>${t('ui.recoveryReset')}</md-filled-button>`) : nothing}
+      ${mutation(s, 'recovery:reset')}${resourceState(s, 'recovery')}${list(actionRow('boot-inventory', t('bootInventory.title'), 'activity'))}`)}
+    ${bootIssue(s)}${resourceState(s, 'system')}${resourceState(s, 'modules')}${resourceState(s, 'lkm')}
+    ${guard([locale, installed, mounted], () => html`<div class="metrics" data-key="metrics"><div class="metric"
+      data-key="mounted-count">${glyph('layers')}<strong>${mounted}</strong><span>${t('ui.moduleCount')}</span></div><div class="metric"
+      data-key="module-count">${glyph('boxes')}<strong>${installed}</strong><span>${t('ui.moduleTotal')}</span></div></div>`)}
+    ${disclose('status-technical', t('ui.statusDetails'), 'activity', html`
+      ${section('mounts', t('ui.mountDetails'), html`<div class="mount-summary" data-key="mount-summary"><div class="mount-summary-header">
+        <div class="mount-summary-total"><span class="row-symbol">${glyph('layers')}</span><div><strong>${total ?? '—'}</strong><small>${t('status.totalMountsAndMappings')}</small></div></div>
+        <div class="mount-summary-stage"><small>${t('ui.bootResult')}</small>${pill(stage, result === '0' ? 'success' : /^[1-9][0-9]{0,2}$/.test(result) ? 'danger' : 'muted')}</div></div>
+        <dl class="mount-summary-breakdown"><div><dt>${t('status.kernelMounts')}</dt><dd>${kernelMounts ?? '—'}</dd></div>
+        <div><dt>${t('status.kasumiMappedPaths')}</dt><dd>${kasumiPaths ?? '—'}</dd></div></dl></div>
+        <details class="disclosure mount-breakdown" data-key="mount-breakdown"><summary><span>${t('status.mountTechnicalDetails')}</span>${glyph('chevron-down')}</summary>
+        ${info([[t('ui.selectedHook'), meta.selected_metamodule || t('ui.unknown'), true], ...(stats && 'unclassified_mounts' in stats
+          ? [[t('status.fileMounts'), stats.files_mounted], [t('status.directoryMounts'), stats.dirs_mounted],
+            [t('status.unclassifiedMounts'), stats.unclassified_mounts], [t('status.tmpfsMounts'), stats.tmpfs_mounts]] : []),
+          ['OverlayFS', stats?.overlayfs_mounts], ['Kasumi Next', ready ? t(system.kasumiAvailable ? 'ui.available' : 'ui.unavailable') : null],
+          [t('ui.lkmManagement'), s.resources.lkm.error ? t('ui.unknown') : lkm.builtin ? t('ui.builtin') : lkm.loaded === true
+            ? t('kasumi.lkm.loaded') : lkm.loaded === false ? t('kasumi.lkm.notLoaded') : null]])}</details>`)}
+      ${timing ? section('boot-timing', t('boot.timing'), info(Object.entries(timing).map(([key, ms]) =>
+        [t(`boot.timing.${key}`), ms.toLocaleString() + ' ms']))) : nothing}
+      ${bootBackends ? section('boot-backends', t('status.bootBackends'), info([['Magic Mount', backendState(bootBackends.magic)],
+        ['OverlayFS', backendState(bootBackends.overlay)], ['Kasumi Next', backendState(bootBackends.kasumi)],
+        [t('status.magicSymlinks'), bootBackends.magic?.module_symlinks_created]])) : nothing}
+      ${section('storage', t('status.storage'), html`${resourceState(s, 'storage')}${guard([locale, disk, storage.used, storage.size, storage.mode],
+        () => html`<div class="storage-panel"><div><strong>${disk == null ? '—' : Number(disk).toFixed(0) + '%'}</strong>
+        <span>${storage.used || '—'} / ${storage.size || '—'} · ${storage.mode || t('ui.unknown')}</span></div>
+        <progress max="100" value=${Math.max(0, Math.min(100, disk ?? 0))} aria-label=${t('status.storage')}></progress></div>`)}`)}
+      <details class="section disclosure" data-key="system-details"><summary>${t('status.kernel')}${glyph('chevron-down')}</summary>
+      ${info([[t('status.kernel'), system.kernel, true], [t('status.selinux'), system.selinux], [t('ui.mountBase'), system.mountBase, true]])}</details>
+      <details class="section disclosure" data-key="partition-details"><summary>${t('status.partitions')}${glyph('chevron-down')}</summary>
+      ${info((system.detectedPartitions || []).map(part => [part.name, `${part.mount_point} · ${part.fs_type}`, true]))}</details>`)}
+    ${disclose('status-diagnostics', t('ui.diagnostics'), 'logs', list([
+      actionRow('copy-diagnostics', t('ui.copyDiagnostics'), 'copy'), actionRow('copy-support-report', t('ui.copySupportReport'), 'copy'),
+      actionRow('open-view', t('nav.logs'), 'logs', { view: 'logs', key: 'link-logs', subtitle: t('logs.systemLog') }),
+      actionRow('open-view', t('offline.title'), 'logs', { view: 'offline-report', key: 'link-offline-report', subtitle: t('offline.description') })]))}`;
+}
+const primary = { status, hosts };
+export function hasNativePrimary(tab) { return Object.hasOwn(primary, tab); }
+export function renderNativePrimary(root, state) {
+  if (state.route.view || !hasNativePrimary(state.route.tab)) return false;
+  render(primary[state.route.tab](state), root);
+  return true;
 }

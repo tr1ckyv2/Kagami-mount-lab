@@ -154,7 +154,7 @@ function bootErrorCard(s) {
 export function storagePanelBody(storage) {
   return `<div><strong>${storage.percent == null ? '—' : `${Number(storage.percent).toFixed(0)}%`}</strong><span>${e(storage.used || '—')} / ${e(storage.size || '—')} · ${e(storage.mode || t('ui.unknown'))}</span></div><progress max="100" value="${Math.max(0, Math.min(100, storage.percent ?? 0))}" aria-label="${e(t('status.storage'))}"></progress>`;
 }
-function status(s, islands) {
+export function statusPageModel(s) {
   const system = data(s, 'system'), storage = data(s, 'storage'), lkm = data(s, 'lkm'), recovery = data(s, 'recovery');
   const ready = s.resources.system.ready && !s.resources.system.error;
   const recoveryReady = s.resources.recovery.ready && !s.resources.recovery.error;
@@ -189,6 +189,14 @@ function status(s, islands) {
     if (module.pending && module.id !== 'kagami_mount_lab') stagedCount++;
   }
   const mounted = modulesReady ? mountedCount : '—';
+  return { system, storage, lkm, recovery, ready, recoveryReady, recoveryDisabled, protectionState, tone,
+    title, meta, result, stage, count, kernelMounts, kasumiPaths, total, stats, bootBackends, timing,
+    backendState, stagedCount, mounted };
+}
+function status(s, islands) {
+  const { system, storage, lkm, recovery, ready, recoveryReady, recoveryDisabled, protectionState, tone,
+    title, meta, result, stage, count, kernelMounts, kasumiPaths, total, stats, bootBackends, timing,
+    backendState, stagedCount, mounted } = statusPageModel(s);
   return `${s.preview ? notice(t('ui.preview'), t('ui.previewNote')) : ''}
     <div class="runtime-overview ${tone}" data-key="overview"><span class="runtime-symbol">${icon(ready && !recoveryDisabled ? 'shield-check' : 'circle-alert')}</span><div><h2>${e(title)}</h2><p>${e(t('ui.bootResult'))}: ${e(stage)}</p>${s.updated ? `<small>${e(s.updated)}</small>` : ''}</div></div>
     ${stagedCount ? section(t('ui.nextBoot'), list(row({
@@ -444,7 +452,7 @@ export function hostsScheduleHours(state) {
   const hours = resource.data?.hours;
   return resource.ready && !resource.error && Number.isSafeInteger(hours) && hours >= 0 ? hours : null;
 }
-function hostsPage(s, islands) {
+export function hostsPageModel(s) {
   const status = data(s, 'hosts');
   const kasumiReady = hostsKasumiReady(s);
   const { system, lkm } = s.resources;
@@ -486,6 +494,12 @@ function hostsPage(s, islands) {
     overlay: 'OverlayFS layers your hosts file over the system copy, keeping the original intact.',
     magic: 'Magic Mount uses a bind mount to present your hosts file at the system path.',
   }[status.mode];
+  return { status, kasumiReady, bootFallback, automaticFallback, selected, mountNames, runtimeLabel,
+    liveOperation, canToggle, hours, actions, note };
+}
+function hostsPage(s, islands) {
+  const { status, kasumiReady, bootFallback, automaticFallback, selected, mountNames, runtimeLabel,
+    liveOperation, canToggle, hours, actions, note } = hostsPageModel(s);
   return error(s, 'hosts') +
     section(t('hosts.card.live'), `<div class="runtime-overview" data-key="hosts-live-status"><span class="runtime-symbol">${icon('activity')}</span><div><h2>${e(runtimeLabel === 'busy' ? t('hostsOrigin.busy') : t('hosts.card.' + runtimeLabel))}</h2><p>${e(mountNames[status.mounted] ?? t('hosts.card.unverifiedMount'))}</p></div></div>` +
       info([[t('hosts.card.savedBackend'), mountNames[status.mode] ?? t('hosts.scheduleOff')], [t('hosts.card.preparedAtBoot'), mountNames[status.prepared]],

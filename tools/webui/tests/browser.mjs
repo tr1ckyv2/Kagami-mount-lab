@@ -180,6 +180,8 @@ try {
         document.querySelector('[data-key="status-technical"]').open = true;
         const original = Object.getOwnPropertyDescriptor(Element.prototype, "innerHTML");
         window.__stableMetrics = document.querySelector('[data-key="metrics"]');
+        window.__metricMutations = 0;
+        new MutationObserver(records => { window.__metricMutations += records.length; }).observe(window.__stableMetrics, { subtree: true, attributes: true, childList: true, characterData: true });
         window.__storageProgress = document.querySelector('[data-key="storage"] progress');
         window.__statusTemplateNodes = 0;
         window.__statusParsedMetrics = 0;
@@ -199,16 +201,18 @@ try {
       const evidence = await page.evaluate(() => ({
         nodes: window.__statusTemplateNodes,
         parsedMetrics: window.__statusParsedMetrics,
+        metricMutations: window.__metricMutations,
         same: window.__stableMetrics === document.querySelector('[data-key="metrics"]'),
         detailsOpen: document.querySelector('[data-key="status-technical"]').open,
         sameProgress: window.__storageProgress === document.querySelector('[data-key="storage"] progress'),
       }));
       console.log("STATUS REFRESH", project, JSON.stringify(evidence));
-      assert.ok(evidence.nodes > 0, "Changed telemetry must still render");
+      assert.equal(evidence.nodes, 0, "Lit updates telemetry without reparsing a template");
       assert.equal(evidence.same, true);
       assert.equal(evidence.detailsOpen, true);
       assert.equal(evidence.sameProgress, true);
       assert.equal(evidence.parsedMetrics, 0, "An unchanged metrics card should not be parsed");
+      assert.equal(evidence.metricMutations, 0, "An unchanged metrics card should not be touched");
     });
     await runCase(project, "tab-navigation-inserts-template-nodes-without-cloning", async page => {
       await page.locator('[data-key="overview"]').waitFor();

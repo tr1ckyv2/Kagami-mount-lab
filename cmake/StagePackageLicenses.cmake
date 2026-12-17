@@ -14,7 +14,7 @@ stage_license("${SOURCE_ROOT}/LICENSE" "${PACKAGE_ROOT}/LICENSE")
 stage_license("${SOURCE_ROOT}/third_party/lkmloader/LICENSE"
               "${PACKAGE_ROOT}/licenses/lkmloader-MIT.txt")
 if(INCLUDE_WEBUI)
-    foreach(name IN ITEMS webui material lit tslib lucide morphdom)
+    foreach(name IN ITEMS webui material lit tslib lucide)
         stage_license("${SOURCE_ROOT}/webui/assets/LICENSE.${name}"
                       "${PACKAGE_ROOT}/licenses/webui/LICENSE.${name}")
     endforeach()

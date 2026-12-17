@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { html, live, morphdom, render, repeat, unsafeHTML } from './assets/material.js';
-import { storagePanelBody } from './pages.js';
+import { html, live, render, repeat, unsafeHTML } from './assets/material.js';
 import { t } from './ui.js';
 
 const pictogram = (name, css = 'icon') => html`<svg class=${css} viewBox="0 0 24 24" aria-hidden="true"><use href=${'./assets/icons.svg#' + name}></use></svg>`;
@@ -30,15 +29,4 @@ export function renderDiagnosticSwitch(element, state) {
     id="diag-pause-label">${t('diag.pauseLogs')}</strong><small id="diag-pause-hint">${t('diag.pauseHint')}</small></span>
     <md-switch data-ui-diagnostic-pause aria-labelledby="diag-pause-label" aria-describedby="diag-pause-hint"
       .selected=${live(!state.diagnosticOptIn)} ?disabled=${disabled}></md-switch>`, element);
-}
-
-const storageMarkup = new WeakMap();
-export function renderStoragePanel(element, storage) {
-  const markup = storagePanelBody(storage);
-  if (storageMarkup.get(element) === markup) return;
-  const target = element.ownerDocument.createElement('div');
-  target.innerHTML = markup;
-  morphdom(element, target, { childrenOnly: true,
-    onBeforeElUpdated: (current, next) => !current.isEqualNode(next) });
-  storageMarkup.set(element, markup);
 }

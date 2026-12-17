@@ -4,7 +4,7 @@ import { trace, noteInteraction, observeFrames, suspendTrace, setSessionLogging,
 import { cardClass } from './diagnostic-classes.js';
 import { moduleFilters, savedViews, saveView, viewSettings } from './module-views.js';
 import { projectGuide, readLocalHelp } from './offline-help.js';
-import { renderModuleList, renderDiagnosticSwitch, renderStoragePanel } from './render-islands.js';
+import { renderModuleList, renderDiagnosticSwitch } from './render-islands.js';
 import { patchLogSearch } from './log-view.js';
 import { checkUpdates } from './updates.js';
 // Kagami interface, adapted from YukiZygisk and KOWX712/ksu-webui-demo.
@@ -16,7 +16,7 @@ import { enableEdgeToEdge, hasAsyncExec } from './assets/kernelsu.js';
 import { LANGUAGE_OPTIONS } from './i18n.js';
 import { renderLanguageOptions } from './language-dialog.js';
 import { mountPageShell, renderPageFrame } from './page-frame.js';
-import { hasNativeSubpage, renderNativeSubpage, renderNativeError, litDialog, radioFields, textInput, renderHostsFeeds, renderModulesLayout } from './lit-surfaces.js';
+import { hasNativeSubpage, renderNativeSubpage, renderNativeError, litDialog, radioFields, textInput, renderModulesLayout, hasNativePrimary, renderNativePrimary } from './lit-surfaces.js';
 import { createFrameNotifier, createStore } from './state.js';
 import { DNS_PROFILES } from './dns.js';
 import { createNavigation, installEdgeStretch, installTabSwipe } from './navigation.js';
@@ -217,12 +217,10 @@ function render() {
   const content = renderPageFrame(pageFrame, state.route, title, state.preview, loading);
   try {
     if (!state.route.view && state.route.tab === 'modules') renderModulesLayout(content, state);
-    else if (!renderNativeSubpage(content, state)) patchHtml(content, renderPage(state, true), true);
+    else if (!renderNativePrimary(content, state) && !renderNativeSubpage(content, state)) patchHtml(content, renderPage(state, true), true);
     if (!state.route.view) {
       if (state.route.tab === 'modules') renderModuleList(document.getElementById('module-results'), moduleResultView(state));
       else if (state.route.tab === 'settings') renderDiagnosticSwitch(content.querySelector('[data-webui-island="diagnostic-pause"]'), state);
-      else if (state.route.tab === 'hosts') renderHostsFeeds(content.querySelector('[data-webui-island="hosts-feeds"]'), state.resources.hosts);
-      else if (state.route.tab === 'status') renderStoragePanel(content.querySelector('[data-webui-island="storage"]'), state.resources.storage.data ?? {});
     }
     trace('render', 'ok', renderStart);
   } catch {
@@ -241,7 +239,7 @@ function render() {
 function showRenderError(content, started) {
   trace('render', 'error', started);
   if (content.querySelector('[data-action="retry-render"]')) return;
-  if (hasNativeSubpage(state.route.view) || (!state.route.view && state.route.tab === 'modules')) { renderNativeError(content); return; }
+  if (hasNativeSubpage(state.route.view) || (!state.route.view && (state.route.tab === 'modules' || hasNativePrimary(state.route.tab)))) { renderNativeError(content); return; }
   invalidatePatchedHtml(content);
   content.innerHTML = notice(t('ui.readFailed'), '', 'danger', button('retry-render', t('ui.retry'), {}, 'text'));
 }

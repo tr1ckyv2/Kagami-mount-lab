@@ -18,7 +18,6 @@ import '@material/web/ripple/ripple.js';
 export { html, nothing, render } from 'lit';
 export { guard } from 'lit/directives/guard.js';
 export { repeat } from 'lit/directives/repeat.js';
-export { default as morphdom } from 'morphdom';
 export { live } from 'lit/directives/live.js';
 export { unsafeHTML } from 'lit/directives/unsafe-html.js';
 export { keyed } from 'lit/directives/keyed.js';
