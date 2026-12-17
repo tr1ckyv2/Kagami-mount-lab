@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { workspacesPage } from "./workspaces.js";
-import { projectLinks as links, releaseLink } from './about-links.js';
 import { moduleFilters, moduleRole, hasKagamiMount as isMounted, moduleMatches, conflictModuleIds } from './module-views.js';
-import { buildNumber } from './updates.js';
 import { gallery } from './background.js';
 import { logChunks, logMarkup } from './log-view.js';
 import { LANGUAGE_OPTIONS } from './i18n.js';
@@ -111,7 +109,7 @@ export function setting(s, key) {
 }
 function settings(s, keys) { return `<div class="setting-list">${keys.map(key => setting(s, key)).join('')}</div>`; }
 function viewRow(view, title, subtitle, symbol) { return row({ title: title || t(VIEW_LABELS[view]), subtitle, symbol, action: 'open-view', data: { 'data-view': view }, key: `link-${view}` }); }
-function moduleFilterLabel(filter) {
+export function moduleFilterLabel(filter) {
   const label = moduleFilters.find(([id]) => id === filter)?.[1];
   return label ? t(label) : modeLabel(filter);
 }
@@ -446,7 +444,7 @@ export function hostsScheduleHours(state) {
   const hours = resource.data?.hours;
   return resource.ready && !resource.error && Number.isSafeInteger(hours) && hours >= 0 ? hours : null;
 }
-function hostsPage(s) {
+function hostsPage(s, islands) {
   const status = data(s, 'hosts');
   const kasumiReady = hostsKasumiReady(s);
   const { system, lkm } = s.resources;
@@ -501,7 +499,7 @@ function hostsPage(s) {
     section(t('hosts.card.blockingRecords'), info([[t('hosts.card.uniqueDomains'), status.count?.toLocaleString()]]),
       { key: 'hosts-blocking' }) +
     section(t('hosts.card.systemless'), list(actions.map(([title, subtitle, action]) => row({ title, subtitle, action, symbol: 'list', disabled: action === 'hosts-hours' && hours == null })).join('') + row({ title: 'Preview Hosts backup', action: 'hosts-import-preview', symbol: 'file-search' }))) +
-    disclose(t('hosts.lastDownload'), 'hosts-downloads', (status.feeds || []).map(({ url, stamp, checked, succeeded, outcome, reason }) => {
+    disclose(t('hosts.lastDownload'), 'hosts-downloads', islands ? '<div data-webui-island="hosts-feeds" style="display:contents"></div>' : (status.feeds || []).map(({ url, stamp, checked, succeeded, outcome, reason }) => {
       const downloaded = stamp ? new Date(stamp * 1000).toLocaleString() : t('hosts.never');
       const resultKey = {
         updated: 'hosts.feedUpdated', unchanged: 'hosts.feedUnchanged',
@@ -746,16 +744,6 @@ function diagnostics(s) {
   const system = data(s, 'system');
   return `${error(s, 'system')}${info([[t('ui.logPath'), data(s, 'meta').log_file || data(s, 'config').logfile || '—', true]])}${section(t('kasumi.hooks.title'), `<pre class="terminal" dir="ltr">${e(system.hooks || t('ui.noHooks'))}</pre>`, { key: 'hooks' })}`;
 }
-function storagePage(s) {
-  return `${error(s, 'config')}${notice(t('ui.nextBoot'))}${section(t('config.fsType'), settings(s, ['fs_type', 'overlay_writable']), { key: 'filesystems' })}${section(t('ui.storage'), settings(s, ['moduledir', 'work_dir', 'mirror_dir', 'mirror_img', 'mirror_img_size_mb', 'mountsource']), { key: 'paths' })}`;
-}
-function partitionsPage(s) {
-  const partitions = data(s, 'config').partitions || [];
-  const disabled = !configReady(s) || s.mutations['config:partitions']?.phase === 'saving';
-  return `${error(s, 'config')}${notice(t('ui.nextBoot'))}<div class="actions">${button('partition-add', t('ui.add'), { disabled }, 'filled', 'plus')}${button('partition-scan', t('config.scanPartitions'), { disabled }, 'tonal', 'search')}</div>
-    ${partitions.length ? list(partitions.map(name => `<div class="rule-row" data-key="${e(name)}"><code class="rule-content" dir="ltr">${e(name)}</code>${iconButton('partition-remove', 'trash-2', t('ui.remove'), { 'data-name': name, disabled })}</div>`).join('')) : empty()}
-    ${mutation(s, 'config:partitions')}`;
-}
 const MAX_CACHED_LOG_TEXT = 128 * 1024;
 let logIndex;
 let fullLog;
@@ -811,11 +799,6 @@ export function logResultView(s) {
 }
 export function logResults(s) {
   return logMarkup(logResultView(s));
-}
-function logsPage(s) {
-  return `<div class="segmented" data-key="log-type" role="group" aria-label="${e(t('nav.logs'))}">${['system', 'kernel'].map(type => `<button data-action="log-type" data-type="${type}" aria-pressed="${type === s.logType}">${e(t(`logs.${type}Log`))}</button>`).join('')}</div>
-    <div class="toolbar" data-key="log-toolbar">${search('log-search', s.logSearch, t('ui.searchLogs'))}${iconButton('copy-logs', 'copy', t('ui.copy'), { disabled: !s.resources.logs.ready || Boolean(s.resources.logs.error) })}${s.logType === 'system' ? iconButton('clear-logs', 'trash-2', t('logs.clear'), { disabled: s.mutations['logs:clear']?.phase === 'saving' }) : ''}</div>
-    ${error(s, 'logs')}${mutation(s, 'logs:clear')}<div id="log-results" data-key="log-results">${logResults(s)}</div>`;
 }
 function conflictTargetRow(item, modules, symbol, key) {
   const owners = item.modules.map(id => {
@@ -886,31 +869,6 @@ function mountOutcomesPage(s) {
       ? `<small>${e(t(reason))}</small>` : ''}</div></article>`;
   }).join('');
   return scope + (rows ? list(rows) : empty(t('ui.empty'), 'layers'));
-}
-function aboutPage(s) {
-  const meta = data(s, 'meta');
-
-  const ciChannel = 'tr1ckyscrappylab';
-  const ciBuild = s.updateResults?.build;
-  const telegram = [
-    [t('info.ciBuilds'), ciChannel, 'download'],
-    [t('info.discussionGroup'), 'tr1ckyscrappyworks', 'link'],
-  ];
-  return `<div class="module-intro" data-key="brand"><button type="button" class="update-banner" data-action="check-updates" ${s.checkingUpdates ? 'disabled' : ''}><img class="project-banner" src="./banner.jpg" alt="Kagami Mount Lab" width="1280" height="640"><span class="update-banner-footer" dir="ltr"><span class="update-banner-credit" aria-hidden="true">tr1ckyv2</span><span dir="auto" class="update-banner-label">${e(t(s.checkingUpdates ? 'updates.checking' : 'updates.check'))}</span></span></button>
-    <div class="toolbar"><span>${e(s.pinnedVersion ? t('newUx.pinnedVersion', { version: s.pinnedVersion }) : t('newUx.pinHint'))}</span>${button('toggle-update-pin', t(s.pinnedVersion ? 'newUx.unpin' : 'newUx.pin'), { disabled: !s.pinnedVersion && !/^v?\d+\.\d+\.\d+$/.test(meta.version || '') }, 'text')}</div>
-    <div role="status" class="update-results">${s.updateResults ? `
-      <div class="build-pair">
-        <span>${e(t('updates.installedBuild'))}<strong>${e(buildNumber)}</strong></span>
-        <span>${e(t('updates.latestBuild'))}<strong>${s.updateResults.build.number ? '#' + s.updateResults.build.number : e(t('updates.unavailable'))}</strong></span>
-      </div>
-      <a data-action="open-about" href="${releaseLink}" target="_blank" rel="noopener noreferrer">${e(s.updateResults.release)}</a>
-      <a data-action="open-telegram" data-telegram="${ciChannel}" href="https://t.me/${ciChannel}" target="_blank" rel="noopener noreferrer">${e(ciBuild.text || ciBuild)}</a>
-      ${s.updateResults.releaseNotes ? `<details data-key="release-notes"><summary>${e(t('newUx.releaseNotes', { version: s.updateResults.releaseNotes.tag }))}</summary><p class="supporting">${e(t('newUx.releaseNotesScope'))}</p><pre dir="auto" class="offline-help-text">${e(s.updateResults.releaseNotes.text)}${s.updateResults.releaseNotes.truncated ? '\n…' : ''}</pre></details>` : ''}` : ''}</div><h2>Kagami Mount Lab</h2><p>${e(t('ui.aboutDescription'))}</p></div>${error(s, 'meta')}${info([[t('ui.version'), meta.version], [t('updates.buildNumber'), buildNumber], [t('ui.author'), meta.author || 'Anatdx & tr1ckyv2']])}
-    ${section(t('newUx.offlineHelp'), list(row({ title: t('newUx.openProjectHelp'), action: 'open-project-help', symbol: 'file-text' })), { key: 'help-link' })}
-    ${section('Telegram', list(telegram.map(([label, username, symbol]) =>
-      `<a class="list-row telegram-link" data-action="open-telegram" data-telegram="${username}" href="https://t.me/${username}" target="_blank" rel="noopener noreferrer"><span class="row-symbol">${icon(symbol)}</span><span class="row-copy"><strong>${e(label)}</strong><small>@${username}</small></span>${icon('external-link')}</a>`).join('')), { key: 'telegram-links' })}
-    ${section(t('info.links'), list(links.map(([label, url]) => `<a class="list-row" data-action="open-about" href="${url}" target="_blank" rel="noopener noreferrer"><span class="row-symbol">${icon('link')}</span><span class="row-copy"><strong>${e(label)}</strong></span>${icon('external-link')}</a>`).join('')), { key: 'project-links' })}
-    ${section(t('info.acknowledgments'), `<p class="supporting"><strong>Fork maintainer:</strong> tr1ckyv2</p><p class="supporting"><strong>Original Kagami:</strong> Anatdx and upstream contributors</p><p class="supporting"><strong>WebUI lineage:</strong> KOWX712 · YukiZygisk</p><p class="supporting"><strong>Default wallpaper:</strong> Dusk Basin (original Kagami artwork)</p><p class="supporting">KernelSU · WebUI X · Kasumi · Magisk · KernelPatch · susfs4ksu · meta-hybrid_mount · meta-magic_mount</p><p class="supporting"><strong>Interface libraries:</strong> Material Web · Lucide</p>`, { key: 'credits' })}`;
 }
 function offlineComparison(s) {
   const controls = `<label class="text-field"><span>${e(t('offline.diff.paste'))}</span><textarea id="offline-compare-json" rows="4" maxlength="1000000" autocomplete="off" spellcheck="false"></textarea></label><input id="offline-compare-file" type="file" accept=".json,application/json" hidden>
@@ -1029,7 +987,7 @@ function offlineReport(s) {
     (rows ? `<p class="supporting">${e(t('offline.pathNotice'))}</p>${list(rows)}` : ''), { key: 'offline-summary' }) + offlineComparison(s);
 }
 
-const PAGES = { 'kernel-diagnostics': kernelDiagnosticPage, workspaces: workspacesPage, 'offline-report': offlineReport, status, modules, kasumi, features: featuresPage, hosts: hostsPage, settings: settingsPage, module: moduleDetail, lkm: lkmPage, hide: hidePage, rules: rulesPage, diagnostics, storage: storagePage, partitions: partitionsPage, logs: logsPage, conflicts: conflictsPage, 'mount-outcomes': mountOutcomesPage, about: aboutPage };
+const PAGES = { 'kernel-diagnostics': kernelDiagnosticPage, workspaces: workspacesPage, 'offline-report': offlineReport, status, modules, kasumi, features: featuresPage, hosts: hostsPage, settings: settingsPage, module: moduleDetail, lkm: lkmPage, hide: hidePage, rules: rulesPage, diagnostics, conflicts: conflictsPage, 'mount-outcomes': mountOutcomesPage };
 export function renderPage(s, islands = false) {
   return PAGES[s.route.view || s.route.tab](s, islands);
 }

@@ -291,20 +291,6 @@ test('status page renders bootloop recovery notice and reset button only when di
   assert.doesNotMatch(enabledHtml, /data-action="recovery-reset"/);
 });
 
-test('about page shows fork branding, banner and upstream credits', () => {
-  const store = createStore({});
-  const html = renderPage({ ...store.state, route: { view: 'about' } });
-  assert.match(html, /src="\.\/banner\.jpg"/);
-  assert.match(html, /Kagami Mount Lab/);
-  assert.match(html, /tr1ckyv2/);
-  assert.match(html, /Anatdx/);
-  assert.match(html, /KOWX712/);
-  assert.match(html, /data-key="credits"[\s\S]*?<strong>Default wallpaper:<\/strong> Dusk Basin/);
-  assert.match(html, /href="https:\/\/t\.me\/tr1ckyscrappylab"[^>]*>.*?Automated CI builds/);
-  assert.match(html, /href="https:\/\/t\.me\/tr1ckyscrappyworks"[^>]*>.*?Discussion group/);
-  assert.doesNotMatch(html, /YukiSU|GitLab/i);
-});
-
 test('module-only refreshes coalesce only until a different queued operation', async () => {
   const gate = deferred();
   let scans = 0;

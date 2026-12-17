@@ -268,3 +268,15 @@ routes. The existing renderer still manages card/form interiors and the
 search and log fast paths; these keep their existing semantics, including
 native disclosure state and focus on a same-route refresh. The Status
 storage card retains its separate morphdom island.
+
+### Native Lit subpages and ordinary form fields
+Modules also renders its toolbar, search, list and disclosure layout with Lit.
+
+Logs, Storage, Partitions and About now render their own content
+as Lit templates inside the existing route frame. The log list keeps its
+specialized text-node fast path inside the Lit-owned toolbar. Hosts feed
+cards use a keyed Lit list so source refreshes retain open disclosures.
+Ordinary appearance, module filter/view, partition, storage, hosts
+schedule and DNS editor fields now use Lit templates. Existing validation,
+configuration writes and device bridges are unchanged. Other pages
+still use their earlier card rendering path.

@@ -16,6 +16,7 @@ import { enableEdgeToEdge, hasAsyncExec } from './assets/kernelsu.js';
 import { LANGUAGE_OPTIONS } from './i18n.js';
 import { renderLanguageOptions } from './language-dialog.js';
 import { mountPageShell, renderPageFrame } from './page-frame.js';
+import { hasNativeSubpage, renderNativeSubpage, renderNativeError, litDialog, radioFields, textInput, renderHostsFeeds, renderModulesLayout } from './lit-surfaces.js';
 import { createFrameNotifier, createStore } from './state.js';
 import { DNS_PROFILES } from './dns.js';
 import { createNavigation, installEdgeStretch, installTabSwipe } from './navigation.js';
@@ -215,10 +216,12 @@ function render() {
   const loading = pageResources(state.route).some(name => state.resources[name].loading);
   const content = renderPageFrame(pageFrame, state.route, title, state.preview, loading);
   try {
-    patchHtml(content, renderPage(state, true), true);
+    if (!state.route.view && state.route.tab === 'modules') renderModulesLayout(content, state);
+    else if (!renderNativeSubpage(content, state)) patchHtml(content, renderPage(state, true), true);
     if (!state.route.view) {
       if (state.route.tab === 'modules') renderModuleList(document.getElementById('module-results'), moduleResultView(state));
       else if (state.route.tab === 'settings') renderDiagnosticSwitch(content.querySelector('[data-webui-island="diagnostic-pause"]'), state);
+      else if (state.route.tab === 'hosts') renderHostsFeeds(content.querySelector('[data-webui-island="hosts-feeds"]'), state.resources.hosts);
       else if (state.route.tab === 'status') renderStoragePanel(content.querySelector('[data-webui-island="storage"]'), state.resources.storage.data ?? {});
     }
     trace('render', 'ok', renderStart);
@@ -238,6 +241,7 @@ function render() {
 function showRenderError(content, started) {
   trace('render', 'error', started);
   if (content.querySelector('[data-action="retry-render"]')) return;
+  if (hasNativeSubpage(state.route.view) || (!state.route.view && state.route.tab === 'modules')) { renderNativeError(content); return; }
   invalidatePatchedHtml(content);
   content.innerHTML = notice(t('ui.readFailed'), '', 'danger', button('retry-render', t('ui.retry'), {}, 'text'));
 }
@@ -468,7 +472,7 @@ function modes({ includeAuto = true, includeHide = false } = {}) {
 }
 function editPreference(key) {
   const options = key === 'theme' ? ['system', 'light', 'dark'].map(value => ({ value, label: t(`ui.theme.${value}`) })) : LANGUAGE_OPTIONS;
-  const body = key === 'language' ? element => renderLanguageOptions(element, state.language) : radioOptions(options, state[key]);
+  const body = key === 'language' ? element => renderLanguageOptions(element, state.language) : litDialog(radioFields(options, state[key]));
   showDialog({ logClass: key === 'theme' ? 'theme' : 'language', title: t(key === 'theme' ? 'ui.theme' : 'ui.language'), body, submit(form) {
     const value = form.get('value');
     if (!options.some(option => option.value === value)) throw new Error(t('ui.required'));
@@ -506,7 +510,7 @@ function editModuleViews() {
     ]),
   ];
   showDialog({ logClass: 'module-filter', title: t('newUx.views'), confirm: t('common.confirm'),
-    body: radioOptions(options, 'save') + textField(t('newUx.viewName'), '', { name: 'name', required: false }),
+    body: litDialog(html`${radioFields(options, 'save')}${textInput(t('newUx.viewName'), '', { name: 'name', required: false })}`),
     submit(form) {
       const action = form.get('value');
       if (!options.some(option => option.value === action)) throw new Error(t('ui.required'));
@@ -563,6 +567,7 @@ function editAccessibilityAppearance() {
     },
   });
 }
+const litStorageFields = new Set(['fs_type', 'moduledir', 'work_dir', 'mirror_dir', 'mirror_img', 'mirror_img_size_mb', 'mountsource']);
 function editConfig(key) {
   const field = FIELDS[key];
   if (!field || !configReady(state)) return;
@@ -570,7 +575,11 @@ function editConfig(key) {
   let options;
   if (field.type === 'mode') options = modes().filter(option => option.value !== 'none');
   if (field.choices) options = field.choices.map(([value, label]) => ({ value, label: t(label) }));
-  showDialog({ logClass: 'config-editor', title: t(field.title), body: options ? radioOptions(options, value) : textField(t(field.title), value, { type: field.type === 'number' ? 'number' : 'text', required: !field.optional }), submit(form) {
+  const fieldOptions = { type: field.type === 'number' ? 'number' : 'text', required: !field.optional };
+  const body = litStorageFields.has(key)
+    ? litDialog(options ? radioFields(options, value) : textInput(t(field.title), value, fieldOptions))
+    : options ? radioOptions(options, value) : textField(t(field.title), value, fieldOptions);
+  showDialog({ logClass: 'config-editor', title: t(field.title), body, submit(form) {
     let next = String(form.get('value') ?? '').trim();
     if (options && !options.some(option => String(option.value) === next && !option.disabled)) throw new Error(t('ui.required'));
     if (field.type === 'path') next = requirePath(next, field.optional);
@@ -922,7 +931,7 @@ function addEvasionWhiteoutRule() {
 
 function addPartition() {
   if (!configReady(state)) return;
-  showDialog({ logClass: 'partition-add', title: t('config.addPartition'), body: textField(t('config.addPartition'), '', { placeholder: 'vendor_dlkm' }), submit(form) {
+  showDialog({ logClass: 'partition-add', title: t('config.addPartition'), body: litDialog(textInput(t('config.addPartition'), '', { placeholder: 'vendor_dlkm' })), submit(form) {
     const name = String(form.get('value') || '').trim();
     if (!/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(name) || name === '.' || name === '..') throw new Error(t('ui.partitionName'));
     return saveConfig('partitions', [...new Set([...effectivePartitions(), name])]);
@@ -1123,7 +1132,7 @@ async function handleAction(target) {
     if (hours == null) return;
     const intervals = [...new Set([0, 6, 12, 24, 48, 168, hours])].sort((a, b) => a - b);
     const options = intervals.map(value => ({ value, label: value ? t('hosts.scheduleHours', { hours: value }) : t('hosts.scheduleOff') }));
-    showDialog({ logClass: 'hosts-schedule', title: t('hosts.schedule'), body: radioOptions(options, hours), async submit(form) {
+    showDialog({ logClass: 'hosts-schedule', title: t('hosts.schedule'), body: litDialog(radioFields(options, hours)), async submit(form) {
       const value = form.get('value');
       if (value === String(hours)) return true;
       await api.hostsHours(value);
@@ -1238,11 +1247,11 @@ async function handleAction(target) {
     if (!current.ready || current.error) return;
     const { profile, custom } = current.data;
     const options = DNS_PROFILES.map(value => ({ value, label: t(`dns.profile.${value}`) }));
-    showDialog({ logClass: 'dns-editor', title: t('dns.title'), body: radioOptions(options, profile, 'dns-profile') +
-      `<fieldset id="custom-dns-fields" ${profile === 'custom' ? '' : 'hidden disabled'}>` +
-      textField(t('dns.primary'), custom[0], { name: 'dns-primary', placeholder: '9.9.9.11' }) +
-      textField(t('dns.secondary'), custom[1], { name: 'dns-secondary', required: false, placeholder: '149.112.112.11' }) +
-      `</fieldset><p>${e(t('dns.note'))}</p>`,
+    showDialog({ logClass: 'dns-editor', title: t('dns.title'), body: litDialog(html`${radioFields(options, profile, 'dns-profile')}<fieldset
+      id="custom-dns-fields" ?hidden=${profile !== 'custom'} ?disabled=${profile !== 'custom'}>
+      ${textInput(t('dns.primary'), custom[0], { name: 'dns-primary', placeholder: '9.9.9.11' })}
+      ${textInput(t('dns.secondary'), custom[1], { name: 'dns-secondary', required: false, placeholder: '149.112.112.11' })}
+      </fieldset><p>${t('dns.note')}</p>`),
       async submit(form) {
         await api.saveDnsProfile(form.get('dns-profile'), form.get('dns-primary'), form.get('dns-secondary'));
         await store.refresh(['dns']);
@@ -1320,7 +1329,7 @@ async function handleAction(target) {
     const options = moduleFilters.map(([value, key]) => ({ value, label: key ? t(key) : modeLabel(value) }));
     const orders = [{ value: 'default', label: t('newUx.defaultOrder') }, { value: 'name', label: t('newUx.orderByName') }];
     showDialog({ logClass: 'module-filter', title: t('ui.filter'),
-      body: radioOptions(options, state.moduleFilter) + radioOptions(orders, state.moduleOrder, 'order'),
+      body: litDialog(html`${radioFields(options, state.moduleFilter)}${radioFields(orders, state.moduleOrder, 'order')}`),
       submit(form) {
         applyModuleView({ filter: form.get('value'), query: state.moduleSearch, order: form.get('order') });
         return true;

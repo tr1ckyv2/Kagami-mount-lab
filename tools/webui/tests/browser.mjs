@@ -2176,9 +2176,12 @@ try {
       await downloads.getByText(/Timed out/).waitFor();
       await downloads.getByText(/HTTP error/).waitFor();
       await downloads.locator('[data-key="https://cache.test/list"] > summary').click();
+      const feed = downloads.locator('[data-key="https://cache.test/list"]');
+      await feed.evaluate(node => { window.savedHostFeed = node; });
       await downloads.getByRole("button", {name: "Retry source: https://cache.test/list"}).click();
       await page.waitForFunction(() => window.__kagamiFixture.commands.some(
         cmd => cmd.includes("hosts-feeds.sh retry 'https://cache.test/list'")));
+      assert.equal(await feed.evaluate(node => node === window.savedHostFeed && node.open), true);
       await downloads.locator('[data-key="https://legacy.test/list"] > summary').click();
       await downloads.getByText("https://legacy.test/list", {exact: true}).waitFor();
       assert.equal(await page.evaluate(() => window.__kagamiFixture.commands
@@ -2511,6 +2514,41 @@ try {
       await page.locator("#editor").waitFor({ state: "hidden" });
       assert.deepEqual(await page.evaluate(() => window.__kagamiFixture.modules.find((item) => item.id === "alpha_fonts").rules), []);
     }, { query: "?tab=modules&view=module&id=alpha_fonts", fixture: { failures: { "module remove-rule": 1 } } });
+
+    await runCase(project, "lit-storage-cards-and-form-preserve-focus-and-draft", async page => {
+      const field = page.locator('[data-action="config-edit"][data-field="moduledir"]');
+      await field.waitFor();
+      await page.evaluate(() => { window.savedStorageRow = document.querySelector('[data-key="field-moduledir"] button'); });
+      await page.locator('#page-heading [data-action="refresh"]').click();
+      assert.equal(await field.evaluate(node => node === window.savedStorageRow), true);
+      await field.click();
+      const input = page.locator('#editor input[name="value"]');
+      await input.waitFor();
+      assert.equal(await input.evaluate(node => node === document.activeElement), false);
+      await input.fill("/data/adb/modules-fixture");
+      await page.keyboard.press("Escape");
+      await page.locator("#editor").waitFor({ state: "hidden" });
+      await field.click();
+      assert.equal(await input.inputValue(), "/data/adb/modules");
+      await page.keyboard.press("Escape");
+      await page.locator("#editor").waitFor({ state: "hidden" });
+      await page.locator('[data-action="config-edit"][data-field="fs_type"]').click();
+      await page.locator('#editor input[name="value"][value="tmpfs"]').check();
+      await page.locator(selector("dialog-save")).click();
+      await page.locator("#editor").waitFor({ state: "hidden" });
+      assert.equal(await page.evaluate(() => window.__kagamiFixture.config.fs_type), "tmpfs");
+    }, { query: "?tab=settings&view=storage" });
+
+    await runCase(project, "lit-about-preserves-branding-and-credits", async page => {
+      const banner = page.locator(".project-banner");
+      await banner.waitFor();
+      assert.match(await banner.getAttribute("src"), /^(\.\/banner\.jpg|data:image\/jpeg;base64,)/);
+      const credits = await page.locator('[data-key="credits"]').textContent();
+      for (const label of ["tr1ckyv2", "Anatdx", "KOWX712", "Default wallpaper:", "Dusk Basin"]) assert.ok(credits.includes(label));
+      assert.equal(await page.getByRole("link", { name: /Automated CI builds/ }).getAttribute("href"), "https://t.me/tr1ckyscrappylab");
+      assert.equal(await page.getByRole("link", { name: /Discussion group/ }).getAttribute("href"), "https://t.me/tr1ckyscrappyworks");
+      assert.doesNotMatch(await page.locator("main").textContent(), /YukiSU|GitLab/i);
+    }, { query: "?tab=settings&view=about" });
 
     await runCase(project, "partition-scan-preserves-defaults", async (page) => {
       await page.locator(selector("partition-scan")).click();
