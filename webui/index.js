@@ -1362,7 +1362,7 @@ async function handleAction(target) {
     return;
   }
   if (action === 'open-boot-logs') { navigation.open('logs'); return; }
-  if (action === 'export-diagnostics') {
+  if (action === 'export-diagnostics' || action === 'save-logging-report') {
     if (state.preview || !state.diagnosticReady || !state.diagnosticOptIn || state.diagnosticBusy || state.diagnosticExport) return;
     trace('export', 'started');
     state.diagnosticExport = true;

@@ -567,7 +567,12 @@ function settingsPage(s) {
 
     ${section(t('ui.checkpoint'), `<p class="supporting">${e(t('ui.checkpointScope'))}</p>${list(row({ title: t('ui.checkpointCreate'), symbol: 'save', action: 'checkpoint-create', disabled: !configReady(s) }) + row({ title: t('ui.checkpointRestore'), symbol: 'history', action: 'checkpoint-restore', disabled: !configReady(s) }))}${mutation(s, 'config:checkpoint')}${mutation(s, 'config:restore-checkpoint')}`, { key: 'checkpoint' })}
     ${section('QA workspaces', list(viewRow('workspaces', 'Android workspaces', 'Separate app data for testing', 'layers')), { key: 'workspaces-link' })}
-    <details class="section disclosure" data-key="logging-settings"><summary>${e(t('ui.advancedLogging'))}${icon('chevron-down')}</summary>${settings(s, ['debug', 'verbose', 'enable_kernel_debug'])}</details>`)}
+    <details class="section disclosure" data-key="logging-settings"><summary>${e(t('ui.advancedLogging'))}${icon('chevron-down')}</summary>${settings(s, ['debug', 'verbose', 'enable_kernel_debug'])}<div class="row-list">${row({
+      title: t('diag.saveToDownloads'),
+      subtitle: t(s.diagnosticExport ? 'diag.exporting' : s.diagnosticOptIn ? 'diag.downloads' : 'diag.loggingPaused'),
+      symbol: 'download', action: 'save-logging-report', key: 'save-logging-report',
+      disabled: Boolean(s.preview || !s.diagnosticReady || !s.diagnosticOptIn || s.diagnosticBusy || s.diagnosticExport),
+    })}</div></details>`)}
     ${section(t('info.title'), list(viewRow('about', 'Kagami Mount Lab', data(s, 'meta').version || '—', 'info')), { key: 'about-link' })}`;
 }
 function lkmPage(s) {

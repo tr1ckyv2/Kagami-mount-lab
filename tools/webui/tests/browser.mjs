@@ -2521,6 +2521,27 @@ try {
       assert.equal(await card.getByText("private.overlay", { exact: false }).count(), 0);
     });
 
+    await runCase(project, "advanced-logging-save-to-downloads", async page => {
+      await navigate(page, "settings");
+      const pause = page.locator("md-switch[data-ui-diagnostic-pause]");
+      await page.locator("md-switch[data-ui-diagnostic-pause]:not([disabled])").waitFor();
+      await page.locator('details[data-key="settings-advanced"] > summary').click();
+      const logging = page.locator('details[data-key="logging-settings"]');
+      await logging.locator("summary").click();
+      const save = logging.getByRole("button", { name: /Save to Downloads/ });
+      await save.waitFor();
+      assert.equal(await save.isDisabled(), true);
+      assert.equal(await logging.locator("md-switch").count(), 3);
+      await pause.click();
+      await page.waitForFunction(() => !document.querySelector('[data-action="save-logging-report"]').disabled);
+      await save.click();
+      await page.getByText("kagami-diagnostics-20261213-120000-ABC123.txt", { exact: true }).waitFor();
+      const exports = await page.evaluate(() => window.__kagamiFixture.commands.filter(c =>
+        c.includes("diagnostics.sh") && !c.includes("--logging-state") && !c.includes("--set-logging")));
+      assert.equal(exports.length, 1);
+      assert.match(exports[0], /KDIAG1/);
+    });
+
     await runCase(project, "diagnostic-logging-opt-in", async page => {
       await navigate(page, "settings");
       const toggle = page.locator("md-switch[data-ui-diagnostic-pause]");
