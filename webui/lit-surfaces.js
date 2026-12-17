@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { guard, html, live, nothing, render, repeat } from './assets/material.js';
 import { t, modeLabel, getLanguage } from './ui.js';
-import { FIELDS, configReady, configValue, logResultView, moduleFilterLabel, hostsPageModel, statusPageModel, diagnosticHistoryRows } from './pages.js';
+import { FIELDS, configReady, configValue, logResultView, moduleFilterLabel, hostsPageModel, statusPageModel, diagnosticHistoryRows, mountOutcomesModel, kasumiOfflineModel, kernelDiagnosticView, mountHealthView } from './pages.js';
 import { patchLogSearch } from './log-view.js';
 import { projectLinks, releaseLink } from './about-links.js';
 import { buildNumber } from './updates.js';
@@ -139,7 +139,152 @@ function about(s) {
       <p class="supporting">KernelSU · WebUI X · Kasumi · Magisk · KernelPatch · susfs4ksu · meta-hybrid_mount · meta-magic_mount</p>
       <p class="supporting"><strong>Interface libraries:</strong> Material Web · Lucide</p>`)}`;
 }
-const views = { storage, partitions, logs, about, workspaces };
+const support = value => html`<p class="supporting">${value}</p>`;
+const empty = (label, symbol) => html`<div class="empty-state">${glyph(symbol)}<p>${label}</p></div>`;
+const badge = (label, tone = 'muted') => html`<span class=${'badge ' + tone}>${label}</span>`;
+const reportRow = (title, subtitle) => html`<div class="list-row"><span class="row-copy"><strong>${title}</strong>
+  ${subtitle ? html`<small>${subtitle}</small>` : nothing}</span></div>`;
+const reportToolbar = (...buttons) => html`<div class="toolbar" style="flex-wrap:wrap">${buttons}</div>`;
+
+function conflictRow(item, modules, symbol, key) {
+  return html`<div class="list-row conflict-target" data-key=${key}><span class="row-symbol">${glyph(symbol)}</span>
+    <span class="row-copy"><strong dir="ltr">${item.file}</strong><span class="conflict-owners">${repeat(item.modules, id => id, id =>
+      modules.has(id) ? html`<button type="button" class="conflict-owner-link" data-action="module-detail" data-id=${id}
+        aria-label=${t('ui.moduleInfo') + ': ' + id} dir="ltr">${id}</button>` : html`<small dir="ltr">${id}</small>`)}</span></span></div>`;
+}
+function conflicts(s) {
+  const resource = s.resources.conflicts;
+  const scope = support(t('conflictPreview.scope'));
+  if (resource.loading || resource.error || !resource.ready) {
+    const current = resource.loading ? { ready: false } : { ...resource, ready: false };
+    return html`${scope}${resourceState({ resources: { conflicts: current } }, 'conflicts')}`;
+  }
+  const results = resource.data ?? [];
+  const modules = new Set(s.resources.modules.error ? [] : (s.resources.modules.data ?? []).map(module => module.id));
+  return html`${scope}${results.length ? list(repeat(results, item => (item.descendants ? 'group:' : 'exact:') + item.file, item =>
+    !item.descendants ? conflictRow(item, modules, 'circle-alert', 'exact:' + item.file)
+      : section('group:' + item.file, t('conflictPreview.fileAncestor'), list(html`
+        ${conflictRow(item, modules, 'circle-alert', 'ancestor:' + item.file)}
+        ${repeat(item.descendants, child => child.file, child => conflictRow(child, modules, 'file-text', 'descendant:' + child.file))}`))))
+    : empty(t('modules.noConflicts'), 'shield-check')}`;
+}
+function mountOutcomes(s) {
+  const { scope, availability, link, fields, rows } = mountOutcomesModel(s);
+  return html`${support(scope)}<div class="mount-outcome-kasumi" data-key="mount-outcome-kasumi"
+    data-lkm-status=${availability} data-engine-link=${link}>${info(fields)}</div>
+    ${rows === null ? resourceState({ resources: { modules: { ...s.resources.modules, ready: false } } }, 'modules')
+      : rows.length ? list(repeat(rows, row => row.module.id, ({ module, summary, reason, badges: b }) => html`
+        <article class="mount-outcome" data-key=${module.id} data-module=${module.id}>
+          ${actionRow('module-detail', module.name, 'layers', { subtitle: summary, key: 'detail', id: module.id })}
+          <div class="mount-outcome-status" data-key="outcome-status">${b.pending ? badge(b.pending) : nothing}
+            ${b.framework ? badge(b.framework, b.frameworkTone) : nothing}
+            <span data-key="runtime-status" data-runtime-state=${b.state}>${badge(b.label, b.tone)}</span>
+            ${reason ? html`<small>${t(reason)}</small>` : nothing}</div></article>`)) : empty(t('ui.empty'), 'layers')}`;
+}
+
+function reportInputs(compare) {
+  const prefix = compare ? 'offline-compare' : 'offline';
+  // These inputs are intentionally uncontrolled: pending text and file selection
+  // belong to the user and must not be reset by refreshing the result.
+  return html`<label class="text-field"><span>${t(compare ? 'offline.diff.paste' : 'offline.paste')}</span>
+    <textarea id=${prefix + '-json'} rows="4" maxlength="1000000" autocomplete="off" spellcheck="false"></textarea></label>
+    <input id=${prefix + '-file'} type="file" accept=".json,application/json" hidden>
+    ${reportToolbar(tonalButton(prefix + '-import', t(compare ? 'offline.diff.compare' : 'offline.preview')),
+      tonalButton(prefix + '-file', t('offline.file')), tonalButton(prefix + '-clear', t('offline.clear')))}`;
+}
+function offlineComparison(s) {
+  const input = section('offline-compare', t('offline.diff.title'), html`${support(t('offline.diff.description'))}
+    ${reportInputs(true)}${s.offlineCompareError ? notice(t(s.offlineCompareError), nothing, true) : nothing}`);
+  return html`${input}${offlineComparisonResult(s)}`;
+}
+function offlineComparisonResult(s) {
+  const diff = s.offlineComparison;
+  if (!diff) return nothing;
+  const kasumi = diff.mode === 'kasumi-summary';
+  const warning = kasumi ? notice(t('ksReport.diffScope')) : diff.mode === 'partial' ? notice(t('offline.diff.partial'), nothing, true)
+    : diff.mode === 'counts' ? notice(t('offline.diff.countsOnly')) : nothing;
+  const kasumiCounts = { operation_count: 'ksReport.operations', exact_conflicts: 'offline.count.conflicts',
+    file_ancestor_conflicts: 'ksReport.fileDirectory', regressions: 'ksReport.regressions', candidate_found: 'offline.count.pass' };
+  const statuses = { package: t('ksReport.package'), qemu: 'Stock ARM64 QEMU',
+    package_sha256_check: 'ZIP SHA-256', vermagic_check: 'vermagic' };
+  const verdict = value => value === 'passed' ? t('offline.count.pass') : value === 'failed' ? t('offline.count.fail')
+    : value === 'unmeasured' ? t('offline.count.unmeasured') : value;
+  const totals = Object.entries(diff.counts).map(([key, { before, after, delta }]) =>
+    [t(kasumi ? kasumiCounts[key] : 'offline.count.' + key), `${before} → ${after}${delta === null ? '' : ` (${delta > 0 ? '+' : ''}${delta})`}`]);
+  if (kasumi) totals.push(...Object.entries(diff.checks).map(([key, { before, after }]) =>
+    [statuses[key], verdict(before) + ' → ' + verdict(after)]));
+  const groups = Object.entries(diff.changes ?? {});
+  const hasChanges = groups.some(([, rows]) => rows.length);
+  const compact = modules => modules.slice(0, 12).join(', ') + (modules.length > 12 ? '…' : '');
+  return html`${section('offline-comparison-result', t('offline.diff.result'), html`${warning}${info(totals)}
+    ${groups.length ? info(groups.map(([key, rows]) => [t('offline.diff.' + key), rows.length])) : nothing}
+    ${reportToolbar(tonalButton('offline-compare-copy', t('offline.diff.copy')), hasChanges
+      ? tonalButton('offline-compare-toggle', t(s.offlineComparePaths ? 'offline.diff.hide' : 'offline.diff.show')) : nothing)}
+    ${s.offlineComparePaths && hasChanges ? html`${support(t('offline.diff.previewLimit'))}
+      ${groups.filter(([, rows]) => rows.length).map(([key, rows]) => html`<h3>${t('offline.diff.' + key)}</h3>
+        ${list(repeat(rows.slice(0, 20), entry => entry.target, entry =>
+          reportRow(entry.target, entry.modules ? compact(entry.modules) : compact(entry.before) + ' → ' + compact(entry.after))))}`)}` : nothing}`)}`;
+}
+function offlineReport(s) {
+  const input = section('offline-report', t('offline.title'), html`${support(t('offline.description'))}${reportInputs(false)}
+    ${s.offlineReportError ? notice(t('offline.invalid'), nothing, true) : nothing}`);
+  return html`${input}${offlineReportResult(s)}`;
+}
+function offlineReportResult(s) {
+  const report = s.offlineReport;
+  if (!report) return nothing;
+  const copy = tonalButton('offline-copy', t('offline.copy'));
+  if (report.kind === 'kasumi-kmi-package-diff') {
+    const rows = report.targets.map(entry => [entry.kernel_kmi, entry.difference + (entry.regressed ? ' · regressed' : '')
+      + ': ' + entry.before.status + ' → ' + entry.after.status, true]);
+    return html`${section(report.kind, 'Kasumi Next KMI package comparison', html`${support(t('ksReport.scope'))}
+      ${info([...Object.entries(report.counts), ['Regressed targets', report.regressed_targets]])}${info(rows)}${copy}`)}`;
+  }
+  if (report.kind === 'kagami-rro-preflight') {
+    return html`${section('rro-report', t('rro.title'), html`${support(t('rro.scope'))}${info([
+      [t('rro.declaration'), t('rro.' + report.declaration)], [t('rro.observed'), t('rro.' + report.observed)],
+      [t('rro.expected'), report.expected ? t('rro.' + report.expected) : null],
+      [t('rro.comparison'), t('rro.' + report.comparison)],
+    ])}${copy}`)}`;
+  }
+  if (report.kind === 'kasumi-next-support-summary' || report.kind === 'kasumi-next-plan-summary') {
+    const { title, fields } = kasumiOfflineModel(report);
+    return html`${section(report.kind, title, html`${support(t('ksReport.scope'))}${info(fields)}${copy}`)}
+      ${offlineComparison(s)}`;
+  }
+  const hasConflicts = report.kind === 'kagami-module-inventory' && report.counts.conflicts > 0;
+  const rows = s.offlineShowPaths ? report.conflicts.slice(0, 50) : [];
+  return html`${section('offline-summary', t('offline.summary'), html`
+    ${report.complete === false ? notice(t('offline.incomplete'), nothing, true) : nothing}
+    ${report.details_truncated ? notice(t('offline.truncated')) : nothing}
+    ${info([...Object.entries(report.counts).map(([name, value]) => [t('offline.count.' + name), value]), [t('offline.elapsed'), report.elapsed_ms]])}
+    ${reportToolbar(copy, !hasConflicts ? nothing : report.conflicts.length
+      ? tonalButton('offline-toggle', t(s.offlineShowPaths ? 'offline.hidePaths' : 'offline.showPaths')) : support(t('offline.hiddenPaths')))}
+    ${rows.length ? html`${support(t('offline.pathNotice'))}${list(repeat(rows, entry => entry.target, entry =>
+      reportRow(entry.target, entry.modules.slice(0, 16).join(', ') + (entry.modules.length > 16 ? '…' : ''))))}` : nothing}`)}
+    ${offlineComparison(s)}`;
+}
+
+function kernelDiagnosticsPage(s) {
+  const { sections, history, loading, canExport } = kernelDiagnosticView(s);
+  const { check, details, fields, description } = mountHealthView(s);
+  const pending = Boolean(check?.pending);
+  const health = html`<div class="mount-health-panel" data-key="mount-health-panel">${support(t('mountHealth.scope'))}
+    <md-filled-tonal-button data-action="check-mount-health" aria-busy=${String(pending)}
+      ?disabled=${s.preview || pending}>${t('mountHealth.check')}</md-filled-tonal-button>
+    ${pending ? html`<p role="status">${t('ui.loading')}</p>` : nothing}
+    ${details ? html`<div role="status" data-key="mount-health-result">${support(description)}${info(fields)}</div>` : nothing}</div>`;
+  return html`${sections.slice(0, -1).map(([key, title, fields]) => section(key, title, info(fields)))}
+    ${section('kernel-mount-health', t('mountHealth.check'), health)}
+    ${section('kernel-diagnostic-actions', t('ui.diagnostics'), html`${info(sections.at(-1)[2])}
+      ${history.length ? html`<h3>${t('kernelDiag.history')}</h3>${info(history)}` : nothing}
+      <div class="toolbar kernel-diagnostic-actions">${tonalButton('refresh', t('ui.refresh'), loading)}
+        ${tonalButton('copy-kernel-summary', t('kernelDiag.copy'))}
+        ${tonalButton('export-diagnostics', t('kernelDiag.export'), !canExport)}</div>`)}`;
+}
+
+const views = { storage, partitions, logs, about, workspaces, conflicts,
+  'mount-outcomes': mountOutcomes, 'offline-report': offlineReport, 'kernel-diagnostics': kernelDiagnosticsPage };
 export function hasNativeSubpage(view) { return Object.hasOwn(views, view); }
 export function renderNativeError(element) {
   render(notice(t('ui.readFailed'), nothing, true, textButton('retry-render', t('ui.retry'))), element);
@@ -177,9 +322,9 @@ function hostFeedCards(resource) {
 const disclose = (key, title, icon, body) => html`<details class="section disclosure compact-details" data-key=${key}>
   <summary><span class="disclosure-label">${glyph(icon)}<span>${title}</span></span>${glyph('chevron-down')}</summary><div class="disclosure-body">${body}</div></details>`;
 const pill = (label, tone = 'muted') => html`<span class=${'badge ' + tone}>${label}</span>`;
-const actionRow = (action, title, icon, { subtitle, disabled, key, view, mode, pressed, trailing } = {}) => html`
+const actionRow = (action, title, icon, { subtitle, disabled, key, view, mode, pressed, trailing, id } = {}) => html`
   <button class="list-row" type="button" data-action=${action} data-key=${key ?? nothing} data-view=${view ?? nothing}
-    data-mode=${mode ?? nothing} aria-pressed=${pressed == null ? nothing : String(pressed)} ?disabled=${Boolean(disabled)}>
+    data-mode=${mode ?? nothing} data-id=${id ?? nothing} aria-pressed=${pressed == null ? nothing : String(pressed)} ?disabled=${Boolean(disabled)}>
     ${icon ? html`<span class="row-symbol">${glyph(icon)}</span>` : nothing}<span class="row-copy"><strong>${title}</strong>
     ${subtitle ? html`<small>${subtitle}</small>` : nothing}</span>
     ${trailing ?? glyph('chevron-right', 'chevron')}<md-ripple></md-ripple></button>`;

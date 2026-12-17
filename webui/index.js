@@ -360,8 +360,13 @@ function showCiWelcome() {
 function showToast(message) {
   clearTimeout(toastTimer);
   const stack = document.getElementById('toast-stack');
-  stack.innerHTML = `<div class="toast"><span>${e(message)}</span><button class="icon-button" data-action="dismiss-toast" aria-label="${e(t('ui.close'))}">${icon('x')}</button></div>`;
-  toastTimer = setTimeout(() => stack.replaceChildren(), 5000);
+  renderLit(html`<div class="toast"><span>${message}</span><button class="icon-button" data-action="dismiss-toast"
+    aria-label=${t('ui.close')}><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="./assets/icons.svg#x"></use></svg></button></div>`, stack);
+  toastTimer = setTimeout(dismissToast, 5000);
+}
+function dismissToast() {
+  clearTimeout(toastTimer);
+  renderLit(nothing, document.getElementById('toast-stack'));
 }
 // Ignore data for an editor the user left or replaced while the host read ran.
 async function readForDialog(key, read) {
@@ -533,7 +538,7 @@ function editModuleViews() {
 }
 function showHelpText(text) {
   showDialog({ logClass: 'module-filter', title: t('newUx.offlineHelp'), confirm: t('common.confirm'),
-    body: `<pre class="offline-help-text" dir="auto" tabindex="0">${e(text)}</pre>`, submit: () => true,
+    body: litDialog(html`<pre class="offline-help-text" dir="auto" tabindex="0">${text}</pre>`), submit: () => true,
   });
 }
 function showProjectGuide() {
@@ -1080,7 +1085,7 @@ async function handleAction(target) {
   }
   if (action === 'open-project-help') return showProjectGuide();
   if (action === 'read-local-help') { document.getElementById('module-help-file')?.click(); return; }
-  if (action === 'dismiss-toast') { document.getElementById('toast-stack').replaceChildren(); return; }
+  if (action === 'dismiss-toast') { dismissToast(); return; }
   if (action === 'dialog-save') return; // The form submit event owns the transaction.
   if (action === 'dialog-cancel' || action === 'close-dialog') { closeDialog(); return; }
   if (action === 'back') { navigation.back(); return; }
@@ -1139,13 +1144,13 @@ async function handleAction(target) {
   }
   if (action === 'hosts-import-preview') {
     showDialog({ logClass: 'hosts-inspect', title: 'Hosts backup preview', confirm: 'Preview', keepOpen: true,
-      body: '<p>Select one AdAway JSON backup or supported bindhosts text files. Nothing is saved or uploaded.</p>' +
-        '<input id="hosts-backup-files" type="file" multiple accept=".json,.txt" aria-label="Hosts backup files">' +
-        '<div id="hosts-backup-result" aria-live="polite"></div>',
+      body: litDialog(html`<p>Select one AdAway JSON backup or supported bindhosts text files. Nothing is saved or uploaded.</p>
+        <input id="hosts-backup-files" type="file" multiple accept=".json,.txt" aria-label="Hosts backup files">
+        <div id="hosts-backup-result" aria-live="polite"></div>`),
       async submit() {
         const files = Array.from(document.getElementById('hosts-backup-files').files ?? []);
         const panel = document.getElementById('hosts-backup-result');
-        panel.replaceChildren();
+        renderLit(nothing, panel);
         if (!files.length || files.length > 5 || new Set(files.map(file => file.name)).size !== files.length ||
             files.reduce((sum, file) => sum + file.size, 0) > 1024 * 1024) throw new Error('Select distinct backup files totaling at most 1 MiB.');
         const format = files.length === 1 && /\.json$/i.test(files[0].name) ? 'adaway' : 'bindhosts';
@@ -1159,19 +1164,10 @@ async function handleAction(target) {
         const result = previewHostsImport(format, raw, {
           sources: lines(sources), allow: lines(allow), deny: lines(deny), mappings: lines(existingHosts.domains),
         });
-        const summary = document.createElement('p');
-        summary.textContent = Object.entries(result.skipped).map(([key, count]) => key + ': ' + count).join(' · ');
-        panel.append(summary);
-        for (const [key, values] of Object.entries(result.additions)) {
-          if (!values.length) continue;
-          const label = document.createElement('label');
-          label.className = 'text-field';
-          const heading = document.createElement('span');
-          heading.textContent = key + ' (' + values.length + ')';
-          const field = document.createElement('textarea');
-          field.readOnly = true; field.rows = 3; field.value = values.join('\n');
-          label.append(heading, field); panel.append(label);
-        }
+        renderLit(html`<p>${Object.entries(result.skipped).map(([key, count]) => key + ': ' + count).join(' · ')}</p>
+          ${Object.entries(result.additions).filter(([, values]) => values.length).map(([key, values]) => html`
+            <label class="text-field"><span>${key + ' (' + values.length + ')'}</span>
+              <textarea readonly rows="3" .value=${values.join('\n')}></textarea></label>`)}`, panel);
         return true;
       },
     });
@@ -1180,7 +1176,7 @@ async function handleAction(target) {
   if (action === 'hosts-inspect-domain') {
     showDialog({
       logClass: 'hosts-inspect', title: t('hosts.inspect.title'), confirm: t('hosts.inspect.check'), keepOpen: true,
-      body: `<label class="text-field"><span>${e(t('hosts.inspect.domain'))}</span><input name="domain" maxlength="254" placeholder="example.com" autocomplete="off" autocapitalize="off" spellcheck="false" dir="ltr" required></label><p>${e(t('hosts.inspect.scope'))}</p><label><input type="checkbox" name="origin"> ${e(t('hostsOrigin.title'))}</label><output id="hosts-domain-result" role="status"></output>`,
+      body: litDialog(html`<label class="text-field"><span>${t('hosts.inspect.domain')}</span><input name="domain" maxlength="254" placeholder="example.com" autocomplete="off" autocapitalize="off" spellcheck="false" dir="ltr" required></label><p>${t('hosts.inspect.scope')}</p><label><input type="checkbox" name="origin"> ${t('hostsOrigin.title')}</label><output id="hosts-domain-result" role="status"></output>`),
       async submit(form) {
         const result = document.getElementById('hosts-domain-result');
         result.textContent = '';
@@ -1202,7 +1198,7 @@ async function handleAction(target) {
     const domains = await readForDialog(action, () => api.hostsRules(kind));
     if (domains === undefined) return;
     showDialog({ logClass: kind === 'allow' ? 'hosts-allow' : 'hosts-deny', title: t(kind === 'allow' ? 'hosts.allow' : 'hosts.deny'), body:
-      `<label class="text-field">One exact domain per line<textarea name="domains" rows="8" maxlength="16384" spellcheck="false">${e(domains)}</textarea></label><p>Whitelist takes priority. Changes apply at the next boot.</p>`,
+      litDialog(html`<label class="text-field">One exact domain per line<textarea name="domains" rows="8" maxlength="16384" spellcheck="false" .value=${domains}></textarea></label><p>Whitelist takes priority. Changes apply at the next boot.</p>`),
       async submit(form) { await api.hostsRules(kind, form.get('domains')); return true; } });
     return;
   }
@@ -1225,7 +1221,7 @@ async function handleAction(target) {
     const sources = await readForDialog(action, () => api.readSources());
     if (sources === undefined) return;
     showDialog({ logClass: 'hosts-sources', title: t('hosts.sources'), confirm: t('hosts.saveAndDownload'), showProgress: true, body:
-      `<label class="text-field">${e(t('hosts.activeLinks'))}<textarea name="sources" rows="9" spellcheck="false">${e(sources)}</textarea></label><p>${e(t('hosts.sourcesApplyHint'))}</p>`,
+      litDialog(html`<label class="text-field">${t('hosts.activeLinks')}<textarea name="sources" rows="9" spellcheck="false" .value=${sources}></textarea></label><p>${t('hosts.sourcesApplyHint')}</p>`),
       async submit(form) {
         await api.saveSources(form.get('sources'));
         try {
@@ -1460,7 +1456,7 @@ async function handleAction(target) {
   if (action === 'partition-add') { addPartition(); return; }
   if (action === 'partition-remove') {
     const name = target.dataset.name;
-    showDialog({ logClass: 'partition-remove', title: t('ui.deletePartition'), body: `<p><code>${e(name)}</code></p>`, confirm: t('ui.remove'), submit: () => saveConfig('partitions', state.resources.config.data.partitions.filter(item => item !== name)) }); return;
+    showDialog({ logClass: 'partition-remove', title: t('ui.deletePartition'), body: litDialog(html`<p><code>${name}</code></p>`), confirm: t('ui.remove'), submit: () => saveConfig('partitions', state.resources.config.data.partitions.filter(item => item !== name)) }); return;
   }
   if (action === 'partition-scan') {
     if (!configReady(state)) return;

@@ -1429,6 +1429,24 @@ try {
       await assertNoOverflow(page);
     }, { query: "?tab=settings&view=about" });
 
+    await runCase(project, "hosts-backup-lit-preview", async page => {
+      await navigate(page, "hosts");
+      await page.locator(selector("hosts-import-preview")).click();
+      const file = page.locator("#hosts-backup-files");
+      await file.setInputFiles({ name: "whitelist.txt", mimeType: "text/plain", buffer: Buffer.from("lit-preview.example") });
+      await page.locator(selector("dialog-save")).click();
+      const value = page.locator("#hosts-backup-result textarea");
+      await value.waitFor();
+      assert.equal(await value.inputValue(), "lit-preview.example");
+      assert.equal(await value.getAttribute("readonly"), "");
+      await file.setInputFiles({ name: "whitelist.txt", mimeType: "text/plain", buffer: Buffer.from("second-preview.example") });
+      await page.locator(selector("dialog-save")).click();
+      await page.waitForFunction(() => document.querySelector("#hosts-backup-result textarea")?.value === "second-preview.example");
+      assert.equal(await value.count(), 1);
+      await page.locator(selector("dialog-cancel")).click();
+      assert.equal(await page.locator("#editor").evaluate(el => el.open), false);
+    }, { fixture: false, query: "?mock=1&tab=status" });
+
     await runCase(project, "hosts-editor", async (page) => {
       await navigate(page, "hosts");
       await reveal(page, "hosts-advanced");
@@ -2717,11 +2735,18 @@ try {
         complete: false, details_truncated: false,
         counts: { modules: 2, files: 2, conflicts: 1, skipped_symlinks: 0, errors: 1 },
         conflicts: [{ target: '/system/<strong data-offline-test>', modules: ['private_a', 'private_b'] }] };
+      await page.evaluate(() => {
+        window.__reportInput = document.getElementById('offline-json');
+        window.__reportFile = document.getElementById('offline-file');
+      });
       await page.locator('#offline-json').fill(JSON.stringify(report));
       await page.locator(selector('offline-import')).click();
       await page.getByText('Conflicting targets', { exact: true }).waitFor();
       await page.getByText('Scan incomplete.', { exact: false }).waitFor();
+      assert.equal(await page.evaluate(() => window.__reportInput === document.getElementById('offline-json') &&
+        window.__reportFile === document.getElementById('offline-file')), true);
       assert.equal(await page.getByText(report.conflicts[0].target, { exact: true }).count(), 0);
+      await page.locator('#offline-json').fill('unsent draft');
       await page.locator(selector('offline-toggle')).click();
       await page.getByText(report.conflicts[0].target, { exact: true }).waitFor();
       assert.equal(await page.locator('[data-offline-test]').count(), 0);
@@ -2733,6 +2758,11 @@ try {
       assert.equal(copied.counts.conflicts, 1);
       assert.equal(copied.complete, false);
       assert.deepEqual(copied.conflicts, []);
+      assert.equal(await page.locator('#offline-json').inputValue(), 'unsent draft');
+      await page.locator(selector('dismiss-toast')).click();
+      assert.equal(await page.locator('#toast-stack .toast').count(), 0);
+      await page.locator(selector('offline-copy')).click();
+      await page.locator('#toast-stack .toast').waitFor();
       await back(page);
       await openView(page, 'offline-report');
       assert.equal(await page.getByText('Conflicting targets', { exact: true }).count(), 0);
@@ -2845,13 +2875,17 @@ try {
       await page.locator("#offline-json").fill(JSON.stringify(report));
       await page.locator(selector("offline-import")).click();
       const changed = { ...report, conflicts: [{ target: "/system/new", modules: ["private-a", "private-b"] }] };
+      await page.evaluate(() => { window.__compareInput = document.getElementById("offline-compare-json"); });
       await page.locator("#offline-compare-file").setInputFiles({ name: "newer.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(changed)) });
       const result = page.locator('[data-key="offline-comparison-result"]');
       await result.getByText("Resolved overlaps", { exact: true }).waitFor();
+      assert.equal(await page.evaluate(() => window.__compareInput === document.getElementById("offline-compare-json")), true);
+      await page.locator("#offline-compare-json").fill("unsent draft");
       assert.equal(await result.getByText("/system/new", { exact: true }).count(), 0);
       await page.locator(selector("offline-compare-toggle")).click();
       await result.getByText("/system/new", { exact: true }).waitFor();
       await result.getByText("/system/old", { exact: true }).waitFor();
+      assert.equal(await page.locator("#offline-compare-json").inputValue(), "unsent draft");
       await page.evaluate(() => Object.defineProperty(navigator, "clipboard", {
         value: { writeText(text) { window.copiedComparison = JSON.parse(text); } }
       }));

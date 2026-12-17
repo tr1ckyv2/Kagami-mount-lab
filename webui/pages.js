@@ -364,7 +364,7 @@ const diagnosticTone = state => ['connected', 'compatible'].includes(state) ? 's
 const protocolLabel = value => t(value === 'compatible' ? 'kernelDiag.compatible' : value === 'mismatch' ? 'status.kasumiMismatch' : 'ui.unverified');
 const freshnessLabel = value => t({ current: 'kernelDiag.current', stale: 'kernelDiag.stale', checking: 'ui.loading', unknown: 'ui.unverified' }[value]);
 const diagnosticBool = value => value === true ? t('kernelDiag.yes') : value === false ? t('kernelDiag.no') : null;
-function mountHealthPanel(s) {
+export function mountHealthView(s) {
   const check = s.mountHealthCheck;
   const details = check?.result;
   const unknown = t('ui.unverified');
@@ -375,9 +375,9 @@ function mountHealthPanel(s) {
   const backend = value => ({ kasumi: 'Kasumi Next', overlay: 'OverlayFS', magic: 'Magic Mount', off: t('ui.none') }[value] ?? unknown);
   const saved = label => t('mountHealth.saved', { value: label });
   const separator = ' · ';
-  const result = details ? `<div role="status" data-key="mount-health-result">
-    <p class="supporting">${e(t('mountHealth.checked', { time: diagnosticTime(check.at), ms: check.duration }))} ${details.partial ? e(t('mountHealth.partial')) : ''}</p>
-    ${info([
+  const description = details ? t('mountHealth.checked', { time: diagnosticTime(check.at), ms: check.duration }) +
+    (details.partial ? ' ' + t('mountHealth.partial') : '') : '';
+  const fields = details ? [
       ['Kasumi Next', [saved(bool(details.preferences.kasumi_enabled)), t(linkKey[details.engineLink]), seen(details.kasumiCount), boot(details.kasumiBoot)].join(separator)],
       [t('kernelDiag.autoload'), [saved(bool(details.preferences.lkm_autoload)), t(moduleKey[details.module]),
         details.autoloadReported == null ? unknown : t('mountHealth.autoloadReported', { value: bool(details.autoloadReported) }), t('mountHealth.bootOriginUnknown')].join(separator)],
@@ -389,7 +389,12 @@ function mountHealthPanel(s) {
       ...Object.entries({ overlay_writable: 'ui.overlayWritable', debug: 'config.debug', verbose: 'config.verbose' }).map(([key, label]) => [
         t(label), saved(bool(details.preferences[key])) + separator + t('mountHealth.preferenceOnly'),
       ]),
-    ])}</div>` : '';
+    ] : [];
+  return { check, details, fields, description };
+}
+function mountHealthPanel(s) {
+  const { check, details, fields, description } = mountHealthView(s);
+  const result = details ? `<div role="status" data-key="mount-health-result"><p class="supporting">${e(description)}</p>${info(fields)}</div>` : '';
   return `<div class="mount-health-panel" data-key="mount-health-panel"><p class="supporting">${e(t('mountHealth.scope'))}</p>
     ${button('check-mount-health', t('mountHealth.check'), { disabled: s.preview || Boolean(check?.pending), 'aria-busy': String(Boolean(check?.pending)) })}
     ${check?.pending ? `<p role="status">${e(t('ui.loading'))}</p>` : ''}${result}</div>`;
@@ -402,23 +407,35 @@ function kernelCompatibility(s, model) {
       ${mountHealthPanel(s)}
     </div>`, { key: 'kernel-compatibility' });
 }
-function kernelDiagnosticPage(s) {
+export function kernelDiagnosticView(s) {
   const model = kernelDiagnostics(s.resources, s.kernelDiagnostics);
-  const loading = s.resources.system.loading || s.resources.lkm.loading;
+  const loading = Boolean(s.resources.system.loading || s.resources.lkm.loading);
+  const canExport = !s.preview && s.diagnosticReady && s.diagnosticOptIn && !s.diagnosticBusy && !s.diagnosticExport;
   const errorKey = { query: 'ui.readFailed', protocol: 'status.kasumiMismatch', load: 'kernelDiag.loadFailed', none: 'ui.none', unknown: 'ui.unverified' };
-  const history = (s.kernelDiagnostics?.history ?? []).slice().reverse();
-  return section(t('kernelDiag.device'), info([[t('kernelDiag.android'), model.android], [t('status.kernel'), model.kernel, true], [t('kernelDiag.kmi'), model.kmi, true]]), { key: 'kernel-device' })
-    + section(t('kernelDiag.module'), info([[t('nav.status'), t(moduleKey[model.availability])], [t('kernelDiag.autoload'), diagnosticBool(model.autoload)], ['CONFIG_NOMOUNT', model.nomount]]), { key: 'kernel-module' })
-    + section(t('engineLink.title'), info([[t('nav.status'), t(linkKey[model.link])], [t('kernelDiag.protocol'), protocolLabel(model.protocol)],
+  const history = (s.kernelDiagnostics?.history ?? []).slice().reverse()
+    .map(item => [diagnosticTime(item.at), t(linkKey[item.link]) + ' · ' + protocolLabel(item.protocol)]);
+  const sections = [
+    ['kernel-device', t('kernelDiag.device'), [[t('kernelDiag.android'), model.android],
+      [t('status.kernel'), model.kernel, true], [t('kernelDiag.kmi'), model.kmi, true]]],
+    ['kernel-module', t('kernelDiag.module'), [[t('nav.status'), t(moduleKey[model.availability])],
+      [t('kernelDiag.autoload'), diagnosticBool(model.autoload)], ['CONFIG_NOMOUNT', model.nomount]]],
+    ['kernel-link', t('engineLink.title'), [[t('nav.status'), t(linkKey[model.link])], [t('kernelDiag.protocol'), protocolLabel(model.protocol)],
       [t('engineLink.controllerApi'), model.controllerApi], [t('engineLink.kernelApi'), model.kernelApi],
       [t('kernelDiag.statusQuery'), t({ observed: 'offline.count.pass', incompatible: 'status.kasumiMismatch',
         unavailable: 'engineLink.unreachable', unmeasured: 'offline.count.unmeasured' }[model.statusQuery])],
       [t('kernelDiag.success'), diagnosticTime(model.lastSuccessfulAt)], [t('kernelDiag.checked'), diagnosticTime(model.lastCheckedAt)],
-      [t('kernelDiag.duration'), model.responseTimeMs == null ? null : model.responseTimeMs + ' ms']]), { key: 'kernel-link' })
+      [t('kernelDiag.duration'), model.responseTimeMs == null ? null : model.responseTimeMs + ' ms']]],
+    ['kernel-diagnostic-actions', t('ui.diagnostics'), [[t('ui.lastError'), model.error === 'load' ? model.localLoadError : t(errorKey[model.error])],
+      [t('kernelDiag.freshness'), freshnessLabel(model.freshness)], [t('kernelDiag.failures'), model.consecutiveFailures]]],
+  ];
+  return { sections, history, loading, canExport };
+}
+function kernelDiagnosticPage(s) {
+  const { sections, history, loading, canExport } = kernelDiagnosticView(s);
+  return sections.slice(0, -1).map(([key, title, fields]) => section(title, info(fields), { key })).join('')
     + section(t('mountHealth.check'), mountHealthPanel(s), { key: 'kernel-mount-health' })
-    + section(t('ui.diagnostics'), info([[t('ui.lastError'), model.error === 'load' ? model.localLoadError : t(errorKey[model.error])], [t('kernelDiag.freshness'), freshnessLabel(model.freshness)],
-      [t('kernelDiag.failures'), model.consecutiveFailures]]) + (history.length ? `<h3>${e(t('kernelDiag.history'))}</h3>` + info(history.map(item => [diagnosticTime(item.at), t(linkKey[item.link]) + ' · ' + protocolLabel(item.protocol)])) : '')
-      + `<div class="toolbar kernel-diagnostic-actions">${button('refresh', t('ui.refresh'), { disabled: loading })}${button('copy-kernel-summary', t('kernelDiag.copy'))}${button('export-diagnostics', t('kernelDiag.export'), { disabled: s.preview || !s.diagnosticReady || !s.diagnosticOptIn || s.diagnosticBusy || s.diagnosticExport })}</div>`, { key: 'kernel-diagnostic-actions' });
+    + section(t('ui.diagnostics'), info(sections.at(-1)[2]) + (history.length ? `<h3>${e(t('kernelDiag.history'))}</h3>` + info(history) : '')
+      + `<div class="toolbar kernel-diagnostic-actions">${button('refresh', t('ui.refresh'), { disabled: loading })}${button('copy-kernel-summary', t('kernelDiag.copy'))}${button('export-diagnostics', t('kernelDiag.export'), { disabled: !canExport })}</div>`, { key: 'kernel-diagnostic-actions' });
 }
 function kasumi(s) {
   const lkm = data(s, 'lkm');
@@ -850,7 +867,7 @@ function conflictsPage(s) {
   }).join('');
   return scope + (conflicts.length ? list(rows) : empty(t('modules.noConflicts'), 'shield-check'));
 }
-function mountOutcomesPage(s) {
+export function mountOutcomesModel(s) {
   const resource = s.resources.modules;
   const model = kernelDiagnostics(s.resources, s.kernelDiagnostics);
   const { availability } = model;
@@ -861,9 +878,9 @@ function mountOutcomesPage(s) {
     ...(link === 'unknown' ? [] : [[t('engineLink.controllerApi'), model.controllerApi ?? t('ui.unverified')],
       [t('engineLink.kernelApi'), model.kernelApi ?? t('ui.unverified')]]),
   ];
-  const scope = `<p class="supporting">${e(t('mountOutcomes.scope'))}</p><div class="mount-outcome-kasumi" data-key="mount-outcome-kasumi" data-lkm-status="${availability}" data-engine-link="${link}">${info(fields)}</div>`;
+  const scope = t('mountOutcomes.scope');
   if (resource.loading || resource.error || !resource.ready) {
-    return scope + resourceState({ ...resource, ready: false }, 'modules');
+    return { scope, availability, link, fields, rows: null };
   }
   const reasons = {
     no_record: 'mountOutcomes.noRecord',
@@ -881,13 +898,20 @@ function mountOutcomesPage(s) {
     const reason = module.skipMount ? 'ui.skipMount' : module.pending && state === 'unknown' ? 'ui.pendingActivation'
       : Object.hasOwn(reasons, stateReason) ? reasons[stateReason] : '';
     const summary = `${t('ui.configMode')}: ${modeLabel(module.mode)} · ${t('mountOutcomes.observed')}: ${observed}`;
-    return `<article class="mount-outcome" data-key="${e(module.id)}" data-module="${e(module.id)}">${row({
+    return { module, summary, reason, badges: moduleBadgeView(module) };
+  });
+  return { scope, availability, link, fields, rows };
+}
+function mountOutcomesPage(s) {
+  const { scope, availability, link, fields, rows } = mountOutcomesModel(s);
+  const intro = `<p class="supporting">${e(scope)}</p><div class="mount-outcome-kasumi" data-key="mount-outcome-kasumi" data-lkm-status="${availability}" data-engine-link="${link}">${info(fields)}</div>`;
+  if (!rows) return intro + resourceState({ ...s.resources.modules, ready: false }, 'modules');
+  const markup = rows.map(({ module, summary, reason, badges }) => `<article class="mount-outcome" data-key="${e(module.id)}" data-module="${e(module.id)}">${row({
       title: module.name, subtitle: summary, symbol: 'layers', action: 'module-detail',
       data: { 'data-id': module.id }, key: 'detail',
-    })}<div class="mount-outcome-status" data-key="outcome-status">${moduleBadges(module)}${reason
-      ? `<small>${e(t(reason))}</small>` : ''}</div></article>`;
-  }).join('');
-  return scope + (rows ? list(rows) : empty(t('ui.empty'), 'layers'));
+    })}<div class="mount-outcome-status" data-key="outcome-status">${moduleBadgesMarkup(badges)}${reason
+      ? `<small>${e(t(reason))}</small>` : ''}</div></article>`).join('');
+  return intro + (markup ? list(markup) : empty(t('ui.empty'), 'layers'));
 }
 function offlineComparison(s) {
   const controls = `<label class="text-field"><span>${e(t('offline.diff.paste'))}</span><textarea id="offline-compare-json" rows="4" maxlength="1000000" autocomplete="off" spellcheck="false"></textarea></label><input id="offline-compare-file" type="file" accept=".json,application/json" hidden>
@@ -937,9 +961,8 @@ function rroReportSummary(report) {
   ]) + button('offline-copy', t('offline.copy')), { key: 'rro-report' });
 }
 
-function kasumiOfflineSummary(report) {
+export function kasumiOfflineModel(report) {
   const support = report.kind === 'kasumi-next-support-summary';
-  const scope = `<p class="supporting">${e(t('ksReport.scope'))}</p>`;
   let fields;
   if (support) {
     const { package: pkg, stock_arm64_qemu: guest } = report;
@@ -971,7 +994,11 @@ function kasumiOfflineSummary(report) {
       ...(report.regressions !== null ? [[t('ksReport.regressions'), report.regressions]] : []),
     ];
   }
-  return section(t(support ? 'ksReport.support' : 'ksReport.plan'), scope + info(fields) +
+  return { title: t(support ? 'ksReport.support' : 'ksReport.plan'), fields };
+}
+function kasumiOfflineSummary(report) {
+  const { title, fields } = kasumiOfflineModel(report);
+  return section(title, `<p class="supporting">${e(t('ksReport.scope'))}</p>` + info(fields) +
     button('offline-copy', t('offline.copy')), { key: report.kind });
 }
 
