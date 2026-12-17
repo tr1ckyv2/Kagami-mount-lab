@@ -120,17 +120,25 @@ function isNativeModule(module) {
   const backend = module.runtime?.backend;
   return backend === 'native' || (module.nativeOnly && (!backend || backend === 'none'));
 }
-function moduleBadges(module, readFailed = false) {
+function moduleBadgeView(module, readFailed = false) {
   const runtime = module.runtime;
   const failed = readFailed || Boolean(runtime?.error);
   const native = isNativeModule(module);
   const state = failed || native ? 'unknown' : runtime?.state || 'unknown';
   const label = failed ? t('ui.mountReadFailed') : module.skipMount && state === 'unknown' ? t('ui.skipMount') : native ? t(runtime?.externalMounts ? 'ui.nativeExternalObserved' : 'ui.nativeMountUnverified') : state === 'unknown' ? t('ui.mountUnavailable')
     : `${runtime.backend && runtime.backend !== 'none' ? `${modeLabel(runtime.backend)} ` : ''}${t(state === 'mounted' ? 'ui.mounted' : state === 'partial' ? 'ui.partialMount' : 'ui.unmounted')}`;
-  const pending = module.pending && !readFailed ? badge(t('ui.pendingActivation')) : '';
+  const pending = module.pending && !readFailed ? t('ui.pendingActivation') : '';
   const role = moduleRole(module);
-  const framework = role ? badge(`${t(role)} · ${t(!readFailed && module.disabled === true ? 'newUx.disabledMarker' : 'newUx.identityOnly')}`, role === 'ui.zygiskProvider' ? 'role-zygisk' : 'role-xposed') : '';
-  return `${pending}${framework}<span data-key="runtime-status" data-runtime-state="${e(state)}">${badge(label, failed ? 'danger' : state === 'mounted' ? 'success' : state === 'partial' ? 'warning' : 'muted')}</span>`;
+  const framework = role ? t(role) + ' · ' + t(!readFailed && module.disabled === true ? 'newUx.disabledMarker' : 'newUx.identityOnly') : '';
+  return { pending, framework, frameworkTone: role === 'ui.zygiskProvider' ? 'role-zygisk' : 'role-xposed',
+    state, label, tone: failed ? 'danger' : state === 'mounted' ? 'success' : state === 'partial' ? 'warning' : 'muted' };
+}
+function moduleBadges(module, readFailed = false) {
+  return moduleBadgesMarkup(moduleBadgeView(module, readFailed));
+}
+function moduleBadgesMarkup(b) {
+  return (b.pending ? badge(b.pending) : '') + (b.framework ? badge(b.framework, b.frameworkTone) : '') +
+    '<span data-key="runtime-status" data-runtime-state="' + e(b.state) + '">' + badge(b.label, b.tone) + '</span>';
 }
 function bootErrorCard(s) {
   const report = bootReport(s.resources);
@@ -145,7 +153,10 @@ function bootErrorCard(s) {
   return section(t('boot.title'), `<p class="supporting">${e(t('boot.scope'))}</p>${reasons}${fields}${cleanup}<div class="toolbar" style="flex-wrap:wrap">${button('copy-boot-report', t('boot.copy'))}${button('open-boot-logs', t('boot.openLogs'))}</div>`, { key: 'boot-error' });
 }
 
-function status(s) {
+export function storagePanelBody(storage) {
+  return `<div><strong>${storage.percent == null ? '—' : `${Number(storage.percent).toFixed(0)}%`}</strong><span>${e(storage.used || '—')} / ${e(storage.size || '—')} · ${e(storage.mode || t('ui.unknown'))}</span></div><progress max="100" value="${Math.max(0, Math.min(100, storage.percent ?? 0))}" aria-label="${e(t('status.storage'))}"></progress>`;
+}
+function status(s, islands) {
   const system = data(s, 'system'), storage = data(s, 'storage'), lkm = data(s, 'lkm'), recovery = data(s, 'recovery');
   const ready = s.resources.system.ready && !s.resources.system.error;
   const recoveryReady = s.resources.recovery.ready && !s.resources.recovery.error;
@@ -210,7 +221,7 @@ function status(s) {
     ${timing ? section(t('boot.timing'), info(Object.entries(timing).map(([key, ms]) =>
       [t(`boot.timing.${key}`), `${ms.toLocaleString()} ms`])), { key: 'boot-timing' }) : ''}
     ${bootBackends && section(t('status.bootBackends'), info([['Magic Mount', backendState(bootBackends.magic)], ['OverlayFS', backendState(bootBackends.overlay)], ['Kasumi Next', backendState(bootBackends.kasumi)], [t('status.magicSymlinks'), bootBackends.magic?.module_symlinks_created]]), { key: 'boot-backends' }) || ''}
-    ${section(t('status.storage'), `${error(s, 'storage')}<div class="storage-panel"><div><strong>${storage.percent == null ? '—' : `${Number(storage.percent).toFixed(0)}%`}</strong><span>${e(storage.used || '—')} / ${e(storage.size || '—')} · ${e(storage.mode || t('ui.unknown'))}</span></div><progress max="100" value="${Math.max(0, Math.min(100, storage.percent ?? 0))}" aria-label="${e(t('status.storage'))}"></progress></div>`, { key: 'storage' })}
+    ${section(t('status.storage'), `${error(s, 'storage')}${islands ? '<div class="storage-panel" data-webui-island="storage"></div>' : '<div class="storage-panel">' + storagePanelBody(storage) + '</div>'}`, { key: 'storage' })}
     <details class="section disclosure" data-key="system-details"><summary>${e(t('status.kernel'))}${icon('chevron-down')}</summary>${info([[t('status.kernel'), system.kernel, true], [t('status.selinux'), system.selinux], [t('status.mountBase'), system.mountBase, true]])}</details>
     <details class="section disclosure" data-key="partition-details"><summary>${e(t('status.partitions'))}${icon('chevron-down')}</summary>${info((system.detectedPartitions || []).map(part => [part.name, `${part.mount_point} · ${part.fs_type}`, true]))}</details>`, 'activity')}
     ${disclose(t('ui.diagnostics'), 'status-diagnostics', list(row({ title: t('ui.copyDiagnostics'), symbol: 'copy', action: 'copy-diagnostics' }) + row({ title: t('ui.copySupportReport'), symbol: 'copy', action: 'copy-support-report' }) + viewRow('logs', '', t('logs.systemLog'), 'logs') + viewRow('offline-report', '', t('offline.description'), 'logs')), 'logs')}
@@ -233,8 +244,8 @@ function moduleSearchIndex(snapshot, locale, readFailed) {
   }
   return index;
 }
-function moduleRow(module, readFailed) {
-  return `<button type="button" class="list-row module-row" data-action="module-detail" data-id="${e(module.id)}" data-key="${e(module.id)}"><span class="row-symbol">${icon('layers')}</span><span class="row-copy"><strong title="${e(module.name)}">${e(module.name)}</strong><small>${e(module.id)}${module.version ? ` · ${e(module.version)}` : ''}</small><span class="module-meta">${moduleBadges(module, readFailed)}</span></span>${icon('chevron-right', 'chevron')}<md-ripple></md-ripple></button>`;
+function moduleRow(module) {
+  return `<button type="button" class="list-row module-row" data-action="module-detail" data-id="${e(module.id)}" data-key="${e(module.id)}"><span class="row-symbol">${icon('layers')}</span><span class="row-copy"><strong title="${e(module.name)}">${e(module.name)}</strong><small>${e(module.id)}${module.version ? ` · ${e(module.version)}` : ''}</small><span class="module-meta">${moduleBadgesMarkup(module.badges)}</span></span>${icon('chevron-right', 'chevron')}<md-ripple></md-ripple></button>`;
 }
 export function moduleResultView(s) {
   const resource = s.resources.modules;
@@ -274,26 +285,26 @@ export function moduleResultView(s) {
     if ((!indexedQuery && !text.includes(needle)) || !moduleMatches(module, s.moduleFilter, predicate)) continue;
     let rowMarkup = index.rows.get(module);
     if (rowMarkup === undefined) {
-      rowMarkup = { id: module.id, html: moduleRow(module, readFailed) };
+      rowMarkup = { id: module.id, name: module.name, version: module.version, badges: moduleBadgeView(module, readFailed) };
       index.rows.set(module, rowMarkup);
     }
     rows.push(rowMarkup);
   }
   return { heading: t('newUx.matchCount', { count: rows.length }), rows,
-    emptyMarkup: rows.length ? '' : empty(t(s.moduleSearch || s.moduleFilter !== 'all' ? 'ui.noResults' : 'modules.noModules')) };
+    emptyLabel: rows.length ? '' : t(s.moduleSearch || s.moduleFilter !== 'all' ? 'ui.noResults' : 'modules.noModules') };
 }
 export function moduleResultsMarkup(view) {
   if (!view.rows) return view.fallback;
   return `<p class="supporting" role="status">${e(view.heading)}</p>` +
-    (view.rows.length ? list(view.rows.map(row => row.html).join('')) : view.emptyMarkup);
+    (view.rows.length ? list(view.rows.map(moduleRow).join('')) : empty(view.emptyLabel));
 }
 export function moduleResults(s) {
   return moduleResultsMarkup(moduleResultView(s));
 }
-function modules(s) {
+function modules(s, islands) {
   return `<div class="toolbar" data-key="module-toolbar">${search('module-search', s.moduleSearch, t('modules.search'))}${iconButton('module-filter', 'filter', t('ui.filter'))}${iconButton('module-views', 'save', t('newUx.views'))}</div>
     <div class="list-heading" data-key="module-heading"><span>${e(moduleFilterLabel(s.moduleFilter))}</span><span class="module-list-actions">${button('open-view', t('mountOutcomes.title'), { 'data-view': 'mount-outcomes' }, 'text')}${button('open-view', t('modules.checkConflicts'), { 'data-view': 'conflicts' }, 'text')}</span></div>
-    ${error(s, 'modules')}<div id="module-results" data-key="module-results">${moduleResults(s)}</div>
+    ${error(s, 'modules')}<div id="module-results" data-key="module-results"${islands ? ' data-webui-island="modules"' : ''}>${islands ? '' : moduleResults(s)}</div>
     ${disclose(t('ui.apkManagement'), 'apk-management', list(
       row({ title: 'Mount as system app', subtitle: 'Choose an APK from Downloads', symbol: 'download', action: 'apk-stage', key: 'apk-stage' }) +
       row({ title: 'Remove mounted APK', subtitle: 'Applies after reboot', symbol: 'trash-2', action: 'apk-remove', key: 'apk-remove' })
@@ -530,8 +541,8 @@ function diagnosticHistory(record) {
     ...(record.result === 'saved' && file ? [[t('diag.lastFile'), file, true]] : []),
   ]);
 }
-function settingsPage(s) {
-  const diagnosticPause = `<label class="list-row" data-key="diagnostic-pause">
+function settingsPage(s, islands) {
+  const diagnosticPause = islands ? '<label class="list-row" data-key="diagnostic-pause" data-webui-island="diagnostic-pause"></label>' : `<label class="list-row" data-key="diagnostic-pause">
     <span class="row-symbol">${icon('logs')}</span>
     <span class="row-copy"><strong id="diag-pause-label">${e(t('diag.pauseLogs'))}</strong>
       <small id="diag-pause-hint">${e(t('diag.pauseHint'))}</small></span>
@@ -1019,8 +1030,8 @@ function offlineReport(s) {
 }
 
 const PAGES = { 'kernel-diagnostics': kernelDiagnosticPage, workspaces: workspacesPage, 'offline-report': offlineReport, status, modules, kasumi, features: featuresPage, hosts: hostsPage, settings: settingsPage, module: moduleDetail, lkm: lkmPage, hide: hidePage, rules: rulesPage, diagnostics, storage: storagePage, partitions: partitionsPage, logs: logsPage, conflicts: conflictsPage, 'mount-outcomes': mountOutcomesPage, about: aboutPage };
-export function renderPage(s) {
-  return PAGES[s.route.view || s.route.tab](s);
+export function renderPage(s, islands = false) {
+  return PAGES[s.route.view || s.route.tab](s, islands);
 }
 export function pageTitle(s) {
   if (s.route.view === 'module') return data(s, 'modules', []).find(module => module.id === s.route.id)?.name || t('ui.moduleInfo');

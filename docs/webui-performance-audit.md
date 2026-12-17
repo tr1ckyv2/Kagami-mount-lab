@@ -225,3 +225,18 @@ Kagami's sparse reconciliation and form/disclosure rules: the upstream
 header adapter is not a drop-in replacement for dynamic form state,
 nested keys, or the search/log fast paths. Evaluate DOM-work measures
 and bundle size independently before widening the migration.
+
+### Upstream list, device switch, and storage card
+
+The Modules list now uses a single compiled Lit row template and keyed
+`repeat` instead of parsing individual row HTML during search. The Settings
+diagnostic pause switch uses Lit `live` against the device-backed state; the
+text editor and other editable controls are left alone. The Status storage
+card uses a narrow morphdom child update, leaving the outer Status layout
+and disclosure state to the existing renderer. These regions explicitly
+own their children so the outer page does not tear down their DOM on refresh.
+
+For the 160-module, 16-query Chromium fixture, the previous search
+parsed 4,563 template nodes and the Lit version parsed zero new
+nodes (it still instantiates the cached template when rows reappear).
+This measures template parsing, not GPU work or Android frame rate.

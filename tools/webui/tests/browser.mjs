@@ -180,6 +180,7 @@ try {
         document.querySelector('[data-key="status-technical"]').open = true;
         const original = Object.getOwnPropertyDescriptor(Element.prototype, "innerHTML");
         window.__stableMetrics = document.querySelector('[data-key="metrics"]');
+        window.__storageProgress = document.querySelector('[data-key="storage"] progress');
         window.__statusTemplateNodes = 0;
         window.__statusParsedMetrics = 0;
         Object.defineProperty(Element.prototype, "innerHTML", {
@@ -200,11 +201,13 @@ try {
         parsedMetrics: window.__statusParsedMetrics,
         same: window.__stableMetrics === document.querySelector('[data-key="metrics"]'),
         detailsOpen: document.querySelector('[data-key="status-technical"]').open,
+        sameProgress: window.__storageProgress === document.querySelector('[data-key="storage"] progress'),
       }));
       console.log("STATUS REFRESH", project, JSON.stringify(evidence));
       assert.ok(evidence.nodes > 0, "Changed telemetry must still render");
       assert.equal(evidence.same, true);
       assert.equal(evidence.detailsOpen, true);
+      assert.equal(evidence.sameProgress, true);
       assert.equal(evidence.parsedMetrics, 0, "An unchanged metrics card should not be parsed");
     });
     await runCase(project, "tab-navigation-inserts-template-nodes-without-cloning", async page => {
@@ -2277,11 +2280,15 @@ try {
       assert.equal(await page.evaluate(() => window.retainedNarrowModule === document.querySelector('[data-id="sample_10"]')), true);
       await search.fill("driver");
       await page.waitForFunction(() => document.querySelectorAll(".module-row").length === 60);
-      assert.equal(await page.evaluate(() => window.parsedModuleButtons), 45);
+      assert.equal(await page.evaluate(() => window.parsedModuleButtons), 0, "Lit should reuse its parsed row template");
 
-      await page.evaluate(() => { window.__kagamiFixture.modules[0].name = "Renamed driver"; });
+      await page.evaluate(() => {
+        window.retainedModuleBeforeRefresh = document.querySelector('[data-id="sample_0"]');
+        window.__kagamiFixture.modules[0].name = "Renamed driver";
+      });
       await page.locator(selector("refresh")).click();
       await page.getByText("Renamed driver", { exact: true }).waitFor();
+      assert.equal(await page.evaluate(() => window.retainedModuleBeforeRefresh === document.querySelector('[data-id="sample_0"]')), true);
       await search.fill("");
       await page.waitForFunction(() => document.querySelectorAll(".module-row").length === 120);
       await assertNoOverflow(page);
@@ -2737,6 +2744,24 @@ try {
       assert.equal(exports.length, 1);
       assert.match(exports[0], /KDIAG1/);
     });
+
+    await runCase(project, "diagnostic-live-switch-restores-device-state-on-render", async page => {
+      const toggle = page.locator("md-switch[data-ui-diagnostic-pause]");
+      await toggle.waitFor();
+      await page.waitForFunction(() => {
+        const control = document.querySelector("md-switch[data-ui-diagnostic-pause]");
+        return control && !control.disabled && control.selected;
+      });
+      await toggle.evaluate(control => {
+        window.retainedDiagnosticSwitch = control;
+        control.selected = false;
+      });
+      assert.equal(await toggle.evaluate(control => control.selected), false);
+      await page.locator('#page-heading [data-action="refresh"]').click();
+      await page.waitForFunction(() => window.retainedDiagnosticSwitch.selected);
+      assert.equal(await toggle.evaluate(control => control === window.retainedDiagnosticSwitch), true);
+      assert.equal(await page.evaluate(() => localStorage.getItem("fixture_diagnostic_logging")), null);
+    }, { query: "?tab=settings" });
 
     await runCase(project, "diagnostic-logging-opt-in", async page => {
       await navigate(page, "settings");

@@ -197,7 +197,8 @@ function reconcile(oldNode, newNode) {
     if (activeInput && name === 'value') continue;
     if (oldNode.getAttribute(name) !== value) oldNode.setAttribute(name, value);
   }
-  morphChildren(oldNode, newNode);
+  // Child DOM within a declared island belongs to its dedicated renderer.
+  if (!newNode.hasAttribute('data-webui-island')) morphChildren(oldNode, newNode);
 }
 function morphChildren(parent, desired, first = parent.firstChild, stop = null) {
   if (first === stop && desired.nodeType === 11) {

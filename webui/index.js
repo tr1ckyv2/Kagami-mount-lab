@@ -4,7 +4,7 @@ import { trace, noteInteraction, observeFrames, suspendTrace, setSessionLogging,
 import { cardClass } from './diagnostic-classes.js';
 import { moduleFilters, savedViews, saveView, viewSettings } from './module-views.js';
 import { projectGuide, readLocalHelp } from './offline-help.js';
-import { patchModuleSearch, resetModuleSearch } from './module-search.js';
+import { renderModuleList, renderDiagnosticSwitch, renderStoragePanel } from './render-islands.js';
 import { patchLogSearch } from './log-view.js';
 import { checkUpdates } from './updates.js';
 // Kagami interface, adapted from YukiZygisk and KOWX712/ksu-webui-demo.
@@ -224,9 +224,12 @@ function render() {
   }
   const content = document.getElementById('page-content');
   try {
-    // A full refresh may replace the list or update its visible row markup.
-    if (state.route.tab === 'modules' && !state.route.view) resetModuleSearch(document.getElementById('module-results'));
-    patchHtml(content, renderPage(state), true);
+    patchHtml(content, renderPage(state, true), true);
+    if (!state.route.view) {
+      if (state.route.tab === 'modules') renderModuleList(document.getElementById('module-results'), moduleResultView(state));
+      else if (state.route.tab === 'settings') renderDiagnosticSwitch(content.querySelector('[data-webui-island="diagnostic-pause"]'), state);
+      else if (state.route.tab === 'status') renderStoragePanel(content.querySelector('[data-webui-island="storage"]'), state.resources.storage.data ?? {});
+    }
     trace('render', 'ok', renderStart);
   } catch {
     showRenderError(content, renderStart);
@@ -1551,10 +1554,11 @@ const searchUpdates = createFrameNotifier(() => {
   const results = document.getElementById(state.route.view === 'logs' ? 'log-results' : 'module-results');
   if (!results) return;
   const content = document.getElementById('page-content');
-  invalidatePatchedHtml(content);
   try {
-    if (state.route.view === 'logs') patchLogSearch(results, logResultView(state));
-    else patchModuleSearch(results, moduleResultView(state));
+    if (state.route.view === 'logs') {
+      invalidatePatchedHtml(content);
+      patchLogSearch(results, logResultView(state));
+    } else renderModuleList(results, moduleResultView(state));
   } catch {
     showRenderError(content, performance.now());
   }
