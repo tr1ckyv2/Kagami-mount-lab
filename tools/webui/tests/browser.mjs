@@ -473,15 +473,19 @@ try {
     await runCase(project, "card-swipes-slide-between-tabs-without-activating-the-card", async page => {
       await page.emulateMedia({ reducedMotion: "no-preference" });
       await page.evaluate(() => {
-        const content = document.querySelector("#page-content");
-        const original = content.animate.bind(content);
+        const workspace = document.querySelector(".workspace");
+        // Lit replaces the viewport on a route change. Observe the destination
+        // element rather than attaching a spy to the outgoing viewport.
+        const original = Element.prototype.animate;
         window.swipeAnimations = [];
-        content.animate = (frames, options) => {
-          window.swipeAnimations.push([frames[0].transform, options.duration]);
-          return original(frames, options);
+        Element.prototype.animate = function (frames, options) {
+          if (this.id === "page-content") {
+            window.swipeAnimations.push([this.dataset.pageTab, frames[0].transform, options.duration]);
+          }
+          return original.call(this, frames, options);
         };
         window.cardTaps = 0;
-        content.addEventListener("click", event => {
+        workspace.addEventListener("click", event => {
           if (!event.target.closest('[data-action="boot-inventory"]')) return;
           window.cardTaps++;
           // Check input dispatch without calling the boot-history backend.
@@ -506,13 +510,13 @@ try {
         assert.equal(await page.evaluate(() => window.cardTaps), 0);
       }
       await swipeCard();
-      assert.deepEqual(await page.evaluate(() => window.swipeAnimations), [["translateX(28px)", 180]]);
+      assert.deepEqual(await page.evaluate(() => window.swipeAnimations), [["modules", "translateX(28px)", 180]]);
       await page.emulateMedia({ reducedMotion: "reduce" });
       await navigate(page, "status");
       await swipeCard();
       assert.equal(await page.evaluate(() => window.swipeAnimations.length), 1);
       await navigate(page, "status");
-      await card.click();
+      await card.press("Enter");
       await page.waitForFunction(() => window.cardTaps === 1);
       assert.equal(new URL(page.url()).searchParams.get("tab"), "status");
     }, { touch: true });
@@ -898,15 +902,17 @@ try {
       await page.emulateMedia({ reducedMotion: "no-preference", colorScheme: "dark" });
       // Sample from the click itself. Waiting for navigation to settle misses the flash.
       const failures = await page.evaluate(async () => {
-        const main = document.getElementById("page-content");
         const errors = [];
         for (const tab of ["modules", "kasumi", "hosts", "settings", "status"]) {
           document.querySelector(`.bottom-nav [data-tab="${tab}"]`).click();
           const start = performance.now();
           do {
-            const style = getComputedStyle(main);
-            if (style.opacity !== "1" || style.transform !== "none") {
-              errors.push([tab, style.opacity, style.transform]);
+            // Read the connected viewport on each frame, including immediately
+            // after the click; the previous route's element has been detached.
+            const main = document.getElementById("page-content");
+            const style = main && getComputedStyle(main);
+            if (main?.dataset.pageTab !== tab || style.opacity !== "1" || style.transform !== "none") {
+              errors.push([tab, main?.dataset.pageTab, style?.opacity, style?.transform]);
               break;
             }
             await new Promise(requestAnimationFrame);
