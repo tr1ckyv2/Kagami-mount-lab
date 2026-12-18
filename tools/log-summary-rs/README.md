@@ -14,9 +14,7 @@ An unavailable or disappearing log produces a fixed skipped-check notice;
 logging settings and other export sections are unchanged.
 
 ```sh
-p=tools/log-summary-rs
-cargo build --locked --release --manifest-path "$p/Cargo.toml"
-python3 "$p/test_log_summary.py" "$p/target/release/kagami-log-summary"
+cargo test --locked --release --manifest-path tools/log-summary-rs/Cargo.toml --test daemon_cli
 ```
 
 The first Cargo build fetches the pinned libc crate. The test invokes the same
