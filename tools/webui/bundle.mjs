@@ -44,7 +44,7 @@ const result = await build({
   minify: true,
   legalComments: 'eof',
   banner: {
-    js: `/* SPDX-License-Identifier: MIT AND Apache-2.0 AND BSD-3-Clause AND 0BSD */\n${notice}`,
+    js: `/* SPDX-License-Identifier: MIT AND Apache-2.0 */\n${notice}`,
     css: `/* SPDX-License-Identifier: MIT */\n${notice}`,
   },
   logLevel: 'warning',
@@ -72,7 +72,7 @@ function replaceRequired(text, search, replacement) {
   return text.replaceAll(search, () => replacement);
 }
 
-const notices = await Promise.all(['LICENSE.webui', 'LICENSE.material', 'LICENSE.lit', 'LICENSE.tslib', 'LICENSE.lucide']
+const notices = await Promise.all(['LICENSE.webui', 'LICENSE.preact', 'LICENSE.htm', 'LICENSE.lucide']
   .map(async (name) => `${name}\n${await readFile(path.join(source, 'assets', name), 'utf8')}`));
 const licenseNotice = `<!-- Original licenses:\n${notices.join('\n\n').replaceAll('--', '&#45;&#45;')}\n-->`;
 let html = await readFile(path.join(source, 'index.html'), 'utf8');

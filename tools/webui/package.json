@@ -13,8 +13,8 @@
     "perf": "node perf.mjs"
   },
   "dependencies": {
-    "@material/web": "2.5.0",
-    "lit": "3.3.3"
+    "htm": "3.1.1",
+    "preact": "10.27.2"
   },
   "devDependencies": {
     "esbuild": "0.28.2",
