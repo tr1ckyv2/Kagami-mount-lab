@@ -27,7 +27,7 @@ const server = createServer(async (request, response) => {
         <main id="fixture"><div class="boot-panel"><span class="brand-mark"></span></div>
         <div class="side-brand"><span class="brand-mark"></span></div>
         <div class="module-intro"><span class="brand-mark"></span></div><div id="buttons" class="fixture-row"></div><div id="sizes" class="fixture-row"></div></main>
-        <script type="module">import '/webui/assets/material.js';import {button} from '/webui/ui.js';
+        <script type="module">import '/webui/controls.js';import {button} from '/webui/ui.js';
           document.querySelector('#buttons').innerHTML=['filled','tonal','text'].map(type=>button('check','Action',{},type,'plus')).join('');
           document.querySelector('#sizes').innerHTML=[24,32,36,48,64,72].map(size=>'<div class="sample"><span class="brand-mark" style="width:'+size+'px;height:'+size+'px"></span></div>').join('');
           await Promise.all([...document.querySelectorAll('#buttons > *')].map(button=>button.updateComplete));window.ready=true;</script>`);
