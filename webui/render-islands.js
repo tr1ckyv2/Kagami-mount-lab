@@ -1,31 +1,28 @@
 // SPDX-License-Identifier: MIT
-import { guard, html, render, repeat, unsafeHTML } from './assets/material.js';
+import { html, render, repeat } from './assets/preact.js';
 
 const pictogram = (name, css = 'icon') => html`<svg class=${css} viewBox="0 0 24 24" aria-hidden="true"><use href=${'./assets/icons.svg#' + name}></use></svg>`;
 const chip = (text, tone = 'muted') => html`<span class=${'badge ' + tone}>${text}</span>`;
 
-const moduleRowContent = ({ id, name, version, badges: b }) => html`<span class="row-symbol">${pictogram('layers')}</span><span
-  class="row-copy"><strong title=${name}>${name}</strong><small>${version ? id + ' · ' + version : id}</small><span
+const rowSymbol = html`<span class="row-symbol">${pictogram('layers')}</span>`;
+const rowChevron = pictogram('chevron-right', 'icon chevron');
+const rowCopy = ({ id, name, version, badges: b }) => html`<span class="row-copy"><strong title=${name}>${name}</strong><small>${version ? id + ' · ' + version : id}</small><span
   class="module-meta">${b.pending ? chip(b.pending) : null}${b.framework ? chip(b.framework, b.frameworkTone) : null}<span
-  data-key="runtime-status" data-runtime-state=${b.state}>${chip(b.label, b.tone)}</span></span></span>${pictogram('chevron-right', 'icon chevron')}<md-ripple></md-ripple>`;
+  data-key="runtime-status" data-runtime-state=${b.state}>${chip(b.label, b.tone)}</span></span></span>`;
 
-// Keep the high-volume uncached path on one flat template per card.
 const moduleRow = ({ id, name, version, badges: b }, lightweight) => html`<button type="button"
   class=${lightweight ? 'list-row module-row module-row-lightweight' : 'list-row module-row'}
   data-row-runtime=${b.state}
-  data-action="module-detail" data-id=${id} data-key=${id}><span class="row-symbol">${pictogram('layers')}</span><span
-  class="row-copy"><strong title=${name}>${name}</strong><small>${version ? id + ' · ' + version : id}</small><span
-  class="module-meta">${b.pending ? chip(b.pending) : null}${b.framework ? chip(b.framework, b.frameworkTone) : null}<span
-  data-key="runtime-status" data-runtime-state=${b.state}>${chip(b.label, b.tone)}</span></span></span>${pictogram('chevron-right', 'icon chevron')}${lightweight ? null : html`<md-ripple></md-ripple>`}</button>`;
+  data-action="module-detail" data-id=${id} data-key=${id}>${rowSymbol}${rowCopy({ id, name, version, badges: b })}${rowChevron}${lightweight ? null : html`<md-ripple></md-ripple>`}</button>`;
 
-// Reinsert a filtered-out card instead of rebuilding its Material children.
-// Cache belongs to a single Modules viewport and is kept only while the list
-// is small enough; large lists retain their normal keyed Lit rendering.
+// Reinsert a filtered-out card instead of rebuilding its children. Cache
+// belongs to one Modules viewport and is kept only while the list is small
+// enough; large lists keep their flat keyed rendering.
 const ROW_CACHE_LIMIT = 256;
-function cachedModuleRow(element, cache, row) {
+function cachedModuleRow(doc, cache, row) {
   let card = cache.get(row.id);
   if (!card) {
-    const button = element.ownerDocument.createElement('button');
+    const button = doc.createElement('button');
     button.type = 'button';
     button.className = 'list-row module-row';
     button.dataset.action = 'module-detail';
@@ -34,13 +31,19 @@ function cachedModuleRow(element, cache, row) {
     card = { button, row: undefined };
   }
   if (card.row !== row) {
-    render(moduleRowContent(row), card.button);
+    card.button.dataset.rowRuntime = row.badges.state;
+    // Render only the card content so the card element itself stays cached.
+    render(html`${rowSymbol}${rowCopy(row)}${rowChevron}<md-ripple></md-ripple>`, card.button);
     card.row = row;
   }
-  // Keep the most useful detached cards, but never retain an unbounded list.
   cache.delete(row.id);
   cache.set(row.id, card);
-  if (cache.size > ROW_CACHE_LIMIT) cache.delete(cache.keys().next().value);
+  if (cache.size > ROW_CACHE_LIMIT) {
+    const oldest = cache.keys().next().value;
+    const stale = cache.get(oldest);
+    cache.delete(oldest);
+    if (stale?.button?.parentNode) stale.button.remove();
+  }
   return card.button;
 }
 
@@ -54,7 +57,8 @@ const lists = new WeakMap();
 export function renderModuleList(element, view, { eager = false, onError } = {}) {
   let state = lists.get(element);
   if (!state) {
-    state = { rows: [], visible: 0, next: undefined, cache: new Map(), useCache: true, lightweight: false };
+    state = { rows: [], visible: 0, next: undefined, heading: undefined, emptyLabel: undefined,
+      cache: new Map(), useCache: true, lightweight: false, mode: null, headingEl: null, listEl: null, emptyEl: null };
     lists.set(element, state);
   }
   if (view.rows && (!eager || state.visible === view.rows.length) &&
@@ -65,10 +69,18 @@ export function renderModuleList(element, view, { eager = false, onError } = {})
   if (!view.rows) {
     state.rows = [];
     state.heading = undefined;
+    state.emptyLabel = undefined;
     state.visible = 0;
     state.cache.clear();
+    state.mode = null;
+    state.headingEl = null;
+    state.listEl = null;
+    state.emptyEl = null;
     // Only the existing app-generated, escaped notice reaches this branch.
-    render(unsafeHTML(view.fallback), element);
+    element.replaceChildren();
+    const template = element.ownerDocument.createElement('template');
+    template.innerHTML = view.fallback || '';
+    element.append(template.content);
     return;
   }
 
@@ -86,31 +98,108 @@ export function renderModuleList(element, view, { eager = false, onError } = {})
   state.visible = eager ? rows.length : Math.min(rows.length, Math.max(ROW_BATCH, prefix, focused + 1));
   const unique = new Set(rows.map(row => row.id)).size === rows.length;
   const key = (row, index) => unique ? row.id : index;
-  // Once a large or ambiguous snapshot appears, do not swap the rendering
-  // strategy during filtering: changing row owners would discard focus.
+  // Once a large or ambiguous snapshot appears, keep the row shape stable so
+  // filtering cannot discard focus by changing row owners.
   state.lightweight ||= (view.totalRows ?? rows.length) > ROW_CACHE_LIMIT;
   state.useCache &&= unique && !state.lightweight;
   if (!state.useCache) state.cache.clear();
-  const rowTemplate = state.useCache
-    ? row => guard([row, true], () => cachedModuleRow(element, state.cache, row))
-    : row => guard([row, state.lightweight], () => moduleRow(row, state.lightweight));
-  function paint() {
+  const doc = element.ownerDocument;
+
+  function paintCached() {
+    if (state.mode !== 'cache') {
+      element.replaceChildren();
+      state.mode = 'cache';
+      state.headingEl = null;
+      state.listEl = null;
+      state.emptyEl = null;
+    }
+    let heading = state.headingEl;
+    if (!heading || heading.parentNode !== element) {
+      heading = doc.createElement('p');
+      heading.className = 'supporting';
+      heading.setAttribute('role', 'status');
+      heading.textContent = view.heading ?? '';
+      element.replaceChildren(heading);
+      state.headingEl = heading;
+      state.listEl = null;
+      state.emptyEl = null;
+    } else if (heading.textContent !== String(view.heading ?? '')) {
+      heading.textContent = view.heading ?? '';
+    }
+    if (!rows.length) {
+      state.listEl?.remove();
+      state.listEl = null;
+      if (!state.emptyEl || state.emptyEl.parentNode !== element) {
+        const empty = doc.createElement('div');
+        empty.className = 'empty-state';
+        const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('class', 'icon');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('aria-hidden', 'true');
+        const use = doc.createElementNS('http://www.w3.org/2000/svg', 'use');
+        use.setAttribute('href', './assets/icons.svg#boxes');
+        svg.append(use);
+        const label = doc.createElement('p');
+        label.textContent = view.emptyLabel ?? '';
+        empty.append(svg, label);
+        element.append(empty);
+        state.emptyEl = empty;
+      }
+      return;
+    }
+    state.emptyEl?.remove();
+    state.emptyEl = null;
+    let list = state.listEl;
+    if (!list || list.parentNode !== element) {
+      list = doc.createElement('div');
+      list.className = 'row-list';
+      element.append(list);
+      state.listEl = list;
+    }
+    const busy = String(state.visible < rows.length);
+    if (list.getAttribute('aria-busy') !== busy) list.setAttribute('aria-busy', busy);
+    const visibleRows = state.visible === rows.length ? rows : rows.slice(0, state.visible);
+    const desired = visibleRows.map(row => cachedModuleRow(doc, state.cache, row));
+    for (const child of Array.from(list.children)) {
+      if (!desired.includes(child)) child.remove();
+    }
+    for (let i = 0; i < desired.length; i++) {
+      const node = desired[i];
+      if (list.children[i] !== node) list.insertBefore(node, list.children[i] || null);
+    }
+  }
+
+  function paintTree() {
+    if (state.mode !== 'tree') {
+      element.replaceChildren();
+      state.mode = 'tree';
+      state.headingEl = null;
+      state.listEl = null;
+      state.emptyEl = null;
+    }
     const count = state.visible;
     const list = count === rows.length ? rows : rows.slice(0, count);
     render(html`<p class="supporting" role="status">${view.heading}</p>${rows.length
       ? html`<div class="row-list" aria-busy=${count < rows.length ? 'true' : 'false'}>${
-        repeat(list, key, rowTemplate)}</div>`
+        repeat(list, key, row => moduleRow(row, state.lightweight))}</div>`
       : html`<div class="empty-state">${pictogram('boxes')}<p>${view.emptyLabel}</p></div>`}`, element);
+  }
+
+  function paint() {
+    if (state.useCache) paintCached();
+    else paintTree();
   }
   function fill() {
     state.next = undefined;
     if (!element.isConnected) return;
     try {
       const end = Math.min(rows.length, state.visible + CACHED_BATCH);
-      // Cached cards already own their text, SVG, and ripple nodes. Catch
-      // up faster on a broadened filter without enlarging the cold batch.
+      // Cached cards already own their content. Catch up faster on a
+      // broadened filter without enlarging the cold batch.
       let cachedEnd = state.visible;
-      while (cachedEnd < end && state.cache.get(rows[cachedEnd].id)?.row === rows[cachedEnd]) cachedEnd++;
+      if (state.useCache) {
+        while (cachedEnd < end && state.cache.get(rows[cachedEnd].id)?.row === rows[cachedEnd]) cachedEnd++;
+      }
       state.visible = Math.min(rows.length, Math.max(cachedEnd, state.visible + ROW_BATCH));
       paint();
       if (state.visible < rows.length) state.next = requestAnimationFrame(fill);

@@ -114,11 +114,11 @@ export function moduleFilterLabel(filter) {
   return label ? t(label) : modeLabel(filter);
 }
 const isXposedFramework = module => moduleRole(module) === 'ui.xposedFramework';
-function isNativeModule(module) {
+export function isNativeModule(module) {
   const backend = module.runtime?.backend;
   return backend === 'native' || (module.nativeOnly && (!backend || backend === 'none'));
 }
-function moduleBadgeView(module, readFailed = false) {
+export function moduleBadgeView(module, readFailed = false) {
   const runtime = module.runtime;
   const failed = readFailed || Boolean(runtime?.error);
   const native = isNativeModule(module);

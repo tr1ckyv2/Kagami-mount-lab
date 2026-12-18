@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { html, render } from './assets/material.js';
+import { html, render } from './assets/preact.js';
 import { LANGUAGE_OPTIONS } from './i18n.js';
 
 const lists = new WeakMap();
@@ -11,9 +11,9 @@ function prepareOptions(body, options, cache) {
   if (!cached) {
     const list = body.ownerDocument.createElement('div');
     list.className = 'radio-list';
-    render(options.map(option => html`<label class="radio-option"><span
+    render(html`${options.map(option => html`<label class="radio-option"><span
       class="row-copy"><strong>${option.label}</strong></span><input type="radio" name="value"
-      value=${option.value}></label>`), list);
+      value=${option.value} /></label>`)}`, list);
     const radios = new Map(Array.from(list.querySelectorAll('input'), input => [input.value, input]));
     cached = { list, radios, autofocus: null };
     cache.set(body, cached);
@@ -45,7 +45,7 @@ export function renderLanguageOptions(body, selected) {
   const { list, radios } = cached;
   const choice = radios.get(selected) ?? radios.values().next().value;
   // A native radio group clears the draft choice when the saved radio is
-  // checked. Static labels and other radio parts never need another Lit pass.
+  // checked. Static labels and other radio parts never need another render.
   if (!choice.checked) choice.checked = true;
   if (cached.autofocus !== choice) {
     if (cached.autofocus) cached.autofocus.autofocus = false;

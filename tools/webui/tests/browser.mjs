@@ -214,29 +214,24 @@ try {
       assert.equal(evidence.parsedMetrics, 0, "An unchanged metrics card should not be parsed");
       assert.equal(evidence.metricMutations, 0, "An unchanged metrics card should not be touched");
     });
-    await runCase(project, "tab-navigation-inserts-template-nodes-without-cloning", async page => {
+    await runCase(project, "tab-navigation-inserts-rows-without-cloning", async page => {
       await page.locator('[data-key="overview"]').waitFor();
       await page.evaluate(() => {
         const clone = Node.prototype.cloneNode;
-        const insert = Node.prototype.insertBefore;
-        window.__kagamiDomMoves = { clones: 0, fragments: 0 };
+        window.__kagamiDomMoves = { clones: 0 };
         Node.prototype.cloneNode = function (...args) {
           if (this.nodeType === 1 && this.hasAttribute("data-key") && !this.isConnected) {
             window.__kagamiDomMoves.clones++;
           }
           return clone.apply(this, args);
         };
-        Node.prototype.insertBefore = function (node, before) {
-          if (this.id === "page-content" && node.nodeType === 11) window.__kagamiDomMoves.fragments++;
-          return insert.call(this, node, before);
-        };
       });
       await page.locator('#bottom-links [data-tab="modules"]').click();
       await page.locator('#module-results [data-action="module-detail"]').first().waitFor();
-      const result = await page.evaluate(() => window.__kagamiDomMoves);
+      const result = await page.evaluate(() => ({ ...window.__kagamiDomMoves, rows: document.querySelectorAll('#module-results .module-row').length }));
       console.log("DOM INSERT", project, JSON.stringify(result));
       assert.equal(result.clones, 0);
-      assert.ok(result.fragments >= 1);
+      assert.ok(result.rows >= 1);
     });
     await runCase(project, "upstream-navigation-and-heading-preserve-existing-buttons", async page => {
       const nav = page.locator('#bottom-links [data-tab="modules"]');
@@ -474,7 +469,7 @@ try {
       await page.emulateMedia({ reducedMotion: "no-preference" });
       await page.evaluate(() => {
         const workspace = document.querySelector(".workspace");
-        // Lit replaces the viewport on a route change. Observe the destination
+        // Preact replaces the keyed viewport on a route change. Observe the destination
         // element rather than attaching a spy to the outgoing viewport.
         const original = Element.prototype.animate;
         window.swipeAnimations = [];
@@ -1694,17 +1689,19 @@ try {
 
     await runCase(project, "page-render-failure-keeps-navigation-and-retries", async page => {
       await page.evaluate(() => {
-        const original = Object.getOwnPropertyDescriptor(Element.prototype, "innerHTML");
-        Object.defineProperty(Element.prototype, "innerHTML", {
-          ...original,
-          set(value) {
-            if (this.tagName === "TEMPLATE" && String(value).includes('id="module-results"')) {
+        const originals = {};
+        for (const method of ["insertBefore", "appendChild"]) {
+          originals[method] = Node.prototype[method];
+          Node.prototype[method] = function (node, ...rest) {
+            if (node?.nodeType === 1 && node.id === "module-results") {
               throw new Error("fixture render failure");
             }
-            return original.set.call(this, value);
-          },
-        });
-        window.restoreRenderFixture = () => Object.defineProperty(Element.prototype, "innerHTML", original);
+            return originals[method].call(this, node, ...rest);
+          };
+        }
+        window.restoreRenderFixture = () => {
+          for (const method of ["insertBefore", "appendChild"]) Node.prototype[method] = originals[method];
+        };
       });
       await navigate(page, "modules");
       const retry = page.locator(selector("retry-render"));
@@ -2154,11 +2151,10 @@ try {
         window.flushLanguageIdle = budget => {
           for (const callback of window.languageIdle.splice(0)) callback({ timeRemaining: () => budget });
         };
-        const original = Document.prototype.importNode;
-        Document.prototype.importNode = function (...args) {
-          const copy = original.apply(this, args);
-          window.languageRadioClones += copy.querySelectorAll?.("label.radio-option input[type=radio]").length || 0;
-          return copy;
+        const original = Document.prototype.createElementNS;
+        Document.prototype.createElementNS = function (namespace, tag, ...args) {
+          if (String(tag).toLowerCase() === "input") window.languageRadioClones++;
+          return original.call(this, namespace, tag, ...args);
         };
       });
       await navigate(page, "settings");
@@ -2675,7 +2671,7 @@ try {
       assert.equal(await page.evaluate(() => window.retainedNarrowModule === document.querySelector('[data-id="sample_10"]')), true);
       await search.fill("driver");
       await page.waitForFunction(() => document.querySelectorAll(".module-row").length === 60);
-      assert.equal(await page.evaluate(() => window.parsedModuleButtons), 0, "Lit should reuse its parsed row template");
+      assert.equal(await page.evaluate(() => window.parsedModuleButtons), 0, "Preact should update rows without parsing templates");
 
       await page.evaluate(() => {
         window.retainedModuleBeforeRefresh = document.querySelector('[data-id="sample_0"]');

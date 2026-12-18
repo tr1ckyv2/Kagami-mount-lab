@@ -5,18 +5,18 @@ import { cardClass } from './diagnostic-classes.js';
 import { moduleFilters, savedViews, saveView, viewSettings } from './module-views.js';
 import { projectGuide, readLocalHelp } from './offline-help.js';
 import { renderModuleList } from './render-islands.js';
-import { patchLogSearch } from './log-view.js';
 import { checkUpdates } from './updates.js';
 // Kagami interface, adapted from YukiZygisk and KOWX712/ksu-webui-demo.
 // Authors: KOWX712 and Anatdx.
-import { guard, html, nothing, render as renderLit, repeat } from './assets/material.js';
+import './controls.js';
+import { html, nothing, render as renderTemplate, repeat } from './assets/preact.js';
 import { backgroundController } from './background.js';
 import { api, BUILTIN_PARTITIONS, getRuntimeMode } from './api.js';
 import { enableEdgeToEdge, hasAsyncExec } from './assets/kernelsu.js';
 import { LANGUAGE_OPTIONS } from './i18n.js';
 import { renderLanguageOptions, scheduleLanguageOptions, renderThemeOptions } from './language-dialog.js';
 import { mountPageShell, renderPageFrame } from './page-frame.js';
-import { hasNativeSubpage, renderNativeSubpage, renderNativeError, litDialog, radioFields, textInput, renderModulesLayout, hasNativePrimary, renderNativePrimary } from './lit-surfaces.js';
+import { hasNativeSubpage, renderNativeSubpage, renderNativeError, renderDialog, radioFields, textInput, renderModulesLayout, hasNativePrimary, renderNativePrimary } from './preact-surfaces.js';
 import { createFrameNotifier, createStore } from './state.js';
 import { DNS_PROFILES } from './dns.js';
 import { createNavigation, installEdgeStretch, installTabSwipe } from './navigation.js';
@@ -26,11 +26,11 @@ import { kernelDiagnosticSummary, kernelDiagnosticExport } from './kernel-diagno
 import { mountHealth } from './mount-health.js';
 import { backendPreviewModes, importedModuleResult, MAX_BOOT_REVIEW_BYTES, moduleConflictSummary, mountReviewEvidence, mountReviewLabel } from './mount-review.js';
 import { compareOfflineReports, MAX_REPORT_LENGTH, parseOfflineReport, redactOfflineComparison, redactOfflineReport } from './offline-report.js';
-import { TABS, FIELDS, configReady, configValue, hostsKasumiReady, hostsScheduleHours, renderPage, pageTitle, pageResources, moduleResultView, logResultView, clearLogSearchIndex } from './pages.js';
+import { TABS, FIELDS, configReady, configValue, hostsKasumiReady, hostsScheduleHours, pageTitle, pageResources, moduleResultView, clearLogSearchIndex } from './pages.js';
 import { defaultOriginalComm, normalizeRulePath, validateCamoRule, validatePropertyRule, validateWhiteoutPath } from './evasion.js';
 import { validatePolicyUid, updatePolicyUid, POLICY_OWNER_LABELS } from './policy.js';
 import { isDetectorPackage } from './presets.js';
-import { e, t, getLanguage, setLanguage, icon, iconButton, button, notice, patchHtml, invalidatePatchedHtml, radioOptions, textField, modeLabel } from './ui.js';
+import { t, getLanguage, setLanguage, modeLabel } from './ui.js';
 
 function preference(key, fallback) {
   try { return localStorage.getItem(key) || fallback; } catch { return fallback; }
@@ -180,18 +180,15 @@ function persistDeviceAppearance(key, value) {
   appearanceWrites.set(key, completion);
   return completion;
 }
-function renderNavigation(container, current, language) {
-  renderLit(guard([current, language], () => repeat(TABS, tab => tab.id, tab => {
+function renderNavigation(container, current) {
+  renderTemplate(repeat(TABS, tab => tab.id, tab => {
     const active = current === tab.id;
-    // Selection changes only the previous and next entries on each rail.
-    return guard([language, active], () => {
-      const label = t(tab.label);
-      return html`<button type="button" class="nav-item" data-tab=${tab.id}
-        aria-label=${label} aria-current=${active ? 'page' : nothing}><span class="nav-icon"><svg
-        class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href=${'./assets/icons.svg#' + tab.icon}></use></svg></span><span
-        class="nav-label">${label}</span></button>`;
-    });
-  })), container);
+    const label = t(tab.label);
+    return html`<button type="button" class="nav-item" data-tab=${tab.id}
+      aria-label=${label} aria-current=${active ? 'page' : nothing}><span class="nav-icon"><svg
+      class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href=${'./assets/icons.svg#' + tab.icon}></use></svg></span><span
+      class="nav-label">${label}</span></button>`;
+  }), container);
 }
 let pageFrame;
 const isSettingsIdle = () => !document.hidden && !dialog.open && state.route.tab === 'settings' && !state.route.view;
@@ -217,13 +214,13 @@ function render() {
   const title = pageTitle(state);
   const documentTitle = `${title} · Kagami Mount Lab`;
   if (document.title !== documentTitle) document.title = documentTitle;
-  renderNavigation(document.getElementById('side-links'), state.route.tab, getLanguage());
-  renderNavigation(document.getElementById('bottom-links'), state.route.tab, getLanguage());
+  renderNavigation(document.getElementById('side-links'), state.route.tab);
+  renderNavigation(document.getElementById('bottom-links'), state.route.tab);
   const loading = pageResources(state.route).some(name => state.resources[name].loading);
   const content = renderPageFrame(pageFrame, state.route, title, state.preview, loading);
   try {
     if (!state.route.view && state.route.tab === 'modules') renderModulesLayout(content, state);
-    else if (!renderNativePrimary(content, state) && !renderNativeSubpage(content, state)) patchHtml(content, renderPage(state, true), true);
+    else if (!renderNativePrimary(content, state) && !renderNativeSubpage(content, state)) renderNativeError(content);
     if (!state.route.view) {
       if (state.route.tab === 'modules') paintModuleResults(content, navigation.savedScrollTop > 0);
     }
@@ -250,9 +247,14 @@ function paintModuleResults(content, eager = false) {
 function showRenderError(content, started) {
   trace('render', 'error', started);
   if (content.querySelector('[data-action="retry-render"]')) return;
+  // A render that throws midway leaves a partial Preact root behind; drop it
+  // so the error notice and the next render start from a clean container.
+  content.replaceChildren();
+  content.__k = null;
   if (hasNativeSubpage(state.route.view) || (!state.route.view && (state.route.tab === 'modules' || hasNativePrimary(state.route.tab)))) { renderNativeError(content); return; }
-  invalidatePatchedHtml(content);
-  content.innerHTML = notice(t('ui.readFailed'), '', 'danger', button('retry-render', t('ui.retry'), {}, 'text'));
+  renderTemplate(html`<div class="notice danger" role="alert"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use
+    href="./assets/icons.svg#circle-alert"></use></svg><div><strong>${t('ui.readFailed')}</strong><md-text-button
+    data-action="retry-render">${t('ui.retry')}</md-text-button></div></div>`, content);
 }
 const navigation = createNavigation({
   onRoute(route, changed) {
@@ -339,9 +341,10 @@ function showKasumiWarning() {
   const sequence = events.reduce((highest, event) => BigInt(event.sequence) > BigInt(highest) ? event.sequence : highest, '0');
   const rows = events.map(event => {
     const key = { 1: 'conflict.loaded', 2: 'conflict.builtin', 3: 'conflict.loading' }[event.kind] || 'conflict.unknown';
-    return `<p>${e(t(key, { target: event.target }))}</p>`;
-  }).join('');
-  showDialog({ logClass: 'conflict-warning', title: t('conflict.title'), body: `<p>${e(t('conflict.risk'))}</p>${rows}<p>${e(t('conflict.recovery'))}</p>`, confirm: t('ui.understand'), requiredAck: true, async submit() {
+    return html`<p>${t(key, { target: event.target })}</p>`;
+  });
+  showDialog({ logClass: 'conflict-warning', title: t('conflict.title'),
+    body: renderDialog(html`<p>${t('conflict.risk')}</p>${rows}<p>${t('conflict.recovery')}</p>`), confirm: t('ui.understand'), requiredAck: true, async submit() {
     await api.ackKasumiConflicts(sequence);
     resource.data = { events: resource.data.events.filter(event => BigInt(event.sequence) > BigInt(sequence)) };
     await store.refresh(['kasumiConflicts']);
@@ -363,7 +366,8 @@ function showCiWelcome() {
   const url = `https://t.me/${ciTelegramChannel}`;
   showDialog({
     logClass: 'ci-welcome', title: t('welcome.title'),
-    body: `<p>${e(t('welcome.body'))}</p><p><a href="${url}" target="_blank" rel="noopener noreferrer" data-action="open-telegram" data-telegram="${ciTelegramChannel}">${url}</a></p>`,
+    body: renderDialog(html`<p>${t('welcome.body')}</p><p><a href=${url} target="_blank" rel="noopener noreferrer" data-action="open-telegram"
+      data-telegram=${ciTelegramChannel}>${url}</a></p>`),
     confirm: t('welcome.open'),
     cancel: t('welcome.later'),
     async submit() {
@@ -381,13 +385,13 @@ function showCiWelcome() {
 function showToast(message) {
   clearTimeout(toastTimer);
   const stack = document.getElementById('toast-stack');
-  renderLit(html`<div class="toast"><span>${message}</span><button class="icon-button" data-action="dismiss-toast"
+  renderTemplate(html`<div class="toast"><span>${message}</span><button class="icon-button" data-action="dismiss-toast"
     aria-label=${t('ui.close')}><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="./assets/icons.svg#x"></use></svg></button></div>`, stack);
   toastTimer = setTimeout(dismissToast, 5000);
 }
 function dismissToast() {
   clearTimeout(toastTimer);
-  renderLit(nothing, document.getElementById('toast-stack'));
+  renderTemplate(nothing, document.getElementById('toast-stack'));
 }
 // Ignore data for an editor the user left or replaced while the host read ran.
 async function readForDialog(key, read, showHostsPending = false) {
@@ -429,22 +433,16 @@ function showDialog({ logClass, title, body, submit, confirm = t('common.save'),
   const heading = document.getElementById('dialog-title');
   if (heading.textContent !== title) heading.textContent = title;
   const focusTarget = typeof body === 'function' ? body(dialogBody) : null;
-  if (typeof body !== 'function') dialogBody.innerHTML = body;
+  if (typeof body === 'function') { /* the body function rendered itself */ }
+  else if (body != null) { dialogBody.replaceChildren(); renderTemplate(body, dialogBody); }
   document.getElementById('dialog-error').hidden = true;
   const close = dialog.querySelector('[data-action="close-dialog"]');
-  if (!close.firstElementChild) close.innerHTML = icon('x');
+  if (!close.firstElementChild) renderTemplate(html`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="./assets/icons.svg#x"></use></svg>`, close);
   const closeLabel = t('ui.close');
   if (close.getAttribute('aria-label') !== closeLabel) close.setAttribute('aria-label', closeLabel);
   close.hidden = requiredAck;
-  const actionMarkup = `${requiredAck ? '' : button('dialog-cancel', cancel, { type: 'button' }, 'text')}${button('dialog-save', confirm, { type: 'submit' }, 'filled')}`;
   const actions = document.getElementById('dialog-actions');
-  if (showProgress || requiredAck) {
-    // Progress and first-run dialogs may mutate their buttons independently.
-    invalidatePatchedHtml(actions);
-    actions.innerHTML = actionMarkup;
-  } else {
-    patchHtml(actions, actionMarkup, true, true);
-  }
+  renderTemplate(html`${requiredAck ? nothing : html`<md-text-button data-action="dialog-cancel" type="button">${cancel}</md-text-button>`}<md-filled-button data-action="dialog-save" type="submit">${confirm}</md-filled-button>`, actions);
   // Let the browser focus a non-editable control when opening, so Android
   // does not open the keyboard until the user focuses a text field.
   close.autofocus = !focusTarget && !requiredAck;
@@ -550,7 +548,7 @@ function editModuleViews() {
     ]),
   ];
   showDialog({ logClass: 'module-filter', title: t('newUx.views'), confirm: t('common.confirm'),
-    body: litDialog(html`${radioFields(options, 'save')}${textInput(t('newUx.viewName'), '', { name: 'name', required: false })}`),
+    body: renderDialog(html`${radioFields(options, 'save')}${textInput(t('newUx.viewName'), '', { name: 'name', required: false })}`),
     submit(form) {
       const action = form.get('value');
       if (!options.some(option => option.value === action)) throw new Error(t('ui.required'));
@@ -576,11 +574,11 @@ function editModuleViews() {
 }
 function showHelpText(text) {
   showDialog({ logClass: 'module-filter', title: t('newUx.offlineHelp'), confirm: t('common.confirm'),
-    body: litDialog(html`<pre class="offline-help-text" dir="auto" tabindex="0">${text}</pre>`), submit: () => true,
+    body: renderDialog(html`<pre class="offline-help-text" dir="auto" tabindex="0">${text}</pre>`), submit: () => true,
   });
 }
 function showProjectGuide() {
-  const body = litDialog(html`<div class="quick-guide">${projectGuide.map(({ title, entries }) => html`<details class="disclosure quick-guide-group" name="quick-guide">
+  const body = renderDialog(html`<div class="quick-guide">${projectGuide.map(({ title, entries }) => html`<details class="disclosure quick-guide-group" name="quick-guide">
     <summary><span>${title}</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="./assets/icons.svg#chevron-down"></use></svg></summary>
     <dl>${entries.map(([label, explanation]) => html`<div><dt>${label}</dt><dd>${explanation}</dd></div>`)}</dl></details>`)}</div>`);
   showDialog({ logClass: 'module-filter', title: t('newUx.openProjectHelp'), body,
@@ -592,8 +590,8 @@ function editAccessibilityAppearance() {
     ['motion', 'newUx.motion', state.reducedMotion],
   ];
   showDialog({ logClass: 'theme', title: t('newUx.accessibility'),
-    body: litDialog(html`${toggles.map(([name, key, checked]) => html`<label class="radio-option"><span class="row-copy">
-      <strong>${t(key)}</strong></span><input name=${name} type="checkbox" .checked=${Boolean(checked)}></label>`)}
+    body: renderDialog(html`${toggles.map(([name, key, checked]) => html`<label class="radio-option"><span class="row-copy">
+      <strong>${t(key)}</strong></span><input name=${name} type="checkbox" checked=${Boolean(checked)} /></label>`)}
       <p class="appearance-contrast-sample" data-sample-high=${state.contrast ? 'on' : 'off'}>${t('newUx.contrastSample')}</p>`),
     async submit(form) {
       state.contrast = form.has('contrast');
@@ -615,9 +613,7 @@ function editConfig(key) {
   if (field.type === 'mode') options = modes().filter(option => option.value !== 'none');
   if (field.choices) options = field.choices.map(([value, label]) => ({ value, label: t(label) }));
   const fieldOptions = { type: field.type === 'number' ? 'number' : 'text', required: !field.optional };
-  const body = litStorageFields.has(key)
-    ? litDialog(options ? radioFields(options, value) : textInput(t(field.title), value, fieldOptions))
-    : options ? radioOptions(options, value) : textField(t(field.title), value, fieldOptions);
+  const body = renderDialog(options ? radioFields(options, value) : textInput(t(field.title), value, fieldOptions));
   showDialog({ logClass: 'config-editor', title: t(field.title), body, submit(form) {
     let next = String(form.get('value') ?? '').trim();
     if (options && !options.some(option => String(option.value) === next && !option.disabled)) throw new Error(t('ui.required'));
@@ -642,15 +638,15 @@ function editModuleMode(id) {
   const label = (name, values) => mountReviewLabel(t, `mountReview.${name}`, values);
   const optionsFor = current => current.nativeOnly ? modes().filter(option => ['auto', 'none'].includes(option.value)) : modes();
   const note = module.nativeOnly ? 'ui.nativeMountScope' : 'ui.nextBoot';
-  showDialog({ logClass: 'module-mode', title: t('ui.configMode'), body: radioOptions(optionsFor(module), module.mode) + `<p>${e(t(note))}</p>` +
-    (module.nativeOnly ? '' : `<div id="mount-review" class="supporting"><strong>${e(label('title'))}</strong>
+  showDialog({ logClass: 'module-mode', title: t('ui.configMode'), body: renderDialog(html`${radioFields(optionsFor(module), module.mode)}<p>${t(note)}</p>${
+    module.nativeOnly ? nothing : html`<div id="mount-review" class="supporting"><strong>${label('title')}</strong>
       <p id="mount-review-draft" aria-live="polite"></p><p id="mount-review-evidence"></p>
       <p id="mount-review-selection" aria-live="polite"></p>
       <p id="mount-review-result" aria-live="polite"></p>
       <div id="mount-review-targets"></div>
-      <details><summary>${e(label('import'))}</summary>
-      <input type="file" id="mount-review-file" accept=".json,application/json" aria-label="${e(label('import'))}">
-      <div id="mount-review-imported" aria-live="polite"></div></details></div>`), submit(form) {
+      <details><summary>${label('import')}</summary>
+      <input type="file" id="mount-review-file" accept=".json,application/json" aria-label=${label('import')} />
+      <div id="mount-review-imported" aria-live="polite"></div></details></div>`}`), submit(form) {
     const mode = form.get('value');
     const current = getModule(id);
     if (!optionsFor(current).some(option => option.value === mode)) throw new Error(t('ui.required'));
@@ -695,11 +691,9 @@ function editModuleMode(id) {
       if (file.size > MAX_BOOT_REVIEW_BYTES) throw new Error('Report too large');
       const report = importedModuleResult(await file.text(), id);
       if (!current() || request !== importRequest) return;
-      imported.innerHTML = report.count ?
-        `<p>${e(label('imported', { id: report.id, ...report.totals }))}</p><ul>${report.rows.map(row =>
-          `<li><code dir="ltr">${e(row.target)}</code> · ${e(row.state)} (${e(row.reason)})</li>`
-        ).join('')}</ul>${report.count > report.rows.length ? e(label('more', { count: report.count - report.rows.length })) : ''}`
-        : e(label('unplanned'));
+      renderTemplate(report.count ? html`<p>${label('imported', { id: report.id, ...report.totals })}</p><ul>${report.rows.map(row =>
+        html`<li><code dir="ltr">${row.target}</code> · ${row.state} (${row.reason})</li>`)}</ul>${report.count > report.rows.length ? label('more', { count: report.count - report.rows.length }) : nothing}`
+        : html`${label('unplanned')}`, imported);
     } catch {
       if (current() && request === importRequest) imported.textContent = label('invalidImport');
     }
@@ -731,12 +725,12 @@ function editModuleMode(id) {
     if (!current()) return;
     const { rows, count } = moduleConflictSummary(conflicts, id);
     result.textContent = count ? label('conflicts', { count }) : label('noConflicts');
-    const targetRow = item => `<li><code dir="ltr">${e(item.file)}</code> · ${e(item.modules.join(', '))}</li>`;
-    targets.innerHTML = rows.length ? `<ul>${rows.map(item =>
-      `<li><code dir="ltr">${e(item.file)}</code> · ${e(item.modules.join(', '))}
-        ${item.descendants.length ? `<ul>${item.descendants.map(targetRow).join('')}</ul>` : ''}
-        ${item.omitted ? e(label('more', { count: item.omitted })) : ''}</li>`
-    ).join('')}</ul>${count > rows.length ? e(label('more', { count: count - rows.length })) : ''}` : '';
+    const targetRow = item => html`<li><code dir="ltr">${item.file}</code> · ${item.modules.join(', ')}</li>`;
+    renderTemplate(rows.length ? html`<ul>${rows.map(item =>
+      html`<li><code dir="ltr">${item.file}</code> · ${item.modules.join(', ')}
+        ${item.descendants.length ? html`<ul>${item.descendants.map(targetRow)}</ul>` : nothing}
+        ${item.omitted ? label('more', { count: item.omitted }) : nothing}</li>`
+    )}</ul>${count > rows.length ? label('more', { count: count - rows.length }) : nothing}` : null, targets);
   }, () => { if (current()) result.textContent = label('scanUnavailable'); });
 }
 function bypassSupported() {
@@ -745,7 +739,8 @@ function bypassSupported() {
 }
 function bypassField(checked, inherited = false) {
   const disabled = inherited || (!bypassSupported() && !checked);
-  return `<label class="setting-row"><span class="row-copy"><strong>${e(t('bypass.title'))}</strong><small>${e(t('bypass.description'))}</small>${!bypassSupported() ? `<small>${e(t('bypass.unsupported'))}</small>` : ''}</span><md-switch name="bypass" aria-label="${e(t('bypass.title'))}" ${checked || inherited ? 'selected' : ''} ${disabled ? 'disabled' : ''}></md-switch></label>`;
+  return html`<label class="setting-row"><span class="row-copy"><strong>${t('bypass.title')}</strong><small>${t('bypass.description')}</small>${!bypassSupported() ? html`<small>${t('bypass.unsupported')}</small>` : nothing}</span><md-switch
+    name="bypass" aria-label=${t('bypass.title')} selected=${Boolean(checked || inherited)} disabled=${Boolean(disabled)}></md-switch></label>`;
 }
 const moduleApplyMessage = result => result?.applied ? 'ui.moduleRulesApplied' : 'ui.nextBoot';
 async function saveModuleRules(id, save) {
@@ -757,7 +752,7 @@ function editRule(id, originalPath = '') {
   if (module.nativeOnly) return;
   const existing = module.rules.find(rule => rule.path === originalPath);
   if (originalPath && !existing) throw new Error(t('ui.readFailed'));
-  showDialog({ logClass: 'rule-editor', title: t('ui.ruleEditor'), body: textField(t('modules.path'), originalPath, { name: 'path', placeholder: '/system/…' }) + radioOptions(modes({ includeAuto: false, includeHide: true }), existing?.mode || 'kasumi', 'mode') + bypassField(existing?.bypass, module.bypass), submit(form) {
+  showDialog({ logClass: 'rule-editor', title: t('ui.ruleEditor'), body: renderDialog(html`${textInput(t('modules.path'), originalPath, { name: 'path', placeholder: '/system/…' })}${radioFields(modes({ includeAuto: false, includeHide: true }), existing?.mode || 'kasumi', 'mode')}${bypassField(existing?.bypass, module.bypass)}`), submit(form) {
     if (getModule(id).nativeOnly) throw new Error(t('ui.nativeMountScope'));
     const path = requirePath(form.get('path'));
     const mode = String(form.get('mode') || '');
@@ -779,11 +774,12 @@ function editRule(id, originalPath = '') {
   } });
 }
 function confirmAction(logClass, title, body, key, operation, options = {}) {
-  showDialog({ logClass, title, body: `<p>${e(body)}</p>`, confirm: t('common.confirm'), submit: () => runMutation(key, operation, options) });
+  showDialog({ logClass, title, body: renderDialog(html`<p>${body}</p>`), confirm: t('common.confirm'), submit: () => runMutation(key, operation, options) });
 }
 function addHideRule(initial = '') {
   if (!state.resources.userRules.ready || state.resources.userRules.error) return;
-  showDialog({ logClass: 'hidden-paths', title: t('ui.hiddenPaths'), body: textField(t('modules.path'), initial) + `<details class="disclosure"><summary><span>${e(t('bypass.options'))}</span>${icon('chevron-down')}</summary>${bypassField(false)}</details>`, submit(form) {
+  showDialog({ logClass: 'hidden-paths', title: t('ui.hiddenPaths'), body: renderDialog(html`${textInput(t('modules.path'), initial)}<details class="disclosure"><summary><span>${t('bypass.options')}</span><svg
+    class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="./assets/icons.svg#chevron-down"></use></svg></summary>${bypassField(false)}</details>`), submit(form) {
     const path = normalizeRulePath(requirePath(form.get('value')), 4095);
     if (state.resources.userRules.data.some(rule => (rule.path ?? rule) === path)) throw new Error(t('ui.duplicatePath'));
     return runMutation(`hide:${path}`, () => api.addUserHideRule(path, form.has('bypass')), { reload: ['userRules', 'hideSuggestions', 'rules'] });
@@ -798,8 +794,8 @@ function editPolicyOwner() {
   if (!configReady(state)) throw new Error(t('ui.saveBlocked'));
   const current = currentPolicy();
   const options = Object.entries(POLICY_OWNER_LABELS).map(([value, label]) => ({ value, label }));
-  showDialog({ logClass: 'policy-owner', title: 'Policy owner', body: radioOptions(options, current.owner) +
-    `<p class="supporting">Auto follows the detected root provider. KernelSU and APatch are queried live; allow and deny UID lists still apply with them. A non-empty allow list limits concealment to its UIDs; deny UIDs always win. Manual conceals only allow-listed UIDs.</p>`, submit(form) {
+  showDialog({ logClass: 'policy-owner', title: 'Policy owner', body: renderDialog(html`${radioFields(options, current.owner)}
+    <p class="supporting">Auto follows the detected root provider. KernelSU and APatch are queried live; allow and deny UID lists still apply with them. A non-empty allow list limits concealment to its UIDs; deny UIDs always win. Manual conceals only allow-listed UIDs.</p>`), submit(form) {
     const owner = String(form.get('value') || '');
     if (!options.some(option => option.value === owner)) throw new Error(t('ui.required'));
     return saveConfig('policy', { ...current, owner, use_allow_uids: (current.allow_uids || []).length > 0, use_deny_uids: (current.deny_uids || []).length > 0 });
@@ -813,8 +809,8 @@ async function editPolicyUid(kind) {
   try { packages = await api.listInstalledPackages(); } catch (_error) { packages = []; }
   if (generation !== routeGeneration) return;
   const title = kind === 'allow' ? 'Add app to allow list' : 'Add app to deny list';
-  const body = `<label class="text-field"><span>Installed app</span><select name="package"><option value="">Manual UID</option>${packages.map((item, index) => `<option value="${index}">${e(item.package)} · UID ${item.uid}</option>`).join('')}</select></label>
-    ${textField('UID', '', { name: 'uid', required: false, placeholder: '10123', hint: 'Whole number from 1 to 2147483647.' })}`;
+  const body = renderDialog(html`<label class="text-field"><span>Installed app</span><select name="package"><option value="">Manual UID</option>${packages.map((item, index) => html`<option value=${index}>${item.package} · UID ${item.uid}</option>`)}</select></label>
+    ${textInput('UID', '', { name: 'uid', required: false, placeholder: '10123', hint: 'Whole number from 1 to 2147483647.' })}`);
   showDialog({ logClass: 'policy-uid', title, body, submit(form) {
     let raw = String(form.get('uid') ?? '').trim();
     const selected = String(form.get('package') ?? '');
@@ -838,9 +834,9 @@ async function checkPolicyUidDecision() {
   try { packages = await api.listInstalledPackages(); } catch (_error) { packages = []; }
   if (generation !== routeGeneration) return;
   const initial = state.policyCheck?.uid ?? '';
-  const body = `<label class="text-field"><span>Installed app</span><select name="package"><option value="">Select installed app or enter UID</option>${packages.map((item, index) => `<option value="${index}"${item.uid === state.policyCheck?.uid ? ' selected' : ''}>${e(item.package)} · UID ${item.uid}</option>`).join('')}</select></label>
-    ${textField('UID', initial, { name: 'uid', required: false, placeholder: '10123', hint: 'Whole number from 1 to 2147483647.' })}
-    <p class="supporting">Reads the live policy decision from the running kernel without changing settings or UID lists.</p>`;
+  const body = renderDialog(html`<label class="text-field"><span>Installed app</span><select name="package"><option value="">Select installed app or enter UID</option>${packages.map((item, index) => html`<option value=${index} selected=${item.uid === state.policyCheck?.uid}>${item.package} · UID ${item.uid}</option>`)}</select></label>
+    ${textInput('UID', initial, { name: 'uid', required: false, placeholder: '10123', hint: 'Whole number from 1 to 2147483647.' })}
+    <p class="supporting">Reads the live policy decision from the running kernel without changing settings or UID lists.</p>`);
   showDialog({ logClass: 'policy-check', title: 'Check UID decision', body, confirm: 'Check', submit: async form => {
     let raw = String(form.get('uid') ?? '').trim();
     const selected = String(form.get('package') ?? '');
@@ -881,12 +877,12 @@ function addEvasionCamoRule() {
   if (!configReady(state)) throw new Error(t('ui.saveBlocked'));
   let processes = [];
   let packages = [];
-  const body = `<label class="text-field"><span>Running process</span><select name="process" disabled><option value="">Loading processes…</option></select><small>Selecting a process fills UID and original comm.</small></label>
+  const body = renderDialog(html`<label class="text-field"><span>Running process</span><select name="process" disabled><option value="">Loading processes…</option></select><small>Selecting a process fills UID and original comm.</small></label>
     <label class="text-field"><span>Installed package</span><select name="package" disabled><option value="">Loading packages…</option></select><small>Selecting a package fills UID and the best available comm.</small></label>
-    ${textField('UID', '', { name: 'uid', type: 'number', placeholder: '10123' })}
-    ${textField('Original comm', '', { name: 'orig_comm', placeholder: 'com.example.bro', hint: 'Matched exactly against /proc/<pid>/comm; at most 15 bytes.' })}
-    ${textField('Masked comm', 'kworker/0:2', { name: 'masked_comm', placeholder: 'kworker/0:2', hint: 'Text shown instead of the original comm; at most 15 bytes.' })}
-    <p class="supporting">The rule is saved in stealth.profile and applied to the kernel immediately. Adding a rule turns on Process camouflage.</p>`;
+    ${textInput('UID', '', { name: 'uid', type: 'number', placeholder: '10123' })}
+    ${textInput('Original comm', '', { name: 'orig_comm', placeholder: 'com.example.bro', hint: 'Matched exactly against /proc/<pid>/comm; at most 15 bytes.' })}
+    ${textInput('Masked comm', 'kworker/0:2', { name: 'masked_comm', placeholder: 'kworker/0:2', hint: 'Text shown instead of the original comm; at most 15 bytes.' })}
+    <p class="supporting">The rule is saved in stealth.profile and applied to the kernel immediately. Adding a rule turns on Process camouflage.</p>`);
   showDialog({ logClass: 'evasion-camo', title: 'Add camouflage rule', body, submit(form) {
     const rawUid = String(form.get('uid') ?? '').trim();
     if (!rawUid) throw new Error('UID is required.');
@@ -926,13 +922,11 @@ function addEvasionCamoRule() {
     processes = processResult.status === 'fulfilled' ? processResult.value : [];
     packages = packageResult.status === 'fulfilled' ? packageResult.value : [];
     if (processSelect) {
-      const processOptions = processes.map((item, index) => `<option value="${index}">${e(`${item.comm} · PID ${item.pid} · UID ${item.uid}`)}</option>`).join('');
-      processSelect.innerHTML = `<option value="">${processes.length ? 'Select a process…' : 'No running processes listed'}</option>${processOptions}`;
+      renderTemplate(html`<option value="">${processes.length ? 'Select a process…' : 'No running processes listed'}</option>${processes.map((item, index) => html`<option value=${index}>${`${item.comm} · PID ${item.pid} · UID ${item.uid}`}</option>`)}`, processSelect);
       processSelect.disabled = false;
     }
     if (packageSelect) {
-      const packageOptions = packages.map((item, index) => `<option value="${index}">${e(`${item.package} · UID ${item.uid}`)}</option>`).join('');
-      packageSelect.innerHTML = `<option value="">${packages.length ? 'Select a package…' : 'No installed packages listed'}</option>${packageOptions}`;
+      renderTemplate(html`<option value="">${packages.length ? 'Select a package…' : 'No installed packages listed'}</option>${packages.map((item, index) => html`<option value=${index}>${`${item.package} · UID ${item.uid}`}</option>`)}`, packageSelect);
       packageSelect.disabled = false;
     }
   });
@@ -940,10 +934,10 @@ function addEvasionCamoRule() {
 
 function addEvasionPropertyRule() {
   if (!configReady(state)) throw new Error(t('ui.saveBlocked'));
-  const body = `${textField('Property name', '', { name: 'name', placeholder: 'ro.debuggable', hint: 'At most 127 bytes.' })}
-    ${textField('Value', '', { name: 'value', placeholder: '0', required: false, hint: 'At most 91 bytes.' })}
-    <label class="radio-option"><span class="row-copy"><strong>Prefix match</strong><small>Match property names that start with this name (flags: 2)</small></span><input type="checkbox" name="prefix"></label>
-    <p class="supporting">The rule is saved in stealth.profile and applied to the kernel immediately. Adding a rule turns on Property spoof.</p>`;
+  const body = renderDialog(html`${textInput('Property name', '', { name: 'name', placeholder: 'ro.debuggable', hint: 'At most 127 bytes.' })}
+    ${textInput('Value', '', { name: 'value', placeholder: '0', required: false, hint: 'At most 91 bytes.' })}
+    <label class="radio-option"><span class="row-copy"><strong>Prefix match</strong><small>Match property names that start with this name (flags: 2)</small></span><input type="checkbox" name="prefix" /></label>
+    <p class="supporting">The rule is saved in stealth.profile and applied to the kernel immediately. Adding a rule turns on Property spoof.</p>`);
   showDialog({ logClass: 'evasion-property', title: 'Add property rule', body, submit(form) {
     const name = String(form.get('name') ?? '').trim();
     const value = String(form.get('value') ?? '');
@@ -958,8 +952,8 @@ function addEvasionPropertyRule() {
 
 function addEvasionWhiteoutRule() {
   if (!configReady(state)) throw new Error(t('ui.saveBlocked'));
-  showDialog({ logClass: 'evasion-whiteout', title: 'Add whiteout rule', body: `${textField('Whiteout path', '', { name: 'path', placeholder: '/data/adb/modules/kagami_mount_lab/module.prop', hint: 'Absolute path; at most 255 bytes.' })}
-    <p class="supporting">The path ignores module files while Whiteout rules is on. Adding a rule turns on Whiteout rules.</p>`, submit(form) {
+  showDialog({ logClass: 'evasion-whiteout', title: 'Add whiteout rule', body: renderDialog(html`${textInput('Whiteout path', '', { name: 'path', placeholder: '/data/adb/modules/kagami_mount_lab/module.prop', hint: 'Absolute path; at most 255 bytes.' })}
+    <p class="supporting">The path ignores module files while Whiteout rules is on. Adding a rule turns on Whiteout rules.</p>`), submit(form) {
     const path = validateWhiteoutPath(normalizeRulePath(String(form.get('path') ?? '').trim(), 255));
     return runMutation(`evasion:whiteout:${path}`, async () => {
       await ensureEvasionFeature('enable_whiteout');
@@ -970,7 +964,7 @@ function addEvasionWhiteoutRule() {
 
 function addPartition() {
   if (!configReady(state)) return;
-  showDialog({ logClass: 'partition-add', title: t('config.addPartition'), body: litDialog(textInput(t('config.addPartition'), '', { placeholder: 'vendor_dlkm' })), submit(form) {
+  showDialog({ logClass: 'partition-add', title: t('config.addPartition'), body: renderDialog(textInput(t('config.addPartition'), '', { placeholder: 'vendor_dlkm' })), submit(form) {
     const name = String(form.get('value') || '').trim();
     if (!/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(name) || name === '.' || name === '..') throw new Error(t('ui.partitionName'));
     return saveConfig('partitions', [...new Set([...effectivePartitions(), name])]);
@@ -983,7 +977,7 @@ function effectivePartitions() {
 function editKmi() {
   const lkm = state.resources.lkm;
   if (!lkm.ready || lkm.error || lkm.data.builtin) return;
-  showDialog({ logClass: 'kmi-override', title: t('kasumi.lkm.kmiOverride'), body: textField(t('kasumi.lkm.kmiOverride'), lkm.data.kmi_override || '', { required: false, hint: t('ui.kmiHint'), placeholder: 'android14-6.1' }), submit(form) {
+  showDialog({ logClass: 'kmi-override', title: t('kasumi.lkm.kmiOverride'), body: renderDialog(textInput(t('kasumi.lkm.kmiOverride'), lkm.data.kmi_override || '', { required: false, hint: t('ui.kmiHint'), placeholder: 'android14-6.1' })), submit(form) {
     const value = String(form.get('value') || '').trim();
     return runMutation('lkm:kmi', () => value ? api.lkmSetKmi(value) : api.lkmClearKmi(), { reload: ['lkm'] });
   } });
@@ -1076,7 +1070,7 @@ async function handleAction(target) {
   if (action === 'workspace-create') {
     if (!state.resources.workspaces.ready || state.resources.workspaces.error) return;
     showDialog({ logClass: 'workspace-create', title: 'Create Android workspace',
-      body: litDialog(html`<p>Creates a separate Android user. The owner profile and its data are not changed.</p>
+      body: renderDialog(html`<p>Creates a separate Android user. The owner profile and its data are not changed.</p>
         ${textInput('Workspace name', '', { name: 'alias', placeholder: 'qa-clean' })}
         ${textInput('Installed package', '', { name: 'package', placeholder: 'com.example.app' })}`),
       submit(form) {
@@ -1094,7 +1088,7 @@ async function handleAction(target) {
     const run = value => runMutation('workspace:' + verb, () => api.workspaceAction(verb, alias, value), { reload: ['workspaces', 'workspaceFixture'] });
     if (verb === 'fixture') {
       showDialog({ logClass: 'workspace-fixture', title: 'Stage public fixture',
-        body: litDialog(html`<p>Kasumi Next publishes the preset at the next boot. This file is not private to the Android user.</p>
+        body: renderDialog(html`<p>Kasumi Next publishes the preset at the next boot. This file is not private to the Android user.</p>
           ${radioFields([{ value: 'off', label: 'Off' }, { value: 'empty', label: 'Empty test fixture' }, { value: 'sample', label: 'Sample test fixture' }], item.fixture)}`),
         confirm: 'Stage for next boot', submit(form) { return run(form.get('value')); } });
       return;
@@ -1103,7 +1097,7 @@ async function handleAction(target) {
     const remove = verb === 'remove';
     showDialog({ logClass: remove ? 'workspace-remove' : 'workspace-launch',
       title: remove ? 'Delete Android workspace' : verb === 'select' ? 'Switch Android user' : 'Switch Android user and launch',
-      body: litDialog(remove
+      body: renderDialog(remove
         ? html`<p>This deletes Android user ${item.user_id} and all data in that user, not just ${item.package}. The owner profile is not removed.</p>
           <p>Type <strong>${alias}</strong> to confirm.</p>${textInput('Workspace name', '', { name: 'confirmation' })}`
         : html`<p>Android will switch to user ${item.user_id}${verb === 'launch' ? ' to open ' + item.package : ''}. Use the system user switcher to return to the owner.</p>`),
@@ -1136,8 +1130,8 @@ async function handleAction(target) {
     if (!files.length) throw new Error(remove ? 'No APKs staged.' : 'Place a standalone APK in Downloads. Use letters, numbers, spaces, dots, underscores or hyphens in its filename.');
     showDialog({ logClass: remove ? 'apk-remove' : 'apk-stage', title: remove ? 'Remove mounted APK' : 'Mount APK from Downloads',
       confirm: remove ? 'Remove for next boot' : 'Stage for next boot',
-      body: `<label class="text-field">APK<select name="apk">${files.map(name => `<option>${e(name)}</option>`).join('')}</select></label>
-        <p>Changes apply after a normal reboot. Android scans mounted APKs as system apps. Kasumi Next is preferred, with OverlayFS available as a fallback.</p>`,
+      body: renderDialog(html`<label class="text-field">APK<select name="apk">${files.map(name => html`<option>${name}</option>`)}</select></label>
+        <p>Changes apply after a normal reboot. Android scans mounted APKs as system apps. Kasumi Next is preferred, with OverlayFS available as a fallback.</p>`),
       async submit(form) { await api.stageApk(form.get('apk'), remove); showToast(t('ui.nextBoot')); return true; } });
     return;
   }
@@ -1147,13 +1141,19 @@ async function handleAction(target) {
     const packages = await api.listLaunchablePackages();
     if (generation !== routeGeneration) return;
     showDialog({ logClass: 'app-launcher', title: 'Open Android app', confirm: 'Open',
-      body: `<label class="text-field">Package name<input name="package" list="launchable-packages" required autocomplete="off" spellcheck="false" placeholder="com.example.app"></label>
-        <datalist id="launchable-packages">${packages.map(name => `<option value="${e(name)}"></option>`).join('')}</datalist>`,
+      body: renderDialog(html`<label class="text-field">Package name<input name="package" list="launchable-packages" required autocomplete="off" spellcheck="false" placeholder="com.example.app" /></label>
+        <datalist id="launchable-packages">${packages.map(name => html`<option value=${name}></option>`)}</datalist>`),
       async submit(form) { await api.launchPackage(form.get('package').trim()); return true; } });
     return;
   }
   if (action === 'module-detail') { navigation.open('module', target.dataset.id); return; }
-  if (action === 'retry-render') { render(); await refreshCurrent(); return; }
+  if (action === 'retry-render') {
+    const content = document.getElementById('page-content');
+    if (content) { content.replaceChildren(); content.__k = null; }
+    render();
+    await refreshCurrent();
+    return;
+  }
   if (action === 'refresh') {
     const retryLogging = state.route.tab === 'settings' && !state.route.view && !state.diagnosticReady;
     await Promise.all([refreshCurrent(), retryLogging && refreshDiagnosticLogging()]);
@@ -1175,7 +1175,7 @@ async function handleAction(target) {
     if (hours == null) return;
     const intervals = [...new Set([0, 6, 12, 24, 48, 168, hours])].sort((a, b) => a - b);
     const options = intervals.map(value => ({ value, label: value ? t('hosts.scheduleHours', { hours: value }) : t('hosts.scheduleOff') }));
-    showDialog({ logClass: 'hosts-schedule', title: t('hosts.schedule'), body: litDialog(radioFields(options, hours)), async submit(form) {
+    showDialog({ logClass: 'hosts-schedule', title: t('hosts.schedule'), body: renderDialog(radioFields(options, hours)), async submit(form) {
       const value = form.get('value');
       if (value === String(hours)) return true;
       await api.hostsHours(value);
@@ -1186,13 +1186,13 @@ async function handleAction(target) {
   }
   if (action === 'hosts-import-preview') {
     showDialog({ logClass: 'hosts-inspect', title: 'Hosts backup preview', confirm: 'Preview', keepOpen: true,
-      body: litDialog(html`<p>Select one AdAway JSON backup or supported bindhosts text files. Nothing is saved or uploaded.</p>
-        <input id="hosts-backup-files" type="file" multiple accept=".json,.txt" aria-label="Hosts backup files">
+      body: renderDialog(html`<p>Select one AdAway JSON backup or supported bindhosts text files. Nothing is saved or uploaded.</p>
+        <input id="hosts-backup-files" type="file" multiple accept=".json,.txt" aria-label="Hosts backup files" />
         <div id="hosts-backup-result" aria-live="polite"></div>`),
       async submit() {
         const files = Array.from(document.getElementById('hosts-backup-files').files ?? []);
         const panel = document.getElementById('hosts-backup-result');
-        renderLit(nothing, panel);
+        renderTemplate(nothing, panel);
         if (!files.length || files.length > 5 || new Set(files.map(file => file.name)).size !== files.length ||
             files.reduce((sum, file) => sum + file.size, 0) > 1024 * 1024) throw new Error('Select distinct backup files totaling at most 1 MiB.');
         const format = files.length === 1 && /\.json$/i.test(files[0].name) ? 'adaway' : 'bindhosts';
@@ -1206,10 +1206,10 @@ async function handleAction(target) {
         const result = previewHostsImport(format, raw, {
           sources: lines(sources), allow: lines(allow), deny: lines(deny), mappings: lines(existingHosts.domains),
         });
-        renderLit(html`<p>${Object.entries(result.skipped).map(([key, count]) => key + ': ' + count).join(' · ')}</p>
+        renderTemplate(html`<p>${Object.entries(result.skipped).map(([key, count]) => key + ': ' + count).join(' · ')}</p>
           ${Object.entries(result.additions).filter(([, values]) => values.length).map(([key, values]) => html`
             <label class="text-field"><span>${key + ' (' + values.length + ')'}</span>
-              <textarea readonly rows="3" .value=${values.join('\n')}></textarea></label>`)}`, panel);
+              <textarea readonly="" rows="3" value=${values.join('\n')}></textarea></label>`)}`, panel);
         return true;
       },
     });
@@ -1218,7 +1218,7 @@ async function handleAction(target) {
   if (action === 'hosts-inspect-domain') {
     showDialog({
       logClass: 'hosts-inspect', title: t('hosts.inspect.title'), confirm: t('hosts.inspect.check'), keepOpen: true,
-      body: litDialog(html`<label class="text-field"><span>${t('hosts.inspect.domain')}</span><input name="domain" maxlength="254" placeholder="example.com" autocomplete="off" autocapitalize="off" spellcheck="false" dir="ltr" required></label><p>${t('hosts.inspect.scope')}</p><label><input type="checkbox" name="origin"> ${t('hostsOrigin.title')}</label><output id="hosts-domain-result" role="status"></output>`),
+      body: renderDialog(html`<label class="text-field"><span>${t('hosts.inspect.domain')}</span><input name="domain" maxlength="254" placeholder="example.com" autocomplete="off" autocapitalize="off" spellcheck="false" dir="ltr" required /></label><p>${t('hosts.inspect.scope')}</p><label><input type="checkbox" name="origin" /> ${t('hostsOrigin.title')}</label><output id="hosts-domain-result" role="status"></output>`),
       async submit(form) {
         const result = document.getElementById('hosts-domain-result');
         result.textContent = '';
@@ -1240,7 +1240,7 @@ async function handleAction(target) {
     const domains = await readForDialog(action, () => api.hostsRules(kind), true);
     if (domains === undefined) return;
     showDialog({ logClass: kind === 'allow' ? 'hosts-allow' : 'hosts-deny', title: t(kind === 'allow' ? 'hosts.allow' : 'hosts.deny'), body:
-      litDialog(html`<label class="text-field">One exact domain per line<textarea name="domains" rows="8" maxlength="16384" spellcheck="false" .value=${domains}></textarea></label><p>Whitelist takes priority. Changes apply at the next boot.</p>`),
+      renderDialog(html`<label class="text-field">One exact domain per line<textarea name="domains" rows="8" maxlength="16384" spellcheck="false" value=${domains}></textarea></label><p>Whitelist takes priority. Changes apply at the next boot.</p>`),
       async submit(form) { await api.hostsRules(kind, form.get('domains')); return true; } });
     return;
   }
@@ -1263,7 +1263,7 @@ async function handleAction(target) {
     const sources = await readForDialog(action, () => api.readSources(), true);
     if (sources === undefined) return;
     showDialog({ logClass: 'hosts-sources', title: t('hosts.sources'), confirm: t('hosts.saveAndDownload'), showProgress: true, body:
-      litDialog(html`<label class="text-field">${t('hosts.activeLinks')}<textarea name="sources" rows="9" spellcheck="false" .value=${sources}></textarea></label><p>${t('hosts.sourcesApplyHint')}</p>`),
+      renderDialog(html`<label class="text-field">${t('hosts.activeLinks')}<textarea name="sources" rows="9" spellcheck="false" value=${sources}></textarea></label><p>${t('hosts.sourcesApplyHint')}</p>`),
       async submit(form) {
         await api.saveSources(form.get('sources'));
         try {
@@ -1281,8 +1281,8 @@ async function handleAction(target) {
     if (!current.ready || current.error) return;
     const { profile, custom } = current.data;
     const options = DNS_PROFILES.map(value => ({ value, label: t(`dns.profile.${value}`) }));
-    showDialog({ logClass: 'dns-editor', title: t('dns.title'), body: litDialog(html`${radioFields(options, profile, 'dns-profile')}<fieldset
-      id="custom-dns-fields" ?hidden=${profile !== 'custom'} ?disabled=${profile !== 'custom'}>
+    showDialog({ logClass: 'dns-editor', title: t('dns.title'), body: renderDialog(html`${radioFields(options, profile, 'dns-profile')}<fieldset
+      id="custom-dns-fields" hidden=${profile !== 'custom'} disabled=${profile !== 'custom'}>
       ${textInput(t('dns.primary'), custom[0], { name: 'dns-primary', placeholder: '9.9.9.11' })}
       ${textInput(t('dns.secondary'), custom[1], { name: 'dns-secondary', required: false, placeholder: '149.112.112.11' })}
       </fieldset><p>${t('dns.note')}</p>`),
@@ -1318,7 +1318,7 @@ async function handleAction(target) {
   if (action === 'checkpoint-create') {
     if (!configReady(state)) throw new Error(t('ui.saveBlocked'));
     showDialog({ logClass: 'checkpoint-create', title: t('ui.checkpointCreate'),
-      body: litDialog(html`<p>${t('ui.checkpointCreateDesc')}</p>`), confirm: t('common.confirm'),
+      body: renderDialog(html`<p>${t('ui.checkpointCreateDesc')}</p>`), confirm: t('common.confirm'),
       submit: () => runMutation('config:checkpoint', () => api.createCheckpoint(), { reload: ['config'] }) });
     return;
   }
@@ -1332,7 +1332,7 @@ async function handleAction(target) {
     if (!status.available) throw new Error(t('ui.checkpointMissing'));
     if (!status.changed_keys.length) throw new Error(t('ui.checkpointNoChanges'));
     showDialog({ logClass: 'checkpoint-restore', title: t('ui.checkpointRestore'), confirm: t('common.confirm'),
-      body: litDialog(html`<p>${t('ui.checkpointDiff')}</p><ul>${status.changes ? status.changes.map(change =>
+      body: renderDialog(html`<p>${t('ui.checkpointDiff')}</p><ul>${status.changes ? status.changes.map(change =>
         html`<li class="checkpoint-change"><strong>${change.key}</strong><code>${change.current ?? t('ui.absent')} → ${change.saved ?? t('ui.absent')}</code></li>`) :
         status.changed_keys.map(key => html`<li><code>${key}</code></li>`)}</ul><p>${t('ui.checkpointRestoreDesc')}</p>`),
       submit: () => runMutation('config:restore-checkpoint', async () => {
@@ -1364,7 +1364,7 @@ async function handleAction(target) {
     const options = moduleFilters.map(([value, key]) => ({ value, label: key ? t(key) : modeLabel(value) }));
     const orders = [{ value: 'default', label: t('newUx.defaultOrder') }, { value: 'name', label: t('newUx.orderByName') }];
     showDialog({ logClass: 'module-filter', title: t('ui.filter'),
-      body: litDialog(html`${radioFields(options, state.moduleFilter)}${radioFields(orders, state.moduleOrder, 'order')}`),
+      body: renderDialog(html`${radioFields(options, state.moduleFilter)}${radioFields(orders, state.moduleOrder, 'order')}`),
       submit(form) {
         applyModuleView({ filter: form.get('value'), query: state.moduleSearch, order: form.get('order') });
         return true;
@@ -1498,7 +1498,7 @@ async function handleAction(target) {
   if (action === 'partition-add') { addPartition(); return; }
   if (action === 'partition-remove') {
     const name = target.dataset.name;
-    showDialog({ logClass: 'partition-remove', title: t('ui.deletePartition'), body: litDialog(html`<p><code>${name}</code></p>`), confirm: t('ui.remove'), submit: () => saveConfig('partitions', state.resources.config.data.partitions.filter(item => item !== name)) }); return;
+    showDialog({ logClass: 'partition-remove', title: t('ui.deletePartition'), body: renderDialog(html`<p><code>${name}</code></p>`), confirm: t('ui.remove'), submit: () => saveConfig('partitions', state.resources.config.data.partitions.filter(item => item !== name)) }); return;
   }
   if (action === 'partition-scan') {
     if (!configReady(state)) return;
@@ -1514,9 +1514,9 @@ async function handleAction(target) {
     try {
       const report = await readForDialog('boot-inventory', () => api.compareSuccessfulBoot());
       if (!report) return;
-      const body = report.status === 'observed'
-        ? '<p>' + e(t('bootInventory.summary', report)) + '</p><p>' + e(t('bootInventory.scope')) + '</p>'
-        : '<p>' + e(t('bootInventory.noBaseline')) + '</p>';
+      const body = renderDialog(report.status === 'observed'
+        ? html`<p>${t('bootInventory.summary', report)}</p><p>${t('bootInventory.scope')}</p>`
+        : html`<p>${t('bootInventory.noBaseline')}</p>`);
       showDialog({ logClass: 'boot-inventory', title: t('bootInventory.title'), body,
         confirm: t('ui.close'), submit: () => true });
     } catch { showToast(t('bootInventory.unavailable')); }
@@ -1595,10 +1595,8 @@ const searchUpdates = createFrameNotifier(() => {
   if (!results) return;
   const content = document.getElementById('page-content');
   try {
-    if (state.route.view === 'logs') {
-      invalidatePatchedHtml(content);
-      patchLogSearch(results, logResultView(state));
-    } else paintModuleResults(content);
+    if (state.route.view === 'logs') render();
+    else paintModuleResults(content);
   } catch {
     showRenderError(content, performance.now());
   }
@@ -1795,6 +1793,6 @@ if (!state.preview) {
 if (state.route.view === 'offline-report') void store.refresh(['kasumiConflicts']);
 else void refreshCurrent(false, true);
 if (!state.preview && preference('kagami_experimental_ack', '') !== 'true') {
-  showDialog({ logClass: 'experimental', title: t('ui.experimental'), body: `<p>${e(t('ui.experimentalBody'))}</p>`, confirm: t('ui.understand'), requiredAck: true, submit() { storePreference('kagami_experimental_ack', 'true'); return true; } });
+  showDialog({ logClass: 'experimental', title: t('ui.experimental'), body: renderDialog(html`<p>${t('ui.experimentalBody')}</p>`), confirm: t('ui.understand'), requiredAck: true, submit() { storePreference('kagami_experimental_ack', 'true'); return true; } });
 }
 schedulePoll();

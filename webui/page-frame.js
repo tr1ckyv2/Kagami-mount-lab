@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { html, keyed, nothing, render } from './assets/material.js';
+import { html, nothing, render } from './assets/preact.js';
 import { t } from './ui.js';
 
 export function mountPageShell(app) {
@@ -16,17 +16,16 @@ const glyph = symbol => html`<svg class="icon" viewBox="0 0 24 24" aria-hidden="
 export function renderPageFrame(frame, route, title, preview, loading) {
   const back = route.view ? t('ui.back') : '';
   const refresh = t('ui.refresh');
-  // Lit owns the page frame and creates the viewport for the current route.
-  // Each viewport's children remain owned by the existing card/form renderer.
+  // The route key lets Preact create a fresh viewport for the current route
+  // while reusing the heading and its refresh button across renders.
+  const routeKey = JSON.stringify([route.tab, route.view, route.id]);
   render(html`<header class="page-heading" id="page-heading">${back
     ? html`<md-icon-button data-action="back" aria-label=${back} title=${back}>${glyph('arrow-left')}</md-icon-button>`
     : nothing}<h1 id="page-title">${title}</h1>${preview
     ? html`<span class="preview-badge">${t('ui.preview')}</span>` : nothing}<md-icon-button
-    data-action="refresh" aria-label=${refresh} title=${refresh} ?disabled=${loading}
-    aria-busy=${loading ? 'true' : nothing}>${glyph('refresh-cw')}</md-icon-button></header>${keyed(
-      JSON.stringify([route.tab, route.view, route.id]),
-      html`<main id="page-content" tabindex="-1" aria-labelledby="page-title" data-page-tab=${route.tab}
-        data-page-view=${route.view || nothing}></main>`
-    )}`, frame);
+    data-action="refresh" aria-label=${refresh} title=${refresh} disabled=${loading}
+    aria-busy=${loading ? 'true' : nothing}>${glyph('refresh-cw')}</md-icon-button></header><main
+    key=${routeKey} id="page-content" tabindex="-1" aria-labelledby="page-title" data-page-tab=${route.tab}
+    data-page-view=${route.view || nothing}></main>`, frame);
   return frame.querySelector('main');
 }
