@@ -57,7 +57,5 @@ and removed counts. The Rust path bounds module metadata reads, rejects
 malformed or oversized records, and does not inspect payloads or mount files.
 
 ```sh
-cargo build --locked --offline --manifest-path tools/module-inventory-rs/Cargo.toml
-python3 tools/module-inventory-rs/test_boot_cli.py \
-  tools/module-inventory-rs/target/debug/kagami-boot-inventory
+cargo test --locked --offline --manifest-path tools/module-inventory-rs/Cargo.toml --test boot_cli
 ```
