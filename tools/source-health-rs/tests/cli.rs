@@ -151,3 +151,78 @@ fn invalid_metadata_never_leaks_values_or_produces_partial_json() {
         assert!(!error.contains("PRIVATE") && !error.contains("module.prop"));
     }
 }
+
+#[test]
+fn mixed_line_endings_and_duplicate_keys_keep_identity_and_version_independent() {
+    let checkout = Checkout::empty();
+    checkout.populate();
+    let declared = [
+        ("a", Some("a")),
+        ("b_v2", Some("b_v2")),
+        ("üç", Some("üç")),
+        (" a", Some("a")),
+        ("", None),
+    ];
+    let versions = [
+        ("v0.0.0", true),
+        ("v2.10.91", true),
+        ("2.10.91", false),
+        ("v2.10.91-rc", false),
+        ("", false),
+        ("v٢.١٠.٩١", false), // Existing Rust CLI intentionally requires ASCII.
+    ];
+    for (yaml, parsed) in declared {
+        checkout.write(
+            "module.yaml",
+            format!("id:#ignore\r\nid:\r\n\t{yaml} # comment\r\n"),
+        );
+        for property in ["a", "b_v2", "üç", "other", "", " a"] {
+            let id_ok = parsed == Some(property);
+            for (version, version_ok) in versions {
+                checkout.write(
+                    "module/module.prop",
+                    format!(
+                        "id=discard\r\nversion=v9.9.9\rid={property}\u{2028}version={version}\r"
+                    ),
+                );
+                let status = |ok| Some(if ok { "pass" } else { "fail" });
+                assert_report(
+                    checkout.run(),
+                    i32::from(!(id_ok && version_ok)),
+                    "pass",
+                    status(id_ok),
+                    status(version_ok),
+                    "unmeasured",
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn empty_optional_checkout_and_exact_metadata_limit_are_supported() {
+    let checkout = Checkout::empty();
+    checkout.populate();
+    fs::create_dir_all(checkout.0.join("third_party/lkmloader")).unwrap();
+    let mut metadata = b"id=checkout-demo\nversion=v1.2.3\n".to_vec();
+    metadata.resize(1024 * 1024, b'x');
+    checkout.write("module/module.prop", &metadata);
+    assert_report(
+        checkout.run(),
+        0,
+        "pass",
+        Some("pass"),
+        Some("pass"),
+        "unmeasured",
+    );
+
+    metadata.push(b'x');
+    checkout.write("module/module.prop", &metadata);
+    let result = checkout.run();
+    assert_eq!(result.status.code(), Some(2));
+    assert!(result.stdout.is_empty());
+    assert_eq!(
+        result.stderr,
+        b"kagami-source-health: source metadata exceeds 1 MiB\n"
+    );
+}

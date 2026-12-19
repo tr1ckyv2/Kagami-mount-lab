@@ -17,6 +17,6 @@ checks follow regular-file symlinks. The Rust utility requires explicit
 rather than Python's Unicode decimal digits. Limit, encoding and I/O errors
 return 2 without a JSON report. A complete report returns 1 when any check
 fails, or 0 when none fail; an unpopulated submodule is unmeasured.
-Neither of the commands above requires Python. Existing package CI still
-uses the historical script; the separate `compare.py` tool keeps it
-available as a reference and is not needed to run the Rust CLI or its tests.
+Neither command above requires Python. The Cargo tests exercise the existing
+report contract across line endings, duplicate keys and byte boundaries. Package
+CI still uses the historical Python source-health script; it is unchanged.
