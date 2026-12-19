@@ -230,3 +230,149 @@ fn invalid_usage_is_separate_from_invalid_manifest() {
         .unwrap()
         .starts_with("Usage: "));
 }
+
+#[test]
+fn declaration_shape_entities_and_empty_optional_attributes() {
+    let f = Fixture::new();
+    for (raw, status, name, map) in [
+        (
+            MANIFEST.replace("=\"Colors\"", "=\"\""),
+            "declared_rro",
+            false,
+            true,
+        ),
+        (
+            MANIFEST.replace("=\"@xml/test\"", "=\"\""),
+            "declared_rro",
+            true,
+            false,
+        ),
+        (
+            MANIFEST.replace("false", "fals&#x65;"),
+            "declared_rro",
+            true,
+            true,
+        ),
+        (
+            MANIFEST.replace("Colors", "A &amp; B"),
+            "declared_rro",
+            true,
+            true,
+        ),
+        (
+            MANIFEST.replace("Colors", "A &custom; B"),
+            "invalid",
+            false,
+            false,
+        ),
+        (MANIFEST.replace("false", "true"), "invalid", false, false),
+        (
+            MANIFEST.replace("dev.example.overlay", "dev..broken"),
+            "invalid",
+            false,
+            false,
+        ),
+        (
+            MANIFEST.replace("dev.example.overlay", "dev.é"),
+            "invalid",
+            false,
+            false,
+        ),
+        (
+            MANIFEST.replace("dev.example.target", "@string/target"),
+            "invalid",
+            false,
+            false,
+        ),
+        (
+            MANIFEST.replace(
+                "<application",
+                "<application a:hasCode=\"false\"/><application",
+            ),
+            "invalid",
+            false,
+            false,
+        ),
+        (
+            format!("<wrapper>{MANIFEST}</wrapper>"),
+            "invalid",
+            false,
+            false,
+        ),
+        (format!("{MANIFEST}<manifest/>"), "invalid", false, false),
+        (
+            format!("<!DOCtype manifest>{MANIFEST}"),
+            "invalid",
+            false,
+            false,
+        ),
+        ("<manifest/>".into(), "not_rro", false, false),
+    ] {
+        for include in [false, true] {
+            let result = snapshot(
+                f.run(&raw, None, include),
+                status,
+                "unmeasured",
+                "unmeasured",
+            );
+            assert!(result.contains(r#""expected": null"#), "{result}");
+            if status == "declared_rro" {
+                assert!(result.contains(&format!(r#""target_name_declared": {name}"#)));
+                assert!(result.contains(&format!(r#""resources_map_declared": {map}"#)));
+            } else {
+                assert!(
+                    !result.contains("target_name_declared")
+                        && !result.contains("resources_map_declared")
+                );
+            }
+            assert_eq!(
+                result.contains("dev.example.overlay"),
+                include && status == "declared_rro"
+            );
+        }
+    }
+}
+
+#[test]
+fn observation_whitespace_and_ambiguous_rows_keep_existing_meanings() {
+    let f = Fixture::new();
+    for (obs, state, comparison) in [
+        ("", "unmeasured", "unmeasured"),
+        ("Local unrecognized listing", "unmeasured", "unmeasured"),
+        ("[X] dev.example.overlay", "unmeasured", "unmeasured"),
+        (
+            "dev.example.target\u{2028}[x]\tdev.example.overlay",
+            "enabled",
+            "matches",
+        ),
+        (
+            "dev.example.target\n[X] dev.example.overlay\n[X] dev.example.overlay",
+            "enabled",
+            "matches",
+        ),
+        (
+            "dev.example.target\n[X] dev.example.overlay\ninvalid extra row",
+            "unmeasured",
+            "unmeasured",
+        ),
+        (
+            "dev.example.target\n[X]dev.example.overlay",
+            "unmeasured",
+            "unmeasured",
+        ),
+        (
+            "dev.example.target\n[X] dev.example.overlay extra",
+            "unmeasured",
+            "unmeasured",
+        ),
+    ] {
+        let result = snapshot(
+            f.run(MANIFEST, Some(obs.as_bytes()), false),
+            "declared_rro",
+            state,
+            comparison,
+        );
+        assert!(result.contains(r#""expected": "enabled""#));
+        assert!(!result.contains("dev.example"));
+    }
+}
