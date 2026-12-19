@@ -107,6 +107,9 @@ append-only file descriptor to the existing writer. The journal preserves
 the old inode across recovery from an interrupted rotation; symlinks,
 hardlinks and nonregular files cannot serve as the active log or marker.
 No logging rule, mount behavior, or privacy default changes.
+On Linux, `cargo test --locked --manifest-path tools/conflict-scan-rs/Cargo.toml log_rotation`
+runs the Rust rotation tests in disposable directories without Python or the
+C++ fixture. Use the comparison below to check the integrated C++ caller.
 
 ```sh
 p=tools/conflict-scan-rs
