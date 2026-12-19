@@ -14,10 +14,18 @@ displaying arbitrary bytes in a terminal. In order `name`, `version`, `author`,
 that many bytes; absent name alone is represented by `-\n`. Input overflow
 exits 2 without a report. An output I/O failure can leave partial output.
 
-From the repository root on Linux (C++17, Python 3.9+):
+Run the dependency-free Cargo tests from the repository root:
 
 ```sh
 cargo test --offline --manifest-path tools/module-props-rs/Cargo.toml
+```
+
+The CLI tests cover byte framing, 64 field subsets and orders, usage errors, and
+the exact-size and oversize cases. They need only Rust. The legacy comparison
+below is separate and still used by the repository prototype check (Linux,
+C++17 and Python 3.9+):
+
+```sh
 cargo build --offline --release --manifest-path tools/module-props-rs/Cargo.toml
 python3 tools/module-props-rs/compare.py \
   tools/module-props-rs/target/release/kagami-module-props
