@@ -45,7 +45,6 @@ def main():
         compare("hosts-normalize", "compare.py", hosts, "--trials", "1")
         compare("hosts-normalize", "compare.py", hosts, "--sorted", "--trials", "1")
         compare("hosts-normalize", "compare-merge.py", hosts, "--trials", "1")
-        compare("hosts-normalize", "test_stage.py", hosts)
         compare("hosts-normalize", "test_refresh_shadow.py", hosts)
         compare("module-inventory-rs", "compare.py", release / "kagami-module-inventory",
                 "--trials", "1")

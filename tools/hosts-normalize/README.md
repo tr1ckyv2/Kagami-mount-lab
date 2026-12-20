@@ -198,7 +198,10 @@ local synthetic files and no Python, DNS, or Android device:
 ```sh
 cargo test --offline --manifest-path tools/hosts-normalize/Cargo.toml --test lookup
 cargo test --offline --manifest-path tools/hosts-normalize/Cargo.toml --test manual_rules
+cargo test --offline --manifest-path tools/hosts-normalize/Cargo.toml --test stage
 ```
+The staging fixture runs the standalone CLI against synthetic feeds and tests
+output ordering, input limits and conflicting writers.
 
 When all captured feed snapshots are marked sorted, experimental
 `hosts.sh prepare` merges and deduplicates them in the same Rust process that
