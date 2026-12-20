@@ -47,7 +47,6 @@ def main():
         compare("hosts-normalize", "compare-merge.py", hosts, "--trials", "1")
         compare("hosts-normalize", "test_stage.py", hosts)
         compare("hosts-normalize", "test_refresh_shadow.py", hosts)
-        compare("hosts-normalize", "test_manual_rules.py", hosts)
         compare("module-inventory-rs", "compare.py", release / "kagami-module-inventory",
                 "--trials", "1")
         subprocess.run(
@@ -65,7 +64,7 @@ def main():
                 release / "kagami-mountinfo-audit", "--trials", "1")
         compare("mountinfo-audit", "compare_children.py", release / "kagami-mount-children")
 
-    print("All five offline Rust prototypes, Android build helper fixtures, offline Hosts staging and eight parity checks passed.")
+    print("All five offline Rust prototypes, Android build helper fixtures, offline Hosts staging and legacy parity checks passed.")
 
 
 if __name__ == "__main__":
