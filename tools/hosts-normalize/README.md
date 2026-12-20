@@ -192,6 +192,12 @@ boot/evidence checks and output formats are preserved; source evidence is
 rechecked before returning the reason. The Rust path rejects malformed or
 oversized evidence without printing a partial answer. It does not query DNS
 or inspect or modify live mounts.
+On Linux, the lookup parity fixture runs with the real shell entry points,
+local synthetic files and no Python, DNS, or Android device:
+
+```sh
+cargo test --offline --manifest-path tools/hosts-normalize/Cargo.toml --test lookup
+```
 
 When all captured feed snapshots are marked sorted, experimental
 `hosts.sh prepare` merges and deduplicates them in the same Rust process that
