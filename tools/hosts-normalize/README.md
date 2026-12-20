@@ -237,9 +237,7 @@ or prematurely clean the previous generation. If the helper is absent,
 the legacy publication path is unchanged.
 
 ```sh
-p=tools/hosts-normalize
-cargo build --locked --offline --release --manifest-path "$p/Cargo.toml"
-python3 "$p/test_generation_publish.py" "$p/target/release/kagami-hosts-generation"
+cargo test --locked --offline --manifest-path tools/hosts-normalize/Cargo.toml --test generation
 ```
 
 The fixtures run the real refresh and snapshot reader against local synthetic
