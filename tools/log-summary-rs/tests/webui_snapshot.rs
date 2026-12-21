@@ -170,3 +170,40 @@ fn events_match_legacy_allow_list_and_physical_record_limit() {
     );
     assert!(rust.is_empty());
 }
+
+#[test]
+fn seeded_timing_reports_match_legacy_and_ignore_corrupt_values() {
+    let prefix = "awk '(NF == 5 || NF == 6)";
+    let script = format!("(NF == 5 || NF == 6){}\n}}", legacy_part(prefix));
+    let native = |input: &[u8]| {
+        run(
+            Command::new(env!("CARGO_BIN_EXE_kagami-log-summary")).arg("--webui-timing-v1"),
+            input,
+        )
+    };
+    let awk = |input: &[u8]| run(Command::new("awk").arg(&script), input);
+    let draw = |state: &mut u64| {
+        *state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (*state >> 16) % 10_000
+    };
+    for seed in 1..=64 {
+        let mut state = seed;
+        let mut row: Vec<String> = (0..5 + seed % 2)
+            .map(|_| format!("{:04}", draw(&mut state)))
+            .collect();
+        // First field must be positive for the existing timing formatter.
+        if row[0] == "0000" {
+            row[0] = "0001".to_owned();
+        }
+        let input = format!("  {} \n", row.join(if seed % 3 == 0 { "   " } else { " " }));
+        let expected = awk(input.as_bytes());
+        assert!(!expected.is_empty());
+        assert_eq!(native(input.as_bytes()), expected, "seed {seed}");
+
+        let at = seed as usize % row.len();
+        row[at].push_str("/private");
+        let bad = format!("{}\n", row.join(" "));
+        assert!(awk(bad.as_bytes()).is_empty());
+        assert!(native(bad.as_bytes()).is_empty(), "invalid seed {seed}");
+    }
+}

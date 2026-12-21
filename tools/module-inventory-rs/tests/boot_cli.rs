@@ -178,3 +178,61 @@ fn missing_helper_retains_the_legacy_fallback() {
     let record = fs::read_to_string(&f.record).unwrap();
     assert!(record.lines().any(|row| row == "sample 3 enabled"));
 }
+
+#[test]
+fn seeded_inventory_records_are_accepted_or_rejected_without_partial_output() {
+    use std::io::Write;
+
+    fn draw(state: &mut u64) -> u64 {
+        *state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1);
+        *state >> 32
+    }
+
+    let f = Fixture::new("seeded");
+    f.boot(2);
+    for seed in 1..=32_u64 {
+        let mut state = seed;
+        let rows = 3 + draw(&mut state) % 20;
+        let mut body = b"@current 00000000-0000-0000-0000-000000000001\n".to_vec();
+        for row in 0..rows {
+            let version = draw(&mut state);
+            let status =
+                ["enabled", "disabled", "removing", "skip_mount"][(draw(&mut state) % 4) as usize];
+            writeln!(body, "item-{row:02}\t{version} {status}").unwrap();
+        }
+        let accepted = [body.as_slice(), b"@complete\n"].concat();
+        fs::write(&f.record, &accepted).unwrap();
+        assert_eq!(
+            f.ok("rust", "compare"),
+            format!("{{\"schema\":1,\"status\":\"observed\",\"added\":0,\"changed\":0,\"removed\":{rows}}}\n").as_bytes(),
+            "seed {seed}",
+        );
+        assert_eq!(fs::read(&f.record).unwrap(), accepted);
+
+        let mut damaged = match seed % 4 {
+            0 => [body.as_slice(), b"item-00 1 enabled\n@complete\n"].concat(),
+            1 => body,
+            2 => [body.as_slice(), b"other 1 private-value\n@complete\n"].concat(),
+            _ => [body.as_slice(), b"other \xff enabled\n@complete\n"].concat(),
+        };
+        if seed % 8 == 1 {
+            // Exercise the record size guard without accepting a valid prefix.
+            damaged.resize(80_001, b'x');
+        }
+        fs::write(&f.record, &damaged).unwrap();
+        for action in ["compare", "capture"] {
+            let result = f.run("rust", action);
+            assert_eq!(
+                result.status.code(),
+                Some(1),
+                "seed {seed}, {action}: {result:?}"
+            );
+            assert!(result.stdout.is_empty());
+            assert!(!String::from_utf8_lossy(&result.stderr).contains("private-value"));
+            assert_eq!(fs::read(&f.record).unwrap(), damaged);
+            assert_eq!(f.record.parent().unwrap().read_dir().unwrap().count(), 1);
+        }
+    }
+}
