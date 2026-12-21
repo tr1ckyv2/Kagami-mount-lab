@@ -217,8 +217,13 @@ synthetic sorted feeds (800,000 rows and 320,000 distinct feed domains):
 five measured runs per engine after one warmup yielded **399.7 ms** legacy
 median versus **151.7 ms** fused Rust median, with identical payload SHA-256
 and block counts. These are host fixture timings, not Android boot timings.
-Run `python3 tools/hosts-normalize/test_fused_prepare.py <release-bin> --benchmark`
-to repeat.
+Run the Python-free Linux fixture from the repository root:
+
+```sh
+cargo test --offline --release --manifest-path tools/hosts-normalize/Cargo.toml --test manual_rules fused_prepare_benchmark -- --ignored --nocapture
+```
+The fixture uses local synthetic feeds, checks exact payload bytes and counts,
+and does not perform mounts or network requests.
 
 ## Rust cache generation publication (roadmap #1)
 

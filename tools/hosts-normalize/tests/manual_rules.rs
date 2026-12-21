@@ -8,7 +8,7 @@ use std::{
     path::PathBuf,
     process::{Command, Output},
     sync::atomic::{AtomicU64, Ordering},
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Instant, SystemTime, UNIX_EPOCH},
 };
 
 const BIN: &str = env!("CARGO_BIN_EXE_kagami-hosts-normalize");
@@ -73,6 +73,7 @@ impl Fixture {
             .current_dir(&self.root)
             .env("KAGAMI_HOSTS_ENGINE", engine)
             .env("LC_ALL", "C")
+            .env("PATH", format!("./bin:{}", std::env::var("PATH").unwrap()))
             .output()
             .unwrap();
         assert!(
@@ -313,4 +314,184 @@ fn missing_helper_leaves_legacy_save_available() {
         (0, Some(b"a.example\n".to_vec()))
     );
     assert!(!f.root.join("calls").exists());
+}
+
+struct FusedFixture {
+    base: Fixture,
+    sources: Vec<String>,
+}
+
+impl FusedFixture {
+    fn new() -> Self {
+        let base = Fixture::new();
+        let path = Command::new("sh")
+            .args(["-c", "command -v sort"])
+            .output()
+            .unwrap();
+        assert!(path.status.success());
+        let sort = String::from_utf8(path.stdout).unwrap();
+        let sort = sort.trim();
+        assert!(sort.starts_with('/') && !sort.contains('\''));
+        let proxy = base.root.join("bin/sort");
+        fs::write(
+            &proxy,
+            format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> sort-calls\nexec '{sort}' \"$@\"\n"),
+        )
+        .unwrap();
+        fs::set_permissions(&proxy, fs::Permissions::from_mode(0o700)).unwrap();
+        fs::create_dir_all(base.data.join("hosts-cache")).unwrap();
+        fs::write(
+            base.data.join("hosts.settings"),
+            b"overlay\n192.0.2.123 custom.example\n",
+        )
+        .unwrap();
+        fs::write(base.data.join("hosts.allow"), b"allow.example\n").unwrap();
+        fs::write(base.data.join("hosts.deny"), b"deny.example\n").unwrap();
+        Self {
+            base,
+            sources: Vec::new(),
+        }
+    }
+
+    fn source(&mut self, bytes: &[u8], sorted: bool) -> PathBuf {
+        let url = format!("https://source{}.example/hosts", self.sources.len() + 1);
+        // Use the existing host fixture's shell dependency to derive the real feed key.
+        let hash = Command::new("sh")
+            .args(["-c", "printf %s \"$1\" | sha256sum", "sha", &url])
+            .output()
+            .unwrap();
+        assert!(hash.status.success());
+        let hash = String::from_utf8(hash.stdout).unwrap();
+        let key = hash.split_whitespace().next().unwrap();
+        assert!(key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit()));
+        self.sources.push(url);
+        fs::write(
+            self.base.root.join("hosts-sources.txt"),
+            format!("{}\n", self.sources.join("\n")),
+        )
+        .unwrap();
+        let cache = self.base.data.join("hosts-cache").join(key);
+        fs::write(&cache, bytes).unwrap();
+        if sorted {
+            fs::write(cache.with_extension("sorted"), []).unwrap();
+        }
+        cache
+    }
+
+    fn payload(&self) -> (Vec<u8>, Vec<u8>) {
+        (
+            fs::read(self.base.data.join("run/hosts.full")).unwrap(),
+            fs::read(self.base.data.join("hosts.count")).unwrap(),
+        )
+    }
+
+    fn prepare(&self, engine: &str) {
+        let result = self.base.prepare(engine);
+        assert!(result.status.success(), "{result:?}");
+    }
+}
+
+#[test]
+fn fused_prepare_matches_legacy_without_sort() {
+    let mut f = FusedFixture::new();
+    f.source(
+        b"0.0.0.0 allow.example\n0.0.0.0 custom.example\n0.0.0.0 shared.example\n",
+        true,
+    );
+    f.source(
+        b"0.0.0.0 deny.example\n0.0.0.0 other.example\n0.0.0.0 shared.example\n",
+        true,
+    );
+    f.prepare("legacy");
+    let old = f.payload();
+    let sort_log = f.base.root.join("sort-calls");
+    fs::remove_file(&sort_log).unwrap();
+    f.prepare("rust");
+    assert_eq!(f.payload(), old);
+    assert_eq!(old.1, b"3\n");
+    assert!(!sort_log.exists());
+    assert_eq!(
+        f.base.calls(),
+        "--manual-entries-v1\n--prepare-sorted-hosts-v1\n"
+    );
+}
+
+#[test]
+fn fused_prepare_unmarked_cache_uses_legacy_ordering_reducer() {
+    let mut f = FusedFixture::new();
+    f.source(b"0.0.0.0 z.example\n0.0.0.0 a.example\n", false);
+    f.source(b"0.0.0.0 b.example\n", true);
+    f.prepare("rust");
+    assert!(!f.base.root.join("sort-calls").exists());
+    assert_eq!(
+        f.base.calls(),
+        "--manual-entries-v1\n--prepare-legacy-hosts-v1\n"
+    );
+    assert!(f
+        .payload()
+        .0
+        .ends_with(b"0.0.0.0 a.example\n0.0.0.0 b.example\n0.0.0.0 z.example\n"));
+}
+
+#[test]
+fn fused_prepare_invalid_sorted_cache_cannot_publish_partial_result() {
+    let mut f = FusedFixture::new();
+    let feed = f.source(b"0.0.0.0 a.example\n0.0.0.0 z.example\n", true);
+    f.source(b"0.0.0.0 b.example\n", true);
+    f.prepare("rust");
+    let before = f.payload();
+    fs::write(
+        feed,
+        b"0.0.0.0 a.example\n0.0.0.0 z.example\n0.0.0.0 c.example\n",
+    )
+    .unwrap();
+    assert!(!f.base.prepare("rust").status.success());
+    assert_eq!(f.payload(), before);
+    assert!(!f.base.data.join("run/hosts-ready").exists());
+}
+
+#[test]
+fn fused_prepare_allows_missing_cache_with_no_sources() {
+    let f = FusedFixture::new();
+    fs::remove_dir(f.base.data.join("hosts-cache")).unwrap();
+    f.prepare("rust");
+    assert_eq!(f.payload().1, b"1\n");
+}
+
+#[test]
+#[ignore = "opt-in rootless host timing; not an Android boot benchmark"]
+fn fused_prepare_benchmark() {
+    use std::io::Write;
+    let mut f = FusedFixture::new();
+    for start in [0, 40_000, 80_000, 120_000] {
+        let mut rows = Vec::new();
+        for n in start..start + 200_000 {
+            writeln!(rows, "0.0.0.0 item{n:07}.example").unwrap();
+        }
+        f.source(&rows, true);
+    }
+    let mut samples = [Vec::new(), Vec::new()];
+    let mut expected = None;
+    for round in 0..6 {
+        for (idx, engine) in ["legacy", "rust"].into_iter().enumerate() {
+            let start = Instant::now();
+            f.prepare(engine);
+            let elapsed = start.elapsed().as_secs_f64() * 1_000.0;
+            let payload = f.payload();
+            assert_eq!(payload.1, b"320001\n");
+            let reference = expected.get_or_insert_with(|| payload.clone());
+            assert!(reference == &payload, "{engine}: mismatched payload bytes");
+            if round != 0 {
+                samples[idx].push(elapsed);
+            }
+        }
+    }
+    println!("Host-only, 800,000 feed rows; output bytes and counts match.");
+    for (engine, mut timings) in ["legacy", "rust"].into_iter().zip(samples) {
+        timings.sort_unstable_by(f64::total_cmp);
+        println!(
+            "{engine}: median {:.1} ms, range {:.1}–{:.1} ms",
+            timings[2], timings[0], timings[4]
+        );
+    }
 }
