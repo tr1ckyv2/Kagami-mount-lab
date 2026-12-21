@@ -218,3 +218,74 @@ fn nonregular_too_many_and_oversized_sources_fail_without_output() {
     f.run(&[valid.as_path(); 9], 2);
     assert!(!f.output.exists());
 }
+
+#[test]
+fn seeded_mixed_feeds_are_byte_exact_or_not_published() {
+    // Fixed seeds make a failing example reproducible without a new dependency.
+    fn take(state: &mut u64) -> u64 {
+        *state ^= *state << 13;
+        *state ^= *state >> 7;
+        *state ^= *state << 17;
+        *state
+    }
+
+    for seed in 1..=64_u64 {
+        let mut state = seed;
+        let f = Stage::new();
+        let mut expected = BTreeSet::new();
+        let mut data = [Vec::new(), Vec::new()];
+        for rows in &mut data {
+            for _ in 0..(18 + take(&mut state) % 47) {
+                let id = take(&mut state) % 45;
+                let alias = take(&mut state) % 45;
+                let input_kind = take(&mut state) % 8;
+                match input_kind {
+                    0 => {
+                        write!(rows, "SeEd-{id:02}.Example").unwrap();
+                        expected.insert(id);
+                    }
+                    1 => {
+                        write!(rows, "  127.0.0.1\tSEED-{id:02}.Example seed-{alias:02}.example  # ignored.example").unwrap();
+                        expected.extend([id, alias]);
+                    }
+                    2 => {
+                        write!(rows, "\tSEED-{id:02}.EXAMPLE. 60 IN CNAME .").unwrap();
+                        expected.insert(id);
+                    }
+                    3 => {
+                        write!(rows, "::1 seed-{id:02}.example localhost").unwrap();
+                        expected.insert(id);
+                    }
+                    4 => rows.extend_from_slice(b"  # comment.example"),
+                    5 => rows.extend_from_slice(b"192.0.2.1 not-a-canonical-address.example"),
+                    6 => rows.extend_from_slice(b"invalid..example"),
+                    _ => rows.extend_from_slice(b"invalid.\xffexample"),
+                }
+                rows.extend_from_slice(if take(&mut state) % 2 == 0 {
+                    b"\r\n"
+                } else {
+                    b"\n"
+                });
+            }
+        }
+        // Guarantee at least one accepted row, with no final newline.
+        data[0].extend_from_slice(b"seed-99.example");
+        expected.insert(99);
+        let one = f.write("mixed feed 1", &data[0]);
+        let two = f.write("mixed feed 2", &data[1]);
+        let mut canonical = Vec::new();
+        for id in expected {
+            writeln!(canonical, "0.0.0.0 seed-{id:02}.example").unwrap();
+        }
+        f.run(&[&one, &two], 0);
+        assert_eq!(fs::read(&f.output).unwrap(), canonical, "seed {seed}");
+        fs::remove_file(&f.output).unwrap();
+
+        // Insert a forbidden control byte into otherwise bounded data.
+        let at = (take(&mut state) as usize) % data[1].len();
+        data[1].insert(at, 0);
+        fs::write(&two, &data[1]).unwrap();
+        f.run(&[&one, &two], 2);
+        assert!(!f.output.exists(), "invalid seed {seed} published output");
+    }
+}
