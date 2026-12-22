@@ -12,6 +12,7 @@ ARCH="arm64"
 OUT_DIR="${KASUMI_OUT_DIR:-${PROJECT_ROOT}/module/kasumi}"
 BUILD_ROOT="${KASUMI_BUILD_ROOT:-${PROJECT_ROOT}/build/kasumi-lkm}"
 USE_DDK=0
+JOBS="${KASUMI_JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)}"
 
 die() {
     echo "error: $*" >&2
@@ -128,12 +129,12 @@ if [[ "$USE_DDK" -eq 1 ]]; then
     # copied Kasumi root already contains its DDK-aware Makefile.
     (
         cd "$WORK_DIR"
-        ddk build "$KMI" -- \
+        MAKEFLAGS="-j${JOBS}" ddk build "$KMI" -- \
             "CC=${CC:-clang}" \
             "CFLAGS_MODULE=-DKASUMI_VERSION=\\\"${version}\\\""
     )
 else
-    make -C "$KDIR" -j"$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)" \
+    make -C "$KDIR" -j"$JOBS" \
         ARCH="$ARCH" M="$WORK_DIR/src" CC="${CC:-clang}" \
         "CFLAGS_MODULE=-DKASUMI_VERSION=\\\"${version}\\\"" modules
 fi

@@ -14,6 +14,9 @@ on:
 permissions:
   contents: read
 
+env:
+  CMAKE_BUILD_PARALLEL_LEVEL: '6'
+
 # The Telegram baseline moves only after a successful send. Serialize main runs
 # so two publishers cannot compute the same range or move it backwards.
 concurrency:
@@ -23,11 +26,30 @@ concurrency:
 jobs:
   native-build:
     name: Native test compilation
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     steps:
       - uses: actions/checkout@v5
         with:
           submodules: recursive
+      - name: Enable ccache
+        run: |
+          if ! command -v ccache >/dev/null 2>&1; then
+            sudo -n apt-get update >/dev/null 2>&1 && sudo -n apt-get install -y ccache >/dev/null 2>&1 || true
+          fi
+          if command -v ccache >/dev/null 2>&1; then
+            echo "CCACHE_DIR=$HOME/.cache/ccache" >> "$GITHUB_ENV"
+            echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+            echo "CCACHE_NOHASHDIR=true" >> "$GITHUB_ENV"
+            echo "CMAKE_C_COMPILER_LAUNCHER=ccache" >> "$GITHUB_ENV"
+            echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache" >> "$GITHUB_ENV"
+          fi
+      - name: Restore ccache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-${{ runner.os }}-native-${{ hashFiles('src/**', 'include/**', 'tests/native/**', 'CMakeLists.txt', 'cmake/**') }}
+          restore-keys: |
+            ccache-${{ runner.os }}-native-
       - name: Test package integrity checker
         run: python3 tests/package_integrity_test.py
       - name: Offline source and script regression checks
@@ -65,11 +87,11 @@ jobs:
             -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK/build/cmake/android.toolchain.cmake" \
             -DANDROID_ABI=x86_64 -DANDROID_PLATFORM=android-26 -DCMAKE_BUILD_TYPE=Debug \
             -DKAGAMI_BUILD_NATIVE_TESTS=ON -DKAGAMI_ENABLE_CLANG_TIDY=OFF -DKAGAMI_PACKAGE_WEBUI=OFF
-          cmake --build build/android-tests --target module_runtime_test magic_runtime_test kasumi_rules_test kasumi_runtime_test config_read_test loop_image_test evasion_profile_test module_list_test -j2
+          cmake --build build/android-tests --target module_runtime_test magic_runtime_test kasumi_rules_test kasumi_runtime_test config_read_test loop_image_test evasion_profile_test module_list_test -j6
 
   webui:
     name: WebUI source and bundle
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v4
@@ -95,7 +117,7 @@ jobs:
           npm run test:browser
 
   clang-format:
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -108,13 +130,14 @@ jobs:
 
   build-kasumi-lkm:
     name: Kasumi API 20 (${{ matrix.kmi }})
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[skip ci]')
     container:
       image: ghcr.io/ylarod/ddk:${{ matrix.kmi }}-20260828
       options: --privileged
     env:
       KASUMI_REF: ${{ github.ref == 'refs/heads/feat/rust-userspace-migration' && 'rust/offline-userspace' || 'main' }}
+      KASUMI_JOBS: '6'
     strategy:
       fail-fast: false
       matrix:
@@ -191,7 +214,7 @@ jobs:
     outputs:
       telegram_published: ${{ steps.telegram.outputs.published }}
       telegram_previous_ref: ${{ steps.telegram.outputs.previous_ref }}
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[skip ci]')
     steps:
       - name: Checkout
@@ -236,8 +259,34 @@ jobs:
 
       - name: Setup CMake / Ninja / zip
         run: |
-          sudo apt-get update
-          sudo apt-get install -y cmake ninja-build zip
+          missing=()
+          command -v cmake >/dev/null || missing+=(cmake)
+          command -v ninja >/dev/null || missing+=(ninja-build)
+          command -v zip >/dev/null || missing+=(zip)
+          if [ ${#missing[@]} -gt 0 ]; then
+            sudo apt-get update
+            sudo apt-get install -y "${missing[@]}"
+          fi
+      - name: Enable ccache
+        run: |
+          if ! command -v ccache >/dev/null 2>&1; then
+            sudo -n apt-get update >/dev/null 2>&1 && sudo -n apt-get install -y ccache >/dev/null 2>&1 || true
+          fi
+          if command -v ccache >/dev/null 2>&1; then
+            echo "CCACHE_DIR=$HOME/.cache/ccache" >> "$GITHUB_ENV"
+            echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+            echo "CCACHE_NOHASHDIR=true" >> "$GITHUB_ENV"
+            echo "CMAKE_C_COMPILER_LAUNCHER=ccache" >> "$GITHUB_ENV"
+            echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache" >> "$GITHUB_ENV"
+          fi
+      - name: Restore ccache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-${{ runner.os }}-package-${{ hashFiles('src/**', 'include/**', 'CMakeLists.txt', 'cmake/**', 'module/module.prop') }}
+          restore-keys: |
+            ccache-${{ runner.os }}-package-
+            ccache-${{ runner.os }}-
 
       - name: Build module package
         env:
@@ -307,7 +356,7 @@ jobs:
   record-telegram-publish:
     needs: [build]
     if: github.ref == 'refs/heads/main' && needs.build.outputs.telegram_published == 'true'
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     permissions:
       contents: write
     steps:
