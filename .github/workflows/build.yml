@@ -107,9 +107,16 @@ jobs:
         run: |
           npm run bundle
           npm run test:api
+      - name: Restore Playwright browser cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('tools/webui/package-lock.json') }}
+          restore-keys: |
+            playwright-${{ runner.os }}-
       - name: Install test browser
         working-directory: tools/webui
-        run: npx --no-install playwright-core install --with-deps chromium
+        run: npx --no-install playwright-core install chromium
       - name: Check source and bundled browser flows
         working-directory: tools/webui
         run: |
