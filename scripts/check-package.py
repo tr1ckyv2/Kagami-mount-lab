@@ -9,7 +9,7 @@ from pathlib import PurePosixPath
 REQUIRED = {"module.prop", "customize.sh", "metamount.sh", "service.sh", "dns.sh", "webroot/index.html",
             "webroot/config.json", "webroot/icon.svg"}
 LICENSE_FILES = {"LICENSE", "licenses/lkmloader-MIT.txt"} | {
-    f"licenses/webui/LICENSE.{name}" for name in ("webui", "material", "lit", "tslib", "lucide")
+    f"licenses/webui/LICENSE.{name}" for name in ("webui", "preact", "htm", "lucide")
 }
 REQUIRED |= LICENSE_FILES
 MAX_UNCOMPRESSED = 512 * 1024 * 1024
