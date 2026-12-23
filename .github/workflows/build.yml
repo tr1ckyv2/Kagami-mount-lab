@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 env:
-  CMAKE_BUILD_PARALLEL_LEVEL: '6'
+  CMAKE_BUILD_PARALLEL_LEVEL: '4'
 
 # The Telegram baseline moves only after a successful send. Serialize main runs
 # so two publishers cannot compute the same range or move it backwards.
@@ -87,7 +87,7 @@ jobs:
             -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK/build/cmake/android.toolchain.cmake" \
             -DANDROID_ABI=x86_64 -DANDROID_PLATFORM=android-26 -DCMAKE_BUILD_TYPE=Debug \
             -DKAGAMI_BUILD_NATIVE_TESTS=ON -DKAGAMI_ENABLE_CLANG_TIDY=OFF -DKAGAMI_PACKAGE_WEBUI=OFF
-          cmake --build build/android-tests --target module_runtime_test magic_runtime_test kasumi_rules_test kasumi_runtime_test config_read_test loop_image_test evasion_profile_test module_list_test -j6
+          cmake --build build/android-tests --target module_runtime_test magic_runtime_test kasumi_rules_test kasumi_runtime_test config_read_test loop_image_test evasion_profile_test module_list_test -j4
 
   webui:
     name: WebUI source and bundle
@@ -147,7 +147,7 @@ jobs:
       options: --privileged
     env:
       KASUMI_REF: ${{ github.ref == 'refs/heads/feat/rust-userspace-migration' && 'rust/offline-userspace' || 'main' }}
-      KASUMI_JOBS: '6'
+      KASUMI_JOBS: '4'
     strategy:
       fail-fast: false
       matrix:
