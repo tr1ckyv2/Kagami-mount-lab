@@ -870,6 +870,52 @@ try {
       assert.equal(await page.locator(".side-nav").isVisible(), true);
       assert.equal(await page.locator("#side-links .nav-label").last().isVisible(), true);
     }, {touch: true});
+    await runCase(project, "side-menu-keyboard-focus-trap-and-return", async page => {
+      const menu = page.locator(".side-nav");
+      const menuButton = page.locator('#page-heading [data-action="menu"]');
+      const focused = () => page.evaluate(() => {
+        const element = document.activeElement;
+        return {
+          inMenu: Boolean(element?.closest("#side-nav")),
+          tab: element?.dataset.tab || null,
+          view: element?.dataset.view || null,
+        };
+      });
+      await ensureMenu(page);
+      assert.equal(await menu.isVisible(), true);
+      assert.equal((await focused()).tab, "status");
+      const forward = [];
+      for (let i = 0; i < 7; i++) {
+        await page.keyboard.press("Tab");
+        const active = await focused();
+        assert.equal(active.inMenu, true, `Tab left the open drawer at step ${i + 1}: ${JSON.stringify(active)}`);
+        forward.push(active.tab || active.view);
+      }
+      assert.deepEqual(forward, ["modules", "kasumi", "features", "hosts", "settings", "about", "status"]);
+      const backward = [];
+      for (let i = 0; i < 2; i++) {
+        await page.keyboard.press("Shift+Tab");
+        const active = await focused();
+        assert.equal(active.inMenu, true, `Shift+Tab left the open drawer at step ${i + 1}: ${JSON.stringify(active)}`);
+        backward.push(active.tab || active.view);
+      }
+      assert.deepEqual(backward, ["about", "settings"]);
+
+      await page.keyboard.press("Escape");
+      await page.locator("#side-nav").waitFor({ state: "hidden" });
+      assert.equal(await menuButton.evaluate(el => document.activeElement === el), true, "Escape must focus the menu button");
+      assert.equal(await menuButton.getAttribute("aria-expanded"), "false");
+
+      await ensureMenu(page);
+      await page.locator("#menu-scrim").click({ position: { x: 370, y: 80 } });
+      await page.locator("#side-nav").waitFor({ state: "hidden" });
+      assert.equal(await menuButton.evaluate(el => document.activeElement === el), true, "Closing the menu must focus the menu button");
+
+      await ensureMenu(page);
+      await page.locator('#side-nav [data-tab="status"]').click();
+      await page.locator("#side-nav").waitFor({ state: "hidden" });
+      assert.equal(await menuButton.evaluate(el => document.activeElement === el), true, "Choosing the current tab must focus the menu button");
+    });
     await runCase(project, "desktop-rtl-sidebar-width-and-no-overlap", async page => {
       await page.setViewportSize({ width: 1280, height: 844 });
       await page.waitForFunction(() => document.documentElement.lang === "ar" && document.documentElement.dir === "rtl");

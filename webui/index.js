@@ -237,14 +237,21 @@ function syncMenuState() {
   const workspace = document.querySelector('.workspace');
   if (workspace) workspace.toggleAttribute('inert', open);
 }
-function setMenu(open, { focus = false } = {}) {
+function setMenu(open, { focus = false, restoreFocus = false } = {}) {
+  const wasOpen = menuOpen;
   menuOpen = open && !desktopNav.matches;
   syncMenuState();
-  if (!menuOpen) return;
-  const nav = document.getElementById('side-nav');
-  const current = nav?.querySelector('[aria-current="page"]');
-  (focus ? current || nav?.querySelector('.nav-item') : null)?.focus({ preventScroll: true });
-  current?.scrollIntoView({ block: 'nearest' });
+  if (menuOpen) {
+    const nav = document.getElementById('side-nav');
+    const current = nav?.querySelector('[aria-current="page"]');
+    (focus ? current || nav?.querySelector('.nav-item') : null)?.focus({ preventScroll: true });
+    current?.scrollIntoView({ block: 'nearest' });
+    return;
+  }
+  if (wasOpen && restoreFocus) {
+    const button = document.querySelector('[data-action="menu"]');
+    if (button?.getClientRects().length) button.focus({ preventScroll: true });
+  }
 }
 desktopNav.addEventListener?.('change', () => {
   if (desktopNav.matches) menuOpen = false;
@@ -1182,10 +1189,14 @@ async function handleAction(target) {
   if (action === 'dialog-save') return; // The form submit event owns the transaction.
   if (action === 'dialog-cancel' || action === 'close-dialog') { closeDialog(); return; }
   if (action === 'back') { navigation.back(); return; }
-  if (action === 'menu') { setMenu(!menuOpen, { focus: true }); return; }
-  if (action === 'close-menu') { setMenu(false); return; }
+  if (action === 'menu') {
+    const open = !menuOpen;
+    setMenu(open, { focus: open, restoreFocus: !open });
+    return;
+  }
+  if (action === 'close-menu') { setMenu(false, { restoreFocus: true }); return; }
   if (action === 'open-view') {
-    if (navigation.route.view === target.dataset.view && !navigation.route.id) setMenu(false);
+    if (navigation.route.view === target.dataset.view && !navigation.route.id) setMenu(false, { restoreFocus: true });
     else navigation.open(target.dataset.view);
     return;
   }
@@ -1640,7 +1651,7 @@ document.addEventListener('click', event => {
   if (!target) return;
   if (target.dataset.tab) {
     if (!dialog.open) navigation.tab(target.dataset.tab);
-    if (menuOpen) setMenu(false);
+    if (menuOpen) setMenu(false, { restoreFocus: true });
     return;
   }
   if (target.dataset.action === 'open-about') {
@@ -1673,10 +1684,29 @@ const searchUpdates = createFrameNotifier(() => {
   }
 });
 document.addEventListener('keydown', event => {
-  if (event.key !== 'Escape' || !menuOpen || dialog.open) return;
-  event.preventDefault();
-  setMenu(false);
-  document.querySelector('[data-action="menu"]')?.focus({ preventScroll: true });
+  if (!menuOpen || dialog.open) return;
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    setMenu(false, { restoreFocus: true });
+    return;
+  }
+  if (event.key !== 'Tab') return;
+  const nav = document.getElementById('side-nav');
+  if (!nav) return;
+  const items = Array.from(nav.querySelectorAll('.nav-item:not([disabled])')).filter(item => item.getClientRects().length);
+  if (!items.length) { event.preventDefault(); return; }
+  const first = items[0], last = items[items.length - 1];
+  const index = items.indexOf(document.activeElement);
+  if (index === -1) {
+    event.preventDefault();
+    (event.shiftKey ? last : first).focus({ preventScroll: true });
+  } else if (event.shiftKey && index === 0) {
+    event.preventDefault();
+    last.focus({ preventScroll: true });
+  } else if (!event.shiftKey && index === items.length - 1) {
+    event.preventDefault();
+    first.focus({ preventScroll: true });
+  }
 });
 document.addEventListener('input', event => {
   const field = event.target.dataset.field;
