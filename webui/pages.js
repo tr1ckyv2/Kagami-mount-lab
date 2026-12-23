@@ -189,15 +189,27 @@ export function statusPageModel(s) {
     if (module.pending && module.id !== 'kagami_mount_lab') stagedCount++;
   }
   const mounted = modulesReady ? mountedCount : '—';
+  const diagnostics = kernelDiagnostics(s.resources, s.kernelDiagnostics);
+  const lkmState = s.resources.lkm.error ? t('ui.unknown') : !s.resources.lkm.ready ? t('ui.loading')
+    : lkm.builtin ? t('ui.builtin') : lkm.loaded === true ? t('kasumi.lkm.loaded')
+      : lkm.loaded === false ? t('kasumi.lkm.notLoaded') : t('ui.unknown');
+  const mountCount = total ?? (Number.isSafeInteger(kernelMounts) && kernelMounts >= 0 ? kernelMounts : null);
+  const summary = [
+    [t('nav.kasumi'), t(linkKey[diagnostics.link])],
+    [t('ui.lkmManagement'), lkmState],
+    [t('ui.bootProtection'), t(protectionState)],
+    [t('status.mounts'), mountCount == null ? '—' : mountCount.toLocaleString()],
+  ];
   return { system, storage, lkm, recovery, ready, recoveryReady, recoveryDisabled, protectionState, tone,
     title, meta, result, stage, count, kernelMounts, kasumiPaths, total, stats, bootBackends, timing,
-    backendState, stagedCount, mounted };
+    backendState, stagedCount, mounted, summary };
 }
 function status(s, islands) {
   const { system, storage, lkm, recovery, ready, recoveryReady, recoveryDisabled, protectionState, tone,
     title, meta, result, stage, count, kernelMounts, kasumiPaths, total, stats, bootBackends, timing,
-    backendState, stagedCount, mounted } = statusPageModel(s);
+    backendState, stagedCount, mounted, summary } = statusPageModel(s);
   return `${s.preview ? notice(t('ui.preview'), t('ui.previewNote')) : ''}
+    ${section(t('status.summary'), info(summary), { key: 'status-summary' })}
     <div class="runtime-overview ${tone}" data-key="overview"><span class="runtime-symbol">${icon(ready && !recoveryDisabled ? 'shield-check' : 'circle-alert')}</span><div><h2>${e(title)}</h2><p>${e(t('ui.bootResult'))}: ${e(stage)}</p>${s.updated ? `<small>${e(s.updated)}</small>` : ''}</div></div>
     ${stagedCount ? section(t('ui.nextBoot'), list(row({
       title: t('ui.pendingActivation'), subtitle: stagedCount.toLocaleString(), symbol: 'layers',

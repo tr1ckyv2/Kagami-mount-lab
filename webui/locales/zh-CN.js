@@ -128,6 +128,8 @@ export default () => ({
   "diag.downloads": "将诊断报告保存到下载目录",
   "diag.saved": "已保存到下载目录：{file}",
   "status.mountTechnicalDetails": "技术详情",
+  "status.summary": "运行状态",
+  "status.mounts": "挂载数",
   "ui.featureUnavailableThisBoot": "本次启动不可用",
   "ui.featureAvailabilityUnknown": "可用性未验证",
   "ui.skipMount": "已跳过自动挂载",

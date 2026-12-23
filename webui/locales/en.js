@@ -128,6 +128,8 @@ export default () => ({
   "diag.downloads": "Save a diagnostic report to Downloads",
   "diag.saved": "Saved to Downloads: {file}",
   "status.mountTechnicalDetails": "Technical details",
+  "status.summary": "Working status",
+  "status.mounts": "Mounts",
   "ui.featureUnavailableThisBoot": "Unavailable this boot",
   "ui.featureAvailabilityUnknown": "Availability not verified",
   "ui.skipMount": "Automatic mount skipped",

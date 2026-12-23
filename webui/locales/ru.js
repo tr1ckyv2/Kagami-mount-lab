@@ -160,6 +160,8 @@ export default () => ({
   "diag.downloads": "Сохранить диагностический отчёт в папке «Загрузки»",
   "diag.saved": "Сохранено в папке «Загрузки»: {file}",
   "status.mountTechnicalDetails": "Технические сведения",
+  "status.summary": "Состояние работы",
+  "status.mounts": "Монтирования",
   "ui.featureUnavailableThisBoot": "Недоступно при текущей загрузке",
   "ui.featureAvailabilityUnknown": "Доступность не проверена",
   "ui.skipMount": "Автоматическое монтирование пропущено",

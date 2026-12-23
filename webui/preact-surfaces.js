@@ -433,11 +433,12 @@ function status(s) {
   const v = statusPageModel(s);
   const { system, storage, lkm, recovery, ready, recoveryReady, recoveryDisabled, protectionState, tone,
     title, meta, result, stage, count, kernelMounts, kasumiPaths, total, stats, bootBackends, timing,
-    backendState, stagedCount, mounted } = v;
+    backendState, stagedCount, mounted, summary } = v;
   const installed = count('modules');
   const locale = getLanguage();
   const disk = storage.percent ?? null;
   return html`${s.preview ? notice(t('ui.preview'), t('ui.previewNote')) : nothing}
+    ${section('status-summary', t('status.summary'), info(summary))}
     ${runtime('overview', ready && !recoveryDisabled ? 'shield-check' : 'circle-alert', title, t('ui.bootResult') + ': ' + stage, tone, s.updated)}
     ${stagedCount ? section('staged-modules', t('ui.nextBoot'), list(actionRow('modules-pending', t('ui.pendingActivation'), 'layers',
       { subtitle: stagedCount.toLocaleString() }))) : nothing}

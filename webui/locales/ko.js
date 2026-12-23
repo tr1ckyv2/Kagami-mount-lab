@@ -160,6 +160,8 @@ export default () => ({
   "diag.downloads": "진단 보고서를 다운로드 폴더에 저장",
   "diag.saved": "다운로드 폴더에 저장했습니다: {file}",
   "status.mountTechnicalDetails": "기술 세부 정보",
+  "status.summary": "작동 상태",
+  "status.mounts": "마운트 수",
   "ui.featureUnavailableThisBoot": "이번 부팅에서 사용 불가",
   "ui.featureAvailabilityUnknown": "사용 가능 여부 확인 안 됨",
   "ui.skipMount": "자동 마운트 건너뜀",

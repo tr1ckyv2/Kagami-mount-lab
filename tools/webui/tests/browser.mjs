@@ -229,6 +229,32 @@ try {
       assert.equal(evidence.parsedMetrics, 0, "An unchanged metrics card should not be parsed");
       assert.equal(evidence.metricMutations, 0, "An unchanged metrics card should not be touched");
     });
+    await runCase(project, "status-working-summary-at-top", async page => {
+      const summary = page.locator('[data-key="status-summary"]');
+      await summary.waitFor();
+      assert.equal(await page.locator('#page-content section[data-key], #page-content .runtime-overview').first().getAttribute('data-key'), 'status-summary');
+      const rows = summary.locator('.info-list > div');
+      assert.equal(await rows.count(), 4);
+      assert.deepEqual(await rows.evaluateAll(items => items.map(item => [item.querySelector('dt').textContent, item.querySelector('dd').textContent])), [
+        ["Kasumi Next", "Connected"],
+        ["Kernel module", "Loaded"],
+        ["Bootloop protection", "Monitoring"],
+        ["Mounts", "12"],
+      ]);
+      await assertNoOverflow(page);
+    });
+    await runCase(project, "status-working-summary-paused-mounts", async page => {
+      const summary = page.locator('[data-key="status-summary"]');
+      await summary.waitFor();
+      const rows = summary.locator('.info-list > div');
+      assert.deepEqual(await rows.evaluateAll(items => items.map(item => [item.querySelector('dt').textContent, item.querySelector('dd').textContent])), [
+        ["Kasumi Next", "Connected"],
+        ["Kernel module", "Built in"],
+        ["Bootloop protection", "Mounting paused"],
+        ["Mounts", "7"],
+      ]);
+      await assertNoOverflow(page);
+    }, { fixture: { builtin: true, mountingDisabled: true, mountStats: { total_mounts: 4, kasumi_mapped_paths: 3 } } });
     await runCase(project, "tab-navigation-inserts-rows-without-cloning", async page => {
       await page.locator('[data-key="overview"]').waitFor();
       await page.evaluate(() => {
@@ -1841,7 +1867,7 @@ try {
       assert.match(startup, /kasumi conflicts/);
       assert.doesNotMatch(startup, /config show|api storage|api system|recovery status|api meta/);
       await navigate(page, "status");
-      await page.getByText("Monitoring", { exact: true }).waitFor();
+      await page.locator('[data-key="boot-protection"]').getByText("Monitoring", { exact: true }).waitFor();
       await page.waitForFunction(() => !document.querySelector('[data-action="refresh"]').disabled);
       const status = (await commands()).join("\n");
       assert.match(status, /api storage/);
@@ -3060,7 +3086,7 @@ try {
     }, { fixture: { language: "zh-CN" } });
 
     await runCase(project, "offline-report-import", async page => {
-      await page.getByText('Monitoring', { exact: true }).waitFor();
+      await page.locator('[data-key="boot-protection"]').getByText('Monitoring', { exact: true }).waitFor();
       await openView(page, 'offline-report');
       const report = { schema_version: 1, kind: 'kagami-module-inventory', elapsed_ms: 1.2,
         complete: false, details_truncated: false,
@@ -3197,7 +3223,7 @@ try {
     });
 
     await runCase(project, "offline-report-compare", async page => {
-      await page.getByText("Monitoring", { exact: true }).waitFor();
+      await page.locator('[data-key="boot-protection"]').getByText("Monitoring", { exact: true }).waitFor();
       await openView(page, "offline-report");
       const report = { schema_version: 1, kind: "kagami-module-inventory", elapsed_ms: 1.2,
         complete: true, details_truncated: false,
@@ -3241,7 +3267,7 @@ try {
     });
 
     await runCase(project, "offline-rro-preflight", async page => {
-      await page.getByText("Monitoring", { exact: true }).waitFor();
+      await page.locator('[data-key="boot-protection"]').getByText("Monitoring", { exact: true }).waitFor();
       await openView(page, "offline-report");
       const report = { schema_version: 1, kind: "kagami-rro-preflight", declaration: "declared_rro",
         observed: "not_listed", expected: "enabled", target_name_declared: true,
@@ -3419,7 +3445,7 @@ try {
     }, { fixture: { diagnosticLogging: true } });
 
     await runCase(project, "copy-diagnostic-summary", async page => {
-      await page.getByText("Monitoring", { exact: true }).waitFor();
+      await page.locator('[data-key="boot-protection"]').getByText("Monitoring", { exact: true }).waitFor();
       await page.evaluate(() => Object.defineProperty(navigator, "clipboard", {
         value: { writeText(text) { window.copiedReport = JSON.parse(text); } }
       }));

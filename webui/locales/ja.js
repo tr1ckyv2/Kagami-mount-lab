@@ -160,6 +160,8 @@ export default () => ({
   "diag.downloads": "診断レポートをダウンロードに保存",
   "diag.saved": "ダウンロードに保存しました: {file}",
   "status.mountTechnicalDetails": "技術情報",
+  "status.summary": "動作状況",
+  "status.mounts": "マウント数",
   "ui.featureUnavailableThisBoot": "今回の起動では利用不可",
   "ui.featureAvailabilityUnknown": "利用可否は未確認",
   "ui.skipMount": "自動マウントをスキップ",

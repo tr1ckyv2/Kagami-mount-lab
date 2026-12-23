@@ -150,6 +150,8 @@ export default () => ({
   "diag.downloads": "將診斷報告儲存到下載資料夾",
   "diag.saved": "已儲存到下載資料夾：{file}",
   "status.mountTechnicalDetails": "技術詳細資料",
+  "status.summary": "運作狀態",
+  "status.mounts": "掛載數",
   "ui.featureUnavailableThisBoot": "本次啟動無法使用",
   "ui.featureAvailabilityUnknown": "可用性未驗證",
   "ui.skipMount": "已跳過自動掛載",

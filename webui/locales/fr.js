@@ -160,6 +160,8 @@ export default () => ({
   "diag.downloads": "Enregistrer un rapport de diagnostic dans Téléchargements",
   "diag.saved": "Enregistré dans Téléchargements : {file}",
   "status.mountTechnicalDetails": "Détails techniques",
+  "status.summary": "État de fonctionnement",
+  "status.mounts": "Montages",
   "ui.featureUnavailableThisBoot": "Indisponible pour ce démarrage",
   "ui.featureAvailabilityUnknown": "Disponibilité non vérifiée",
   "ui.skipMount": "Montage automatique ignoré",

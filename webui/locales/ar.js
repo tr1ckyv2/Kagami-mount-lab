@@ -160,6 +160,8 @@ export default () => ({
   "diag.downloads": "احفظ تقرير التشخيص في التنزيلات",
   "diag.saved": "حُفظ في التنزيلات: {file}",
   "status.mountTechnicalDetails": "التفاصيل التقنية",
+  "status.summary": "حالة التشغيل",
+  "status.mounts": "التركيبات",
   "ui.featureUnavailableThisBoot": "غير متاح في هذا الإقلاع",
   "ui.featureAvailabilityUnknown": "لم يُتحقق من التوفر",
   "ui.skipMount": "تم تخطّي التركيب التلقائي",
