@@ -635,8 +635,7 @@ function settingsPage(s, islands) {
       subtitle: t(s.diagnosticExport ? 'diag.exporting' : s.diagnosticOptIn ? 'diag.downloads' : 'diag.loggingPaused'),
       symbol: 'download', action: 'save-logging-report', key: 'save-logging-report',
       disabled: Boolean(s.preview || !s.diagnosticReady || !s.diagnosticOptIn || s.diagnosticBusy || s.diagnosticExport),
-    })}</div></details>`)}
-    ${section(t('info.title'), list(viewRow('about', 'Kagami Mount Lab', data(s, 'meta').version || '—', 'info')), { key: 'about-link' })}`;
+    })}</div></details>`)}`;
 }
 function lkmPage(s) {
   const lkm = data(s, 'lkm');

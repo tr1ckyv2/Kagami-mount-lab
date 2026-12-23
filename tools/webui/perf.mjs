@@ -137,7 +137,8 @@ try {
   for (let round = 0; round < 5; round++) {
     for (const tab of ["modules", "kasumi", "features", "hosts", "settings", "status"]) {
       const [syncMs, frameMs] = await page.evaluate(async tab => {
-        const button = document.querySelector(`.bottom-nav [data-tab="${tab}"]`);
+        document.querySelector('[data-action="menu"]')?.click();
+        const button = document.querySelector(`.side-nav [data-tab="${tab}"]`);
         const started = performance.now();
         button.click();
         document.getElementById("page-content").getBoundingClientRect();
@@ -158,7 +159,8 @@ try {
   result.tabSwitch = await page.evaluate(() => ({ parses: window.__perf.parses, parsedNodes: window.__perf.parsedNodes, queries: window.__perf.queries, calls: window.__perf.calls }));
 
   // A single page refresh on Settings (two store renders: loading + result).
-  await page.locator(".bottom-nav [data-tab='settings']").click();
+  await page.locator('[data-action="menu"]').click();
+  await page.locator(".side-nav [data-tab='settings']").click();
   await page.waitForFunction(() => !document.querySelector("[data-action='refresh']").disabled);
   await page.evaluate(resetStats);
   await page.evaluate(async () => {
@@ -177,7 +179,8 @@ try {
   result.toggleSetting = await page.evaluate(() => ({ parses: window.__perf.parses, parsedNodes: window.__perf.parsedNodes, queries: window.__perf.queries, calls: window.__perf.calls }));
 
   // Use a snapshot large enough to exercise prefix candidate reuse.
-  await page.locator(".bottom-nav [data-tab='modules']").click();
+  await page.locator('[data-action="menu"]').click();
+  await page.locator(".side-nav [data-tab='modules']").click();
   await page.waitForFunction(count => document.querySelectorAll(".module-row").length === count, modules.length);
   await page.evaluate(resetStats);
   result.moduleSearch = await page.evaluate(async () => {
@@ -193,7 +196,8 @@ try {
   });
 
   // Log search on 1000 lines.
-  await page.locator(".bottom-nav [data-tab='status']").click();
+  await page.locator('[data-action="menu"]').click();
+  await page.locator(".side-nav [data-tab='status']").click();
   await page.locator('details[data-key="status-diagnostics"] > summary').click();
   await page.locator("[data-view='logs']").click();
   await page.waitForFunction(() => document.querySelector("#log-results pre")?.textContent.split("\n").length === 1000);

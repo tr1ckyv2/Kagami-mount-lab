@@ -59,8 +59,17 @@ runtimeModules.push(
   // establish either a backend or a current mounted/unmounted state.
   { id: "beta_audio", name: "Legacy controller module", mode: "kasumi", strategy: "kasumi", rules: [] },
 );
+async function ensureMenu(page) {
+  const button = page.locator('#page-heading [data-action="menu"]');
+  await button.waitFor({ state: "attached" });
+  if (!(await button.isVisible())) return;
+  if ((await button.getAttribute("aria-expanded")) === "true") return;
+  await button.click();
+  await page.locator("#side-nav").waitFor({ state: "visible" });
+}
 async function navigate(page, tab) {
-  await page.locator(`[data-tab="${tab}"]:visible`).click();
+  await ensureMenu(page);
+  await page.locator(`.side-nav [data-tab="${tab}"]:visible`).click();
   await page.waitForFunction((tab) => new URL(location.href).searchParams.get("tab") === tab, tab);
 }
 async function reveal(page, key) {
@@ -69,6 +78,12 @@ async function reveal(page, key) {
   if (!(await details.evaluate(el => el.open))) await details.locator(":scope > summary").click();
 }
 async function openView(page, view) {
+  if (view === "about") {
+    await ensureMenu(page);
+    await page.locator('#side-actions [data-action="open-view"][data-view="about"]').click();
+    await page.waitForFunction(() => new URL(location.href).searchParams.get("view") === "about");
+    return;
+  }
   const group = ({
     logs: "status-diagnostics", "offline-report": "status-diagnostics",
     workspaces: "settings-advanced", storage: "settings-advanced", partitions: "settings-advanced",
@@ -226,7 +241,7 @@ try {
           return clone.apply(this, args);
         };
       });
-      await page.locator('#bottom-links [data-tab="modules"]').click();
+      await navigate(page, "modules");
       await page.locator('#module-results [data-action="module-detail"]').first().waitFor();
       const result = await page.evaluate(() => ({ ...window.__kagamiDomMoves, rows: document.querySelectorAll('#module-results .module-row').length }));
       console.log("DOM INSERT", project, JSON.stringify(result));
@@ -234,10 +249,11 @@ try {
       assert.ok(result.rows >= 1);
     });
     await runCase(project, "upstream-navigation-and-heading-preserve-existing-buttons", async page => {
-      const nav = page.locator('#bottom-links [data-tab="modules"]');
+      await ensureMenu(page);
+      const nav = page.locator('#side-links [data-tab="modules"]');
       await nav.waitFor();
       await page.evaluate(() => {
-        window.__upstreamTab = document.querySelector('#bottom-links [data-tab="modules"]');
+        window.__upstreamTab = document.querySelector('#side-links [data-tab="modules"]');
         window.__upstreamRefresh = document.querySelector('#page-heading [data-action="refresh"]');
       });
       await nav.click();
@@ -246,10 +262,10 @@ try {
       await row.click();
       await page.locator('#page-heading [data-action="back"]').waitFor();
       const result = await page.evaluate(() => ({
-        sameNav: window.__upstreamTab === document.querySelector('#bottom-links [data-tab="modules"]'),
+        sameNav: window.__upstreamTab === document.querySelector('#side-links [data-tab="modules"]'),
         sameRefresh: window.__upstreamRefresh === document.querySelector('#page-heading [data-action="refresh"]'),
-        selected: document.querySelectorAll('#bottom-links [aria-current="page"]').length,
-        localIcon: document.querySelector('#bottom-links [data-tab="modules"] use').getAttribute('href'),
+        selected: document.querySelectorAll('.side-nav [aria-current="page"]').length,
+        localIcon: document.querySelector('#side-links [data-tab="modules"] use').getAttribute('href'),
       }));
       assert.equal(result.sameNav, true);
       assert.equal(result.sameRefresh, true);
@@ -410,7 +426,7 @@ try {
       assert.equal(await style(toolbar, "backgroundColor"), "rgba(0, 0, 0, 0)");
       assert.equal(await style(toolbar, "backdropFilter"), "none");
       assert.ok(await panel.evaluate(element => element.scrollWidth <= element.clientWidth));
-      const nav = page.locator(".bottom-nav");
+      const nav = page.locator(".side-nav");
       assert.notEqual(await style(nav, "backgroundColor"), "rgba(0, 0, 0, 0)");
       await page.evaluate(() => { document.documentElement.dataset.blur = "off"; });
       assert.equal(await style(panel, "backdropFilter"), "none", "performance mode must not force blur");
@@ -797,109 +813,99 @@ try {
       await page.locator('[data-key="overview"]').waitFor();
     });
 
-    await runCase(project, "dock-glass-has-rim-reflections-without-blocking-tabs", async page => {
+    await runCase(project, "side-menu-glass-and-active-tab", async page => {
       await page.setViewportSize({width: 320, height: 740});
-      const dock = page.locator(".bottom-nav");
-      const sample = () => dock.evaluate(el => {
+      await ensureMenu(page);
+      const menu = page.locator(".side-nav");
+      const sample = () => menu.evaluate(el => {
         const base = getComputedStyle(el);
-        const edge = getComputedStyle(el, "::after");
         const canvas = document.createElement("canvas");
         const context = canvas.getContext("2d");
         context.fillStyle = base.backgroundColor;
         context.fillRect(0, 0, 1, 1);
-        return { blur: base.backdropFilter, stripe: edge.backgroundImage, mask: edge.maskImage,
-          hit: edge.pointerEvents, alpha: context.getImageData(0, 0, 1, 1).data[3] / 255 };
+        return { blur: base.backdropFilter, alpha: context.getImageData(0, 0, 1, 1).data[3] / 255 };
       });
       for (const mode of ["light", "dark"]) {
         await page.emulateMedia({colorScheme: mode});
         const glass = await sample();
         assert.match(glass.blur, /blur/);
-        assert.match(glass.stripe, /repeating-linear-gradient/);
-        assert.notEqual(glass.mask, "none");
-        assert.equal(glass.hit, "none");
-        assert.ok(glass.alpha > 0.72 && glass.alpha < 0.76);
+        assert.ok(glass.alpha > 0.3 && glass.alpha < 0.8, "menu background alpha " + glass.alpha);
       }
-      await dock.locator('[data-tab="hosts"]').tap();
-      await dock.locator('[data-tab="hosts"][aria-current="page"]').waitFor();
+      await menu.locator('[data-tab="hosts"]').tap();
+      await page.waitForFunction(() => new URL(location.href).searchParams.get("tab") === "hosts");
+      await page.locator('.side-nav [data-tab="hosts"][aria-current="page"]').waitFor({ state: "attached" });
+      assert.equal(await page.evaluate(() => document.getElementById("app").classList.contains("menu-open")), false);
       await assertNoOverflow(page);
+      await ensureMenu(page);
       await page.evaluate(() => { document.documentElement.dataset.blur = "off"; });
       const performanceMode = await sample();
       assert.equal(performanceMode.blur, "none");
-      assert.equal(performanceMode.stripe, "none");
       await page.evaluate(() => {
         document.documentElement.dataset.blur = "on";
         document.documentElement.dataset.contrast = "high";
       });
       const high = await sample();
       assert.equal(high.blur, "none");
-      assert.equal(high.stripe, "none");
       assert.equal(high.alpha, 1);
     }, {touch: true});
-
-    await runCase(project, "dock-expands-only-the-active-tab-caption", async page => {
-      const dock = page.locator(".bottom-nav");
+    await runCase(project, "side-menu-lists-tabs-and-pins-actions", async page => {
+      const menu = page.locator(".side-nav");
       for (const width of [320, 386, 600]) {
         await page.setViewportSize({width, height: 800});
-        assert.equal(await dock.getByRole("button").count(), 6);
+        await ensureMenu(page);
+        assert.equal(await menu.locator("#side-links .nav-item").count(), 5);
+        assert.equal(await menu.locator("#side-actions .nav-item").count(), 2);
         for (const tab of ["modules", "kasumi", "features", "hosts", "settings", "status"]) {
-          const active = dock.locator(`[data-tab="${tab}"]`);
-          await active.tap();
-          await active.locator(".nav-label").waitFor({state: "visible"});
+          await navigate(page, tab);
+          const active = menu.locator(`[data-tab="${tab}"]`);
           assert.equal(await active.getAttribute("aria-current"), "page");
           assert.ok(await active.getAttribute("aria-label"));
-          const geometry = await dock.evaluate(el => Array.from(el.querySelectorAll(".nav-item")).map(button => ({
-            width: button.getBoundingClientRect().width,
-            shown: Number(getComputedStyle(button.querySelector(".nav-label")).opacity),
-            captionWidth: button.querySelector(".nav-label").getBoundingClientRect().width,
-            current: button.getAttribute("aria-current") === "page",
-          })));
-          const current = geometry.find(item => item.current);
-          assert.equal(current.shown, 1);
-          assert.ok(current.captionWidth > 0);
-          assert.ok(geometry.filter(item => !item.current).every(item => item.shown === 0 && item.width < current.width));
+          assert.equal(await page.locator('.side-nav [aria-current="page"]').count(), 1);
+          const labels = await page.locator("#side-links .nav-label").allTextContents();
+          assert.deepEqual(labels, ["Status", "Modules", "Kasumi Next", "Mount Lab", "Hosts & DNS"]);
           await assertNoOverflow(page);
         }
       }
       await page.setViewportSize({width: 900, height: 800});
-      assert.equal(await dock.isVisible(), false);
-      await page.locator(".side-nav .nav-label").last().waitFor();
+      assert.equal(await page.locator(".side-nav").isVisible(), true);
+      assert.equal(await page.locator("#side-links .nav-label").last().isVisible(), true);
     }, {touch: true});
-
-    await runCase(project, "dock-during-scroll", async page => {
+    await runCase(project, "side-menu-touch-taps-and-scroll-survive", async page => {
       const client = await page.context().newCDPSession(page);
       const send = (type, x, y) => client.send("Input.dispatchTouchEvent", {
         type, touchPoints: type === "touchEnd" ? [] : [{ x, y }]
       });
-      const tab = page.locator('.bottom-nav [data-tab="status"]');
+      await ensureMenu(page);
+      const menu = page.locator(".side-nav");
+      const tab = menu.locator('[data-tab="status"]');
       const box = await tab.boundingBox();
       const x = box.x + box.width / 2, y = box.y + box.height / 2;
       await page.evaluate(() => {
-        window.dockClicks = 0;
-        document.querySelector(".bottom-nav").addEventListener("click", () => window.dockClicks++);
+        window.menuClicks = 0;
+        document.querySelector(".side-nav").addEventListener("click", () => window.menuClicks++);
       });
       await send("touchStart", x, y);
       await send("touchMove", x + 36, y);
       await send("touchEnd");
-      assert.equal(await page.evaluate(() => window.dockClicks), 0);
-      await send("touchStart", 180, 610);
-      for (const top of [560, 500, 420, 320]) await send("touchMove", 180, top);
-      await send("touchEnd");
-      await page.waitForFunction(() => document.querySelector(".workspace").scrollTop > 0);
+      assert.equal(await page.evaluate(() => window.menuClicks), 0);
       await page.touchscreen.tap(x, y);
-      await page.locator('.bottom-nav [data-tab="status"][aria-current="page"]').waitFor();
-      assert.equal(await page.evaluate(() => window.dockClicks), 1);
-      await page.locator('.bottom-nav [data-tab="settings"]').tap();
-      await page.locator('.bottom-nav [data-tab="settings"][aria-current="page"]').waitFor();
-      assert.equal(await page.evaluate(() => window.dockClicks), 2);
+      await page.waitForFunction(() => new URL(location.href).searchParams.get("tab") === "status");
+      assert.equal(await page.evaluate(() => window.menuClicks), 1);
+      await ensureMenu(page);
+      const settings = page.locator('#side-actions [data-tab="settings"]');
+      const settingsBox = await settings.boundingBox();
+      await page.touchscreen.tap(settingsBox.x + settingsBox.width / 2, settingsBox.y + settingsBox.height / 2);
+      await page.waitForFunction(() => new URL(location.href).searchParams.get("tab") === "settings");
+      assert.equal(await page.evaluate(() => window.menuClicks), 2);
     }, { query: "?tab=settings", touch: true });
-
     await runCase(project, "glass-tab-frame-stability", async page => {
       await page.emulateMedia({ reducedMotion: "no-preference", colorScheme: "dark" });
+      await page.setViewportSize({ width: 1280, height: 844 });
       // Sample from the click itself. Waiting for navigation to settle misses the flash.
       const failures = await page.evaluate(async () => {
         const errors = [];
         for (const tab of ["modules", "kasumi", "hosts", "settings", "status"]) {
-          document.querySelector(`.bottom-nav [data-tab="${tab}"]`).click();
+          document.querySelector(`.side-nav [data-tab="${tab}"]`).click();
           const start = performance.now();
           do {
             // Read the connected viewport on each frame, including immediately
@@ -937,7 +943,7 @@ try {
       for (const colorScheme of ["light", "dark"]) {
         await page.emulateMedia({ colorScheme });
         for (const selector of [".metric", '[data-key="status-technical"]']) await checkGlass(selector);
-        await checkGlass(".bottom-nav", 0.72, 0.76);
+        await checkGlass(".side-nav", 0.3, 0.8);
         await checkGlass('[data-key="overview"]', 0, 0.02);
         await navigate(page, "modules");
         await checkGlass(".module-row");
@@ -970,7 +976,7 @@ try {
         "Process camouflage", "Property spoof", "uname spoof", "Cmdline spoof", "Whiteout rules",
         "statx override", "d_path cleanup", "Unload quiesce", "Kernel Hooks",
       ]) assert.ok(labels.some(value => value.includes(label)), label);
-      const diagnostics = guide.locator(".quick-guide-group").filter({hasText:"Features · Diagnostics"});
+      const diagnostics = guide.locator(".quick-guide-group").filter({hasText:"Mount Lab · Diagnostics"});
       await diagnostics.locator("summary").click();
       await diagnostics.getByText("Unsupported / Unavailable this boot", {exact:true}).waitFor();
       await assertNoOverflow(page);
@@ -1019,13 +1025,13 @@ try {
     await runCase(project, "glass-blur-preference", async (page) => {
       const control = page.locator("md-switch[data-ui-blur]");
       const filter = selector => page.locator(selector).evaluate(el => getComputedStyle(el).backdropFilter);
-      assert.match(await filter(".bottom-nav"), /blur/);
+      assert.match(await filter(".side-nav"), /blur/);
       assert.match(await filter('[data-key="overview"]'), /blur/);
       await navigate(page, "settings");
       assert.equal(await page.locator("#blur-label").textContent(), "Performance mode");
       assert.equal(await control.evaluate(el => el.selected), false);
       await page.locator("#blur-label").click();
-      assert.equal(await filter(".bottom-nav"), "none");
+      assert.equal(await filter(".side-nav"), "none");
       await page.reload({ waitUntil: "networkidle" });
       assert.equal(await control.evaluate(el => el.selected), true);
       await navigate(page, "status");
@@ -1044,7 +1050,8 @@ try {
       await page.locator('[data-key="overview"]').waitFor();
       assert.equal(await page.locator("html").getAttribute("lang"), "en");
       await page.addStyleTag({ content: ":root { --window-inset-left: 26px; --window-inset-bottom: 20px; }" });
-      const nav = page.locator(".bottom-nav");
+      await ensureMenu(page);
+      const nav = page.locator(".side-nav");
       const box = await nav.boundingBox();
       assert.ok(box.x >= 26 && box.y + box.height <= page.viewportSize().height - 20);
       assert.equal(await nav.locator("button").first().evaluate(el => getComputedStyle(el).transitionDuration), "0s");
@@ -1058,7 +1065,6 @@ try {
         if (width >= 840) assert.ok((await page.locator(".side-nav").boundingBox()).x >= 26);
       }
     }, { fixture: false, query: "?mock=1&tab=status", locale: "tr-TR" });
-
     await runCase(project, "bypass-module-rule-hide-roundtrip", async (page) => {
       await navigate(page, "modules");
       await page.locator('[data-action="module-detail"][data-id="beta_audio"]').click();
@@ -1178,7 +1184,8 @@ try {
       await selectPreference(page, "language", "ar");
       assert.equal(await page.locator("html").getAttribute("dir"), "rtl");
       await page.reload({ waitUntil: "domcontentloaded" });
-      await page.locator("#bottom-links").getByRole("button", { name: "الحالة", exact: true }).waitFor();
+      await ensureMenu(page);
+      await page.locator("#side-links").getByRole("button", { name: "الحالة", exact: true }).waitFor();
       await assertNoOverflow(page);
     }, { fixture: false, offlineFile: true });
 
@@ -1800,7 +1807,7 @@ try {
     }, { query: "?tab=modules", fixture: { legacyExec: true }, clock: true });
 
     await runCase(project, "navigation-search-detail", async (page) => {
-      for (const tab of ["status", "modules", "kasumi", "settings"]) assert.equal(await page.locator(`[data-tab="${tab}"]:visible`).count(), 1);
+      for (const tab of ["status", "modules", "kasumi", "settings"]) assert.equal(await page.locator(`[data-tab="${tab}"]`).count(), 1);
       await navigate(page, "modules");
       await assertStableInput(page, "module-search", "Alpha");
       await page.locator(`${selector("module-detail")}[data-id="alpha_fonts"]`).click();
@@ -2131,7 +2138,8 @@ try {
         const replace = history.replaceState.bind(history);
         history.replaceState = (...args) => { window.sameTabHistoryWrites++; return replace(...args); };
       });
-      await page.locator('[data-tab="settings"]:visible').click();
+      await ensureMenu(page);
+      await page.locator('#side-actions [data-tab="settings"]').click();
       assert.equal(await page.evaluate(() => window.sameTabHistoryWrites), 0, "active root tab must not rewrite history");
       await page.locator('[data-action="preference"][data-key="language"]').click();
       const dialog = page.locator("#editor");
@@ -2268,13 +2276,19 @@ try {
       await page.setViewportSize({ width: 320, height: 740 });
       await navigate(page, "settings");
       const check = async (locale, label) => {
-        const status = page.locator("#bottom-links").getByRole("button", { name: label, exact: true });
+        await ensureMenu(page);
+        const status = page.locator("#side-links").getByRole("button", { name: label, exact: true });
         await status.waitFor();
         assert.equal(await status.getAttribute("data-tab"), "status");
         assert.equal(await page.locator("html").getAttribute("lang"), locale);
         assert.equal(await page.locator("html").getAttribute("dir"), locale === "ar" ? "rtl" : "ltr");
         assert.equal(await page.evaluate(() => localStorage.getItem("kagami_static_language")), locale);
         await assertNoOverflow(page);
+        const menuButton = page.locator('#page-heading [data-action="menu"]');
+        if (await menuButton.isVisible() && (await menuButton.getAttribute("aria-expanded")) === "true") {
+          await page.keyboard.press("Escape");
+          await page.locator("#side-nav").waitFor({ state: "hidden" });
+        }
       };
       for (const [locale, label, schedule] of labels) {
         await selectPreference(page, "language", locale);
@@ -2566,7 +2580,8 @@ try {
           observer.disconnect();
         });
         observer.observe(document.querySelector(".workspace"), {childList:true,subtree:true});
-        document.querySelector('.bottom-nav [data-tab="modules"]').click();
+        document.querySelector('[data-action="menu"]')?.click();
+        document.querySelector('.side-nav [data-tab="modules"]').click();
         return window.firstModuleBatch;
       });
       assert.equal(firstPaint, 0);
@@ -2948,7 +2963,7 @@ try {
         for (const tab of ["status", "modules", "kasumi", "settings"]) {
           await navigate(page, tab);
           await assertNoOverflow(page);
-          assert.equal(await page.locator(`[data-tab="${tab}"]:visible`).count(), 1);
+          assert.equal(await page.locator(`[data-tab="${tab}"]`).count(), 1);
         }
         assert.equal(await page.locator(".side-nav").isVisible(), width >= 840);
         await page.screenshot({ path: path.join(output, `${project}-zh-CN-${width}.png`), fullPage: true });

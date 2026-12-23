@@ -584,9 +584,7 @@ function settings(s, root) {
       <details class="section disclosure" data-key="logging-settings"><summary>${t('ui.advancedLogging')}${glyph('chevron-down')}</summary>
         ${ordinarySettings(s, ['debug', 'verbose', 'enable_kernel_debug'])}${list(actionRow('save-logging-report',
           t('diag.saveToDownloads'), 'download', { key: 'save-logging-report', subtitle: exportLabel, disabled: blocked || !s.diagnosticOptIn }))}
-      </details>`, 'settings', settings)}
-    ${section('about-link', t('info.title'), list(actionRow('open-view', 'Kagami Mount Lab', 'info',
-      { key: 'link-about', view: 'about', subtitle: s.resources.meta.data?.version || '—' })))}`;
+      </details>`, 'settings', settings)}`;
 }
 
 function workspaces(s) {

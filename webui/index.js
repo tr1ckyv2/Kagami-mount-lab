@@ -9,7 +9,7 @@ import { checkUpdates } from './updates.js';
 // Kagami interface, adapted from YukiZygisk and KOWX712/ksu-webui-demo.
 // Authors: KOWX712 and Anatdx.
 import './controls.js';
-import { html, nothing, render as renderTemplate, repeat } from './assets/preact.js';
+import { html, nothing, render as renderTemplate } from './assets/preact.js';
 import { backgroundController } from './background.js';
 import { api, BUILTIN_PARTITIONS, getRuntimeMode } from './api.js';
 import { enableEdgeToEdge, hasAsyncExec } from './assets/kernelsu.js';
@@ -180,16 +180,76 @@ function persistDeviceAppearance(key, value) {
   appearanceWrites.set(key, completion);
   return completion;
 }
-function renderNavigation(container, current) {
-  renderTemplate(repeat(TABS, tab => tab.id, tab => {
-    const active = current === tab.id;
-    const label = t(tab.label);
-    return html`<button type="button" class="nav-item" data-tab=${tab.id}
-      aria-label=${label} aria-current=${active ? 'page' : nothing}><span class="nav-icon"><svg
-      class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href=${'./assets/icons.svg#' + tab.icon}></use></svg></span><span
-      class="nav-label">${label}</span></button>`;
-  }), container);
+let navLanguage = '';
+let menuOpen = false;
+const desktopNav = matchMedia('(min-width: 840px)');
+const markCurrent = (element, current) => {
+  if (!element) return;
+  if (current) element.setAttribute('aria-current', 'page');
+  else element.removeAttribute('aria-current');
+};
+// The menu structure is static per language. Route changes only move the
+// active marker, so typing and refreshes never rebuild or reparse the nav.
+function updateSideNavigation() {
+  const links = document.getElementById('side-links');
+  const actions = document.getElementById('side-actions');
+  if (!links || !actions) return;
+  const language = getLanguage();
+  if (navLanguage !== language) {
+    navLanguage = language;
+    renderTemplate(html`${TABS.filter(tab => tab.id !== 'settings').map(tab => {
+      const label = t(tab.label);
+      return html`<button type="button" class="nav-item" data-tab=${tab.id} aria-label=${label}
+        title=${label}><span class="nav-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use
+        href=${'./assets/icons.svg#' + tab.icon}></use></svg></span><span class="nav-label">${label}</span></button>`;
+    })}`, links);
+    const settingsLabel = t('nav.settings');
+    const aboutLabel = t('info.title');
+    renderTemplate(html`<button type="button" class="nav-item nav-action" data-tab="settings"
+      aria-label=${settingsLabel} title=${settingsLabel}><span class="nav-icon"><svg class="icon" viewBox="0 0 24 24"
+      aria-hidden="true"><use href="./assets/icons.svg#settings-2"></use></svg></span></button><button type="button"
+      class="nav-item nav-action" data-action="open-view" data-view="about" aria-label=${aboutLabel}
+      title=${aboutLabel}><span class="nav-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use
+      href="./assets/icons.svg#info"></use></svg></span></button>`, actions);
+  }
+  const { tab, view } = state.route;
+  for (const button of links.children) markCurrent(button, button.dataset.tab === tab && view !== 'about');
+  markCurrent(actions.querySelector('[data-tab="settings"]'), tab === 'settings' && view !== 'about');
+  markCurrent(actions.querySelector('[data-view="about"]'), tab === 'settings' && view === 'about');
 }
+function syncMenuState() {
+  const app = document.getElementById('app');
+  if (!app) return;
+  const narrow = !desktopNav.matches;
+  if (!narrow) menuOpen = false;
+  const open = narrow && menuOpen;
+  app.classList.toggle('menu-open', open);
+  const button = document.querySelector('[data-action="menu"]');
+  if (button) button.setAttribute('aria-expanded', String(open));
+  const nav = document.getElementById('side-nav');
+  if (nav) {
+    nav.toggleAttribute('inert', narrow && !open);
+    if (narrow && !open) nav.setAttribute('aria-hidden', 'true');
+    else nav.removeAttribute('aria-hidden');
+  }
+  const scrim = document.getElementById('menu-scrim');
+  if (scrim) scrim.hidden = !open;
+  const workspace = document.querySelector('.workspace');
+  if (workspace) workspace.toggleAttribute('inert', open);
+}
+function setMenu(open, { focus = false } = {}) {
+  menuOpen = open && !desktopNav.matches;
+  syncMenuState();
+  if (!menuOpen) return;
+  const nav = document.getElementById('side-nav');
+  const current = nav?.querySelector('[aria-current="page"]');
+  (focus ? current || nav?.querySelector('.nav-item') : null)?.focus({ preventScroll: true });
+  current?.scrollIntoView({ block: 'nearest' });
+}
+desktopNav.addEventListener?.('change', () => {
+  if (desktopNav.matches) menuOpen = false;
+  syncMenuState();
+});
 let pageFrame;
 const isSettingsIdle = () => !document.hidden && !dialog.open && state.route.tab === 'settings' && !state.route.view;
 function mountApp() {
@@ -200,10 +260,11 @@ function mountApp() {
   document.querySelector('.workspace').addEventListener('scroll', () => noteInteraction('scroll'), { passive: true });
   const workspace = document.querySelector('.workspace');
   resetEdgeStretch = installEdgeStretch(workspace);
-  installTabSwipe(workspace, navigation, () => dialog.open || document.hidden ||
+  installTabSwipe(workspace, navigation, () => menuOpen || dialog.open || document.hidden ||
     document.activeElement?.matches('input:not([type=radio]):not([type=checkbox]), textarea, [contenteditable]'));
-  installDockTaps(document.getElementById('bottom-links'));
+  installDockTaps(document.getElementById('side-nav'));
   mounted = true;
+  syncMenuState();
   render();
 }
 function render() {
@@ -214,10 +275,9 @@ function render() {
   const title = pageTitle(state);
   const documentTitle = `${title} · Kagami Mount Lab`;
   if (document.title !== documentTitle) document.title = documentTitle;
-  renderNavigation(document.getElementById('side-links'), state.route.tab);
-  renderNavigation(document.getElementById('bottom-links'), state.route.tab);
+  updateSideNavigation();
   const loading = pageResources(state.route).some(name => state.resources[name].loading);
-  const content = renderPageFrame(pageFrame, state.route, title, state.preview, loading);
+  const content = renderPageFrame(pageFrame, state.route, title, state.preview, loading, menuOpen);
   try {
     if (!state.route.view && state.route.tab === 'modules') renderModulesLayout(content, state);
     else if (!renderNativePrimary(content, state) && !renderNativeSubpage(content, state)) renderNativeError(content);
@@ -259,6 +319,7 @@ function showRenderError(content, started) {
 const navigation = createNavigation({
   onRoute(route, changed) {
     if (changed) {
+      setMenu(false);
       routeGeneration++;
       state.mountHealthCheck = null;
       state.hostsEditorRead = null;
@@ -1121,7 +1182,13 @@ async function handleAction(target) {
   if (action === 'dialog-save') return; // The form submit event owns the transaction.
   if (action === 'dialog-cancel' || action === 'close-dialog') { closeDialog(); return; }
   if (action === 'back') { navigation.back(); return; }
-  if (action === 'open-view') { navigation.open(target.dataset.view); return; }
+  if (action === 'menu') { setMenu(!menuOpen, { focus: true }); return; }
+  if (action === 'close-menu') { setMenu(false); return; }
+  if (action === 'open-view') {
+    if (navigation.route.view === target.dataset.view && !navigation.route.id) setMenu(false);
+    else navigation.open(target.dataset.view);
+    return;
+  }
   if (action === 'apk-stage' || action === 'apk-remove') {
     const remove = action === 'apk-remove';
     const generation = routeGeneration;
@@ -1534,16 +1601,16 @@ async function handleAction(target) {
   }
 }
 // WebView can consume the compatibility click when a tap stops a fling.
-function installDockTaps(dock) {
+// The touch start stays passive so the tab list can scroll normally.
+function installDockTaps(nav) {
   let tap = null;
-  dock.addEventListener('touchstart', event => {
-    const button = event.target.closest('[data-tab]');
+  nav.addEventListener('touchstart', event => {
+    const button = event.target.closest('.nav-item');
     if (!button || button.disabled || dialog.open) return;
-    if (event.cancelable) event.preventDefault();
     if (tap || event.changedTouches.length !== 1) { tap = null; return; }
     const { identifier, clientX, clientY } = event.changedTouches[0];
     tap = { button, identifier, clientX, clientY };
-  }, { passive: false });
+  }, { passive: true });
   function track(event) {
     if (!tap) return;
     const touch = Array.from(event.changedTouches).find(t => t.identifier === tap.identifier);
@@ -1558,9 +1625,9 @@ function installDockTaps(dock) {
     if (event.cancelable) event.preventDefault();
     if (button.contains(document.elementFromPoint(touch.clientX, touch.clientY))) button.click();
   }
-  dock.addEventListener('touchmove', track, { passive: true });
-  dock.addEventListener('touchend', track, { passive: false });
-  dock.addEventListener('touchcancel', () => { tap = null; }, { passive: true });
+  nav.addEventListener('touchmove', track, { passive: true });
+  nav.addEventListener('touchend', track, { passive: false });
+  nav.addEventListener('touchcancel', () => { tap = null; }, { passive: true });
 }
 
 document.addEventListener('click', event => {
@@ -1571,7 +1638,11 @@ document.addEventListener('click', event => {
     if (label !== '-') noteInteraction('card-click', undefined, label);
   }
   if (!target) return;
-  if (target.dataset.tab) { if (!dialog.open) navigation.tab(target.dataset.tab); return; }
+  if (target.dataset.tab) {
+    if (!dialog.open) navigation.tab(target.dataset.tab);
+    if (menuOpen) setMenu(false);
+    return;
+  }
   if (target.dataset.action === 'open-about') {
     if (getRuntimeMode() === 'mock' || event.defaultPrevented) return;
     event.preventDefault();
@@ -1600,6 +1671,12 @@ const searchUpdates = createFrameNotifier(() => {
   } catch {
     showRenderError(content, performance.now());
   }
+});
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || !menuOpen || dialog.open) return;
+  event.preventDefault();
+  setMenu(false);
+  document.querySelector('[data-action="menu"]')?.focus({ preventScroll: true });
 });
 document.addEventListener('input', event => {
   const field = event.target.dataset.field;

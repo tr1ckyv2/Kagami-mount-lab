@@ -49,3 +49,4 @@ check-check
 eraser
 file-search
 folder-tree
+menu
