@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 env:
-  CMAKE_BUILD_PARALLEL_LEVEL: '4'
+  CMAKE_BUILD_PARALLEL_LEVEL: '6'
 
 # The Telegram baseline moves only after a successful send. Serialize main runs
 # so two publishers cannot compute the same range or move it backwards.
@@ -26,7 +26,7 @@ concurrency:
 jobs:
   native-build:
     name: Native test compilation
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     steps:
       - uses: actions/checkout@v5
         with:
@@ -87,11 +87,11 @@ jobs:
             -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK/build/cmake/android.toolchain.cmake" \
             -DANDROID_ABI=x86_64 -DANDROID_PLATFORM=android-26 -DCMAKE_BUILD_TYPE=Debug \
             -DKAGAMI_BUILD_NATIVE_TESTS=ON -DKAGAMI_ENABLE_CLANG_TIDY=OFF -DKAGAMI_PACKAGE_WEBUI=OFF
-          cmake --build build/android-tests --target module_runtime_test magic_runtime_test kasumi_rules_test kasumi_runtime_test config_read_test loop_image_test evasion_profile_test module_list_test -j4
+          cmake --build build/android-tests --target module_runtime_test magic_runtime_test kasumi_rules_test kasumi_runtime_test config_read_test loop_image_test evasion_profile_test module_list_test -j6
 
   webui:
     name: WebUI source and bundle
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v4
@@ -114,9 +114,6 @@ jobs:
           key: playwright-${{ runner.os }}-${{ hashFiles('tools/webui/package-lock.json') }}
           restore-keys: |
             playwright-${{ runner.os }}-
-      - name: Install Chromium system dependencies
-        working-directory: tools/webui
-        run: npx --no-install playwright-core install-deps chromium
       - name: Install test browser
         working-directory: tools/webui
         run: npx --no-install playwright-core install chromium
@@ -127,7 +124,7 @@ jobs:
           npm run test:browser
 
   clang-format:
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -140,14 +137,14 @@ jobs:
 
   build-kasumi-lkm:
     name: Kasumi API 20 (${{ matrix.kmi }})
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[skip ci]')
     container:
       image: ghcr.io/ylarod/ddk:${{ matrix.kmi }}-20260828
       options: --privileged
     env:
       KASUMI_REF: ${{ github.ref == 'refs/heads/feat/rust-userspace-migration' && 'rust/offline-userspace' || 'main' }}
-      KASUMI_JOBS: '4'
+      KASUMI_JOBS: '6'
     strategy:
       fail-fast: false
       matrix:
@@ -224,7 +221,7 @@ jobs:
     outputs:
       telegram_published: ${{ steps.telegram.outputs.published }}
       telegram_previous_ref: ${{ steps.telegram.outputs.previous_ref }}
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[skip ci]')
     steps:
       - name: Checkout
@@ -366,7 +363,7 @@ jobs:
   record-telegram-publish:
     needs: [build]
     if: github.ref == 'refs/heads/main' && needs.build.outputs.telegram_published == 'true'
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     permissions:
       contents: write
     steps:
