@@ -26,7 +26,7 @@ concurrency:
 jobs:
   native-build:
     name: Native test compilation
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
         with:
@@ -91,7 +91,7 @@ jobs:
 
   webui:
     name: WebUI source and bundle
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v4
@@ -114,6 +114,9 @@ jobs:
           key: playwright-${{ runner.os }}-${{ hashFiles('tools/webui/package-lock.json') }}
           restore-keys: |
             playwright-${{ runner.os }}-
+      - name: Install Chromium system dependencies
+        working-directory: tools/webui
+        run: npx --no-install playwright-core install-deps chromium
       - name: Install test browser
         working-directory: tools/webui
         run: npx --no-install playwright-core install chromium
@@ -124,7 +127,7 @@ jobs:
           npm run test:browser
 
   clang-format:
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -137,7 +140,7 @@ jobs:
 
   build-kasumi-lkm:
     name: Kasumi API 20 (${{ matrix.kmi }})
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
     if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[skip ci]')
     container:
       image: ghcr.io/ylarod/ddk:${{ matrix.kmi }}-20260828
@@ -221,7 +224,7 @@ jobs:
     outputs:
       telegram_published: ${{ steps.telegram.outputs.published }}
       telegram_previous_ref: ${{ steps.telegram.outputs.previous_ref }}
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
     if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[skip ci]')
     steps:
       - name: Checkout
@@ -363,7 +366,7 @@ jobs:
   record-telegram-publish:
     needs: [build]
     if: github.ref == 'refs/heads/main' && needs.build.outputs.telegram_published == 'true'
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
