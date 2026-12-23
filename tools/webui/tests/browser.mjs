@@ -870,6 +870,34 @@ try {
       assert.equal(await page.locator(".side-nav").isVisible(), true);
       assert.equal(await page.locator("#side-links .nav-label").last().isVisible(), true);
     }, {touch: true});
+    await runCase(project, "desktop-rtl-sidebar-width-and-no-overlap", async page => {
+      await page.setViewportSize({ width: 1280, height: 844 });
+      await page.waitForFunction(() => document.documentElement.lang === "ar" && document.documentElement.dir === "rtl");
+      for (const width of [840, 1280]) {
+        await page.setViewportSize({ width, height: 844 });
+        await page.locator("#side-nav").waitFor({ state: "visible" });
+        const geometry = await page.evaluate(() => {
+          const box = element => {
+            const rect = element.getBoundingClientRect();
+            return { left: rect.left, right: rect.right, width: rect.width };
+          };
+          return {
+            viewport: innerWidth,
+            nav: box(document.querySelector("#side-nav")),
+            workspace: box(document.querySelector(".workspace")),
+            content: box(document.querySelector("#page-content")),
+            heading: box(document.querySelector("#page-heading")),
+          };
+        });
+        assert.ok(Math.abs(geometry.nav.width - 208) <= 1, `RTL sidebar width at ${width}px: ${JSON.stringify(geometry)}`);
+        assert.ok(geometry.nav.left > geometry.viewport / 2, `RTL sidebar must sit on the right: ${JSON.stringify(geometry)}`);
+        assert.ok(geometry.nav.right <= geometry.viewport - 11, `RTL sidebar must keep its edge gap: ${JSON.stringify(geometry)}`);
+        assert.ok(geometry.workspace.right <= geometry.nav.left + 1, `workspace overlaps RTL sidebar: ${JSON.stringify(geometry)}`);
+        assert.ok(geometry.content.right <= geometry.nav.left + 1, `content overlaps RTL sidebar: ${JSON.stringify(geometry)}`);
+        assert.ok(geometry.heading.right <= geometry.nav.left + 1, `heading overlaps RTL sidebar: ${JSON.stringify(geometry)}`);
+        await assertNoOverflow(page);
+      }
+    }, { fixture: { language: "ar" } });
     await runCase(project, "side-menu-touch-taps-and-scroll-survive", async page => {
       const client = await page.context().newCDPSession(page);
       const send = (type, x, y) => client.send("Input.dispatchTouchEvent", {
