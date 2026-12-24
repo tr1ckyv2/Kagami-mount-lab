@@ -305,79 +305,141 @@ and QA forms use Lit without changing their save handlers or validation.
 ## Culling, fluency and low-memory measurements
 
 `tools/webui/perf.mjs` now measures long-list rendering, tab switching,
-JS heap/DOM counters and a constrained low-memory run. The saved baseline
-is [`docs/webui-performance-results.json`](webui-performance-results.json).
+JS heap/DOM counters and two constrained low-memory profiles. Each profile
+runs in three fresh browser processes; reported low-memory values are medians
+of completed trials and every trial is kept under `samples`. The saved
+baseline is [`docs/webui-performance-results.json`](webui-performance-results.json).
 
 Measured on 2026-12-24 with the source tree in headless Brave 159.0.8154.113
 on Windows 10.0.26200 x64, Node v22.14.0, viewport 390×844, a 600-module
 fixture and 1,000 log lines. Culling before/after values are medians of three
 alternating runs: “before” injects a style override that makes
-`content-visibility: visible`, while “after” uses the current styles. The
-low-memory run launches Chromium with `--js-flags=--max-old-space-size=64`
-and `--enable-precise-memory-info`, then sends a critical memory-pressure
-notification. Timings are browser-side headless measurements of layout,
-style, script and request-animation-frame cost; they are not Android WebView
-FPS or GPU timings. Memory values are Chromium JS heap and DOM counters, not
-Android process RSS.
+`content-visibility: visible`, while “after” uses the current styles. Both
+low-memory profiles use `--enable-precise-memory-info` and send a critical
+memory-pressure notification. Timings are browser-side headless measurements
+of layout, style, script and request-animation-frame cost; they are not
+Android WebView FPS or GPU timings. Memory values are Chromium JS heap and DOM
+counters, not Android process RSS.
 
 | Long module list (600 rows) | Before | After | Change |
 | --- | ---: | ---: | ---: |
 | Rows with `content-visibility: auto` | 0 | 600 | — |
 | Visible / skipped rows at top | 600 / 0 | 15 / 585 | −97.5% visible |
 | Visible / skipped rows at bottom | 600 / 0 | 26 / 574 | −95.7% visible |
-| Module list ready (all rows mounted) | 520.2 ms | 371.1 ms | −28.7% |
-| Layout duration at top | 155.44 ms | 74.25 ms | −52.2% |
-| Style recalculation at top | 96.85 ms | 40.31 ms | −58.4% |
-| Layout / style through full scroll | 155.44 / 96.85 ms | 236.92 / 173.06 ms | +52.4% / +78.7% |
-| Scroll frame time, median / p95 / max | 11.8 / 11.9 / 11.9 ms | 11.8 / 11.9 / 23.7 ms | 0 / 0 / +99.2% |
-| Module search, 16 inputs | 214.7 ms | 196.7 ms | −8.4% |
-| Restore 600 rows after clearing search | 468.7 ms | 305.6 ms | −34.8% |
-| JS heap at top, after GC | 15.0 MiB | 14.1 MiB | −6.1% |
+| Module list ready (all rows mounted) | 528.3 ms | 374.1 ms | −29.2% |
+| Layout duration at top | 156.2 ms | 71.7 ms | −54.1% |
+| Style recalculation at top | 99.92 ms | 39.98 ms | −60.0% |
+| Layout / style through full scroll | 156.2 / 99.92 ms | 239.09 / 178.13 ms | +53.1% / +78.3% |
+| Scroll frame time, median / p95 / max | 11.8 / 11.9 / 11.9 ms | 11.8 / 23.5 / 23.6 ms | 0 / +97.5% / +98.3% |
+| Module search, 16 inputs | 216.3 ms | 200.1 ms | −7.5% |
+| Restore 600 rows after clearing search | 488.1 ms | 318.3 ms | −34.8% |
+| JS heap at top, after GC | 15.0 MiB | 14.1 MiB | −6.4% |
 | DOM nodes at top | 21,834 | 21,246 | −2.7% |
-| JS heap after all operations, after GC | 26.0 MiB | 26.6 MiB | +2.2% |
+| JS heap after all operations, after GC | 26.2 MiB | 26.2 MiB | +0.3% |
 | DOM nodes after all operations | 60,763 | 60,657 | −0.2% |
 
 | Tab switching (3 rounds, 18 switches) | Before | After | Change |
 | --- | ---: | ---: | ---: |
-| Click-to-layout median / p95 | 12.4 / 19.9 ms | 8.5 / 14.2 ms | −31.5% / −28.6% |
-| Frame-inclusive median / p95 | 16.9 / 24.5 ms | 11.4 / 18.3 ms | −32.5% / −25.3% |
-| Return to Modules, all rows ready | 484.2 ms | 342.0 ms | −29.4% |
+| Click-to-layout median / p95 | 12.9 / 18.8 ms | 7.9 / 15.0 ms | −38.8% / −20.2% |
+| Frame-inclusive median / p95 | 18.2 / 24.3 ms | 10.4 / 17.8 ms | −42.9% / −26.7% |
+| Return to Modules, all rows ready | 493.5 ms | 349.5 ms | −29.2% |
 
 Culling reduces the initial list render and leaves most rows out of layout
 and paint work until they approach the viewport. Its work is deferred: a
 full synthetic scroll therefore spends more total layout/style time and can
-hit a longer single frame (max 23.7 ms versus 11.9 ms), while median and p95
-scroll-frame medians are unchanged at this sample size. JS heap and DOM node
-counts stay close because off-screen cards are still in the DOM for search,
-focus and accessibility; this is rendering culling, not deallocation.
+hit a longer single frame (max 23.6 ms versus 11.9 ms), while the median
+scroll frame stays at 11.8 ms; at this sample size p95 also rises (23.5 ms).
+JS heap and DOM node counts stay close because off-screen cards are still in
+the DOM for search, focus and accessibility; this is rendering culling, not
+deallocation.
 
-| Low-memory run (600 modules, constrained heap) | Value |
-| --- | ---: |
-| Reported JS heap limit (64 MB old-space flag) | 160.0 MiB |
-| Heap used before critical pressure | 16.8 MiB |
-| Heap used after critical pressure | 16.9 MiB |
-| DOM nodes before / after pressure | 21,421 / 21,421 |
-| Visible / skipped rows before and after pressure | 15 / 585 |
-| Peak sampled heap during post-pressure work | 45.8 MiB |
-| Heap after post-pressure work | 26.5 MiB |
-| Scroll frame p95 / max after pressure | 23.6 / 23.6 ms |
-| Search, 16 inputs / restore 600 rows | 189.5 / 313.1 ms |
-| Tab switch median / frame p95 | 9.7 / 68.9 ms |
-| Rows restored after pressure work | 600 / 600 |
+### Why the 64 MB flag reports a 160 MiB heap limit
 
-The low-memory run completed all list, scroll, search and tab operations with
-all 600 rows present and no browser errors. Peak sampled heap stayed below
-the reported limit; this is a headless Chromium constraint, not a guarantee
-for a specific Android device.
+`--max-old-space-size=64` limits old-generation space to 64 MiB. The value
+reported by `performance.memory.jsHeapSizeLimit` is larger: it also includes
+the young-generation/semi-space reservation. In this Chromium build, direct
+probes with explicit values measured
+`jsHeapSizeLimit = max-old-space-size + 3 × max-semi-space-size`:
+
+| Old-space flag | Semi-space flag | Reported limit |
+| ---: | ---: | ---: |
+| 64 MiB | default (32 MiB in this build) | 160 MiB |
+| 64 MiB | 4 MiB | 76 MiB |
+| 64 MiB | 8 MiB | 88 MiB |
+| 64 MiB | 16 MiB | 112 MiB |
+| 64 MiB | 32 MiB | 160 MiB |
+| 32 MiB | 4 MiB | 44 MiB |
+
+So 64 + 3 × 32 = 160 MiB is the old space plus the default semi-space
+reservation, not proof that the old-space flag was ignored. The narrower
+scenario sets both flags explicitly: `--max-old-space-size=32
+--max-semi-space-size=4`, which reports a 44 MiB limit.
+
+| Low-memory profiles (600 modules, 3 fresh-process trials each) | Standard | Narrow |
+| --- | ---: | ---: |
+| JS flags | `--max-old-space-size=64` | `--max-old-space-size=32 --max-semi-space-size=4` |
+| Reported JS heap limit | 160.0 MiB | 44.0 MiB |
+| Completed trials | 3 / 3 | 3 / 3 |
+| Heap used before critical pressure | 15.5 MiB | 14.4 MiB |
+| Heap used after critical pressure | 15.6 MiB | 14.5 MiB |
+| DOM nodes before / after pressure | 21,421 / 21,421 | 21,274 / 21,274 |
+| Visible / skipped rows before and after pressure | 15 / 585 | 15 / 585 |
+| Peak sampled heap during post-pressure work | 45.6 MiB | 27.9 MiB |
+| Highest peak / reported-limit ratio across trials | 0.297 | 0.638 |
+| Heap after post-pressure work | 26.5 MiB | 26.3 MiB |
+| Module list ready | 384.4 ms | 397.0 ms |
+| Scroll frame p95 after pressure | 23.5 ms | 23.6 ms |
+| Search, 16 inputs / restore 600 rows | 190.2 / 336.8 ms | 191.6 / 333.3 ms |
+| Tab switch median / frame p95 | 9.8 / 20.4 ms | 8.9 / 50.4 ms |
+| Rows restored after pressure work | 600 / 600 | 600 / 600 |
+
+Both profiles completed all list, scroll, search and tab operations in every
+trial with all 600 rows present and no browser errors. Peak sampled heap
+stayed below the reported limit in every trial. The 44 MiB profile has less
+headroom (highest ratio 0.638) and its tab-switch frame p95 is higher (50.4 ms
+versus 20.4 ms), consistent with more frequent GC under the tighter heap.
+This is a headless Chromium constraint, not a guarantee for a specific
+Android device.
+
+### Regression budgets and CI gate
+
+`tools/webui/perf-budgets.json` stores the budgets checked by
+`npm run perf:check` (or `node perf.mjs --check`; use `--budgets <file>` to
+override the file). The budgets assume the default 600-module fixture and
+three trials. Structural checks catch lost culling or rows: all 600 rows must
+have `content-visibility: auto`, the skipped-row ratio must stay at least 0.8,
+the visible-row ratio at most 0.1, and search restore must return all 600 rows.
+Low-memory checks require both profiles to complete all three trials with 600
+rows restored, reported limits at most 168 MiB (standard) and 64 MiB (narrow)
+so a dropped flag fails, and highest peak ratios at most 0.75 and 0.9. Timing
+caps sit well above the saved medians (for example 1,500 ms for list ready
+versus 374.1 ms, 80 ms scroll p95 versus 23.5 ms, and 120 ms tab-switch p95
+versus 15.0 ms) to tolerate slower hosts while catching order-of-magnitude
+regressions; heap/DOM caps catch runaway growth. Failures print
+`PERF BUDGET FAIL` lines to stderr and exit non-zero, while the JSON result
+still goes to stdout.
+
+The `webui` job in `.github/workflows/build.yml` runs
+`npm run perf:check -- --trials 3` after the source and bundled browser tests.
+The browser suite also has
+`long-module-culling-keeps-search-keyboard-focus-and-screen-reader-tree` on a
+300-module fixture: it verifies that an off-screen row is skipped by
+`content-visibility` yet stays in the accessibility tree (`ariaSnapshot` and
+`getByRole`), focus scrolls and renders it before Enter opens the detail,
+filtering keeps focus on the search field, Tab reaches the filtered row, and
+clearing the search restores 300 rows with focus preserved. The test passed in
+both source and bundle projects with Brave 159.
 
 Reproduce and overwrite the saved baseline from the repository root:
 
 ```sh
 (cd tools/webui && npm run perf -- --trials 3 --output ../../docs/webui-performance-results.json)
+(cd tools/webui && npm run perf:check -- --trials 3)
 ```
 
 Optional overrides: `KAGAMI_PERF_MODULES` (long-list size, default 600),
 `KAGAMI_PERF_TRIALS` (default 3), `KAGAMI_PERF_OUTPUT` (JSON file) and
 `KAGAMI_BROWSER_EXECUTABLE_PATH` (Chrome/Chromium/Brave binary). Running
 `npm --prefix tools/webui run perf` without `--output` still prints the JSON
-to stdout, now including `fixture`, `culling`, `lowMemory` and `notes`.
+to stdout, now including `fixture`, `culling`, `lowMemory` (with `profiles`
+and per-trial `samples`) and `notes`.

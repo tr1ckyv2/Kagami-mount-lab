@@ -24,6 +24,8 @@ function positiveInt(value, fallback) {
 const longModuleCount = positiveInt(process.env.KAGAMI_PERF_MODULES || option("--modules"), 600);
 const trials = positiveInt(process.env.KAGAMI_PERF_TRIALS || option("--trials"), 3);
 const outputFile = option("--output", process.env.KAGAMI_PERF_OUTPUT || "");
+const checkBudgets = cli.includes("--check");
+const budgetsFile = path.resolve(process.cwd(), option("--budgets", fileURLToPath(new URL("./perf-budgets.json", import.meta.url))));
 const viewport = { width: 390, height: 844 };
 const executablePath = process.env.KAGAMI_BROWSER_EXECUTABLE_PATH;
 
@@ -457,6 +459,10 @@ async function measureCulling(browser) {
   };
   const beforeSummary = summarize(before);
   const afterSummary = summarize(after);
+  beforeSummary.visibleModuleRatio = round(beforeSummary.visibleModuleRows / longModuleCount, 3);
+  afterSummary.visibleModuleRatio = round(afterSummary.visibleModuleRows / longModuleCount, 3);
+  afterSummary.cullingModuleRatio = round(afterSummary.cullingModuleRows / longModuleCount, 3);
+  afterSummary.skippedModuleRatio = round(afterSummary.skippedModuleRows / longModuleCount, 3);
   const deltaKeys = [
     "moduleListReadyMs", "scrollFrameP50Ms", "scrollFrameP95Ms", "scrollFrameMaxMs",
     "layoutAtTopMs", "styleAtTopMs", "layoutThroughScrollMs", "styleThroughScrollMs",
@@ -503,18 +509,32 @@ async function lowMemorySnapshot(page, read) {
   };
 }
 
-async function measureLowMemory() {
-  const launchArgs = ["--js-flags=--max-old-space-size=64", "--enable-precise-memory-info"];
-  const browser = await chromium.launch({ headless: true, ...(executablePath ? { executablePath } : {}), args: launchArgs });
+const LOW_MEMORY_PROFILES = [
+  {
+    name: "standard",
+    label: "64 MiB old space (reported limit includes semi-space reservation)",
+    jsFlags: "--max-old-space-size=64",
+    launchArgs: ["--js-flags=--max-old-space-size=64", "--enable-precise-memory-info"],
+  },
+  {
+    name: "narrow",
+    label: "32 MiB old space + 4 MiB semi-space (44 MiB reported limit)",
+    jsFlags: "--max-old-space-size=32 --max-semi-space-size=4",
+    launchArgs: ["--js-flags=--max-old-space-size=32 --max-semi-space-size=4", "--enable-precise-memory-info"],
+  },
+];
+
+async function runLowMemoryTrial(profile) {
+  const browser = await chromium.launch({ headless: true, ...(executablePath ? { executablePath } : {}), args: profile.launchArgs });
   try {
     const context = await browser.newContext({
       viewport, deviceScaleFactor: 1, colorScheme: "light", locale: "en-US", reducedMotion: "reduce",
     });
     context.setDefaultTimeout(20000);
+    await context.addInitScript(installHostFixture, { modules: longModules });
     const page = await context.newPage();
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
-    await context.addInitScript(installHostFixture, { modules: longModules });
     const { cdp, read } = await connectMetrics(context, page);
     try {
       await page.goto(`${origin}/source/?tab=status`, { waitUntil: "networkidle" });
@@ -555,10 +575,14 @@ async function measureLowMemory() {
           afterCulling.moduleRows !== longModuleCount) {
         throw new Error(`Low-memory module rows were not retained: ${JSON.stringify({ beforePressure, search, afterCulling })}`);
       }
+      const reportedHeapLimitBytes = peak.reportedHeapLimitBytes ?? beforePressure.reportedHeapLimitBytes ?? null;
+      const peakSampledHeapUsedBytes = peak.peakSampledHeapUsedBytes;
       return {
+        completed: true,
         browserVersion: browser.version(),
-        launchArgs,
-        reportedHeapLimitBytes: peak.reportedHeapLimitBytes ?? beforePressure.reportedHeapLimitBytes,
+        reportedHeapLimitBytes,
+        peakHeapRatio: Number.isFinite(reportedHeapLimitBytes) && reportedHeapLimitBytes > 0 && Number.isFinite(peakSampledHeapUsedBytes)
+          ? round(peakSampledHeapUsedBytes / reportedHeapLimitBytes, 3) : null,
         moduleListReadyMs: round(moduleListReadyMs),
         beforePressure,
         afterPressure,
@@ -592,17 +616,117 @@ async function measureLowMemory() {
             visibleModuleRows: afterCulling.visibleModuleRows,
             skippedModuleRows: afterCulling.skippedModuleRows,
           },
-          peakSampledHeapUsedBytes: peak.peakSampledHeapUsedBytes,
+          peakSampledHeapUsedBytes,
           pressureNotification: "critical",
-          completed: true,
         },
       };
     } finally {
       await context.close();
     }
   } finally {
-    await browser.close();
+    await browser.close().catch(() => {});
   }
+}
+
+function slimLowTrial(trial) {
+  if (!trial.completed) return { completed: false, error: trial.error };
+  return {
+    completed: true,
+    reportedHeapLimitBytes: trial.reportedHeapLimitBytes,
+    peakSampledHeapUsedBytes: trial.workAfterPressure.peakSampledHeapUsedBytes,
+    peakHeapRatio: trial.peakHeapRatio,
+    moduleListReadyMs: trial.moduleListReadyMs,
+    heapBeforePressureBytes: trial.beforePressure.heapUsedBytes,
+    heapAfterPressureBytes: trial.afterPressure.heapUsedBytes,
+    heapAfterWorkBytes: trial.workAfterPressure.afterWork.heapUsedBytes,
+    domNodesBeforePressure: trial.beforePressure.domNodes,
+    domNodesAfterPressure: trial.afterPressure.domNodes,
+    domNodesAfterWork: trial.workAfterPressure.afterWork.domNodes,
+    visibleRowsBeforePressure: trial.beforePressure.visibleModuleRows,
+    skippedRowsBeforePressure: trial.beforePressure.skippedModuleRows,
+    skippedRowsAfterPressure: trial.afterPressure.skippedModuleRows,
+    scrollP95Ms: trial.workAfterPressure.scroll.p95Ms,
+    searchMs: trial.workAfterPressure.search.totalMs,
+    searchRestoreMs: trial.workAfterPressure.search.restoreMs,
+    tabSwitchMedianMs: trial.workAfterPressure.tabSwitch.medianMs,
+    tabSwitchP95Ms: trial.workAfterPressure.tabSwitch.p95Ms,
+    tabSwitchFrameP95Ms: trial.workAfterPressure.tabSwitch.frameP95Ms,
+    moduleReturnReadyMs: trial.workAfterPressure.tabSwitch.returnReadyMedianMs,
+    rowsAfterRestore: trial.workAfterPressure.search.rowsAfterRestore,
+  };
+}
+
+function summarizeLowProfile(profile, runs) {
+  const completed = runs.filter(run => run.completed);
+  const stats = {};
+  if (completed.length) {
+    const fields = {
+      moduleListReadyMs: run => run.moduleListReadyMs,
+      reportedHeapLimitBytes: run => run.reportedHeapLimitBytes,
+      peakSampledHeapUsedBytes: run => run.workAfterPressure.peakSampledHeapUsedBytes,
+      heapBeforePressureBytes: run => run.beforePressure.heapUsedBytes,
+      heapAfterPressureBytes: run => run.afterPressure.heapUsedBytes,
+      heapAfterWorkBytes: run => run.workAfterPressure.afterWork.heapUsedBytes,
+      domNodesBeforePressure: run => run.beforePressure.domNodes,
+      domNodesAfterPressure: run => run.afterPressure.domNodes,
+      domNodesAfterWork: run => run.workAfterPressure.afterWork.domNodes,
+      visibleRowsBeforePressure: run => run.beforePressure.visibleModuleRows,
+      skippedRowsBeforePressure: run => run.beforePressure.skippedModuleRows,
+      skippedRowsAfterPressure: run => run.afterPressure.skippedModuleRows,
+      scrollP95Ms: run => run.workAfterPressure.scroll.p95Ms,
+      searchMs: run => run.workAfterPressure.search.totalMs,
+      searchRestoreMs: run => run.workAfterPressure.search.restoreMs,
+      tabSwitchMedianMs: run => run.workAfterPressure.tabSwitch.medianMs,
+      tabSwitchP95Ms: run => run.workAfterPressure.tabSwitch.p95Ms,
+      tabSwitchFrameP95Ms: run => run.workAfterPressure.tabSwitch.frameP95Ms,
+      moduleReturnReadyMs: run => run.workAfterPressure.tabSwitch.returnReadyMedianMs,
+      rowsAfterRestore: run => run.workAfterPressure.search.rowsAfterRestore,
+    };
+    for (const [key, pick] of Object.entries(fields)) {
+      const values = completed.map(pick).filter(Number.isFinite);
+      if (values.length) stats[key] = round(median(values));
+    }
+    const ratios = completed.map(run => run.peakHeapRatio).filter(Number.isFinite);
+    if (ratios.length) stats.peakHeapRatioMax = round(Math.max(...ratios), 3);
+  }
+  return {
+    name: profile.name,
+    label: profile.label,
+    jsFlags: profile.jsFlags,
+    launchArgs: profile.launchArgs,
+    requestedTrials: runs.length,
+    completedTrials: completed.length,
+    completed: runs.length > 0 && completed.length === runs.length,
+    reportedHeapLimitBytes: stats.reportedHeapLimitBytes ?? null,
+    stats,
+    failures: runs.filter(run => !run.completed).map(run => run.error),
+    samples: runs.map(slimLowTrial),
+  };
+}
+
+async function measureLowMemory() {
+  const profiles = {};
+  for (const profile of LOW_MEMORY_PROFILES) {
+    const runs = [];
+    for (let index = 0; index < trials; index++) {
+      try {
+        runs.push(await runLowMemoryTrial(profile));
+      } catch (error) {
+        runs.push({ completed: false, error: String(error?.message || error).slice(0, 400) });
+      }
+    }
+    profiles[profile.name] = summarizeLowProfile(profile, runs);
+  }
+  return {
+    trials,
+    pressureNotification: "critical",
+    profiles,
+    notes: [
+      "Each low-memory trial runs in a fresh browser process; stats are medians across completed trials and samples keep every run.",
+      "The standard --max-old-space-size=64 flag sets old-generation space, not the total reported heap limit: jsHeapSizeLimit includes the young-generation/semi-space reservation (measured here as old space + 3 x semi-space, with default semi-space 32 MiB).",
+      "The narrow profile uses --max-old-space-size=32 --max-semi-space-size=4; the reported jsHeapSizeLimit is 44 MiB on current Chromium.",
+    ],
+  };
 }
 
 async function runLegacyFlow(browser) {
@@ -747,3 +871,33 @@ try {
 }
 if (outputFile) await writeFile(path.resolve(process.cwd(), outputFile), JSON.stringify(result, null, 2) + "\n");
 console.log(JSON.stringify(result, null, 2));
+if (checkBudgets) {
+  const budgets = JSON.parse(await readFile(budgetsFile, "utf8"));
+  const readDotted = key => key.split(".").reduce((value, part) => value == null ? undefined : value[part], result);
+  const failures = [];
+  let count = 0;
+  for (const [key, maximum] of Object.entries(budgets.maxima || {})) {
+    count++;
+    const value = readDotted(key);
+    if (!Number.isFinite(value)) failures.push(`${key}: expected a finite number <= ${maximum}, got ${JSON.stringify(value)}`);
+    else if (value > maximum) failures.push(`${key}: ${value} > ${maximum}`);
+  }
+  for (const [key, minimum] of Object.entries(budgets.minima || {})) {
+    count++;
+    const value = readDotted(key);
+    if (!Number.isFinite(value)) failures.push(`${key}: expected a finite number >= ${minimum}, got ${JSON.stringify(value)}`);
+    else if (value < minimum) failures.push(`${key}: ${value} < ${minimum}`);
+  }
+  for (const [key, expected] of Object.entries(budgets.equals || {})) {
+    count++;
+    const value = readDotted(key);
+    if (!Object.is(value, expected)) failures.push(`${key}: ${JSON.stringify(value)} !== ${JSON.stringify(expected)}`);
+  }
+  for (const failure of failures) console.error(`PERF BUDGET FAIL: ${failure}`);
+  if (failures.length) {
+    console.error(`PERF BUDGETS FAILED: ${failures.length} of ${count} checks failed.`);
+    process.exitCode = 1;
+  } else {
+    console.error(`PERF BUDGETS OK: ${count} checks passed.`);
+  }
+}

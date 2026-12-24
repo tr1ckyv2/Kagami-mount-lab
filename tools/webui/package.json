@@ -10,7 +10,8 @@
     "test:api": "node --test tests/api.test.mjs tests/state.test.mjs tests/offline-report.test.mjs tests/mount-review.test.mjs tests/kernel-diagnostics.test.mjs tests/mount-health.test.mjs tests/additional-ux.test.mjs tests/hosts-import.test.mjs tests/updates.test.mjs tests/edge-stretch.test.mjs",
     "test:browser": "node tests/browser.mjs",
     "test:logo": "node --test tests/logo.test.mjs",
-    "perf": "node perf.mjs"
+    "perf": "node perf.mjs",
+    "perf:check": "node perf.mjs --check"
   },
   "dependencies": {
     "htm": "3.1.1",

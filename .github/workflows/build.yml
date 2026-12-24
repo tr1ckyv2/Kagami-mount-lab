@@ -114,6 +114,9 @@ jobs:
         run: |
           npm run test:logo
           npm run test:browser
+      - name: Check WebUI performance budgets
+        working-directory: tools/webui
+        run: npm run perf:check -- --trials 3
 
   clang-format:
     runs-on: self-hosted

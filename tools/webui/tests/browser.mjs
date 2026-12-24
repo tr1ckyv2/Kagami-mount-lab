@@ -2791,6 +2791,82 @@ try {
       id:"oversize_"+i, name:"Module "+i, version:"1.0", mode:"auto", strategy:"overlay", rules:[],
     })) } });
 
+    await runCase(project, "long-module-culling-keeps-search-keyboard-focus-and-screen-reader-tree", async page => {
+      await page.waitForFunction(() => document.querySelectorAll("#module-results .module-row").length === 300 &&
+        document.querySelector("#module-results .row-list")?.getAttribute("aria-busy") === "false");
+      const list = page.locator("#module-results");
+      const last = page.locator('#module-results [data-id="long_299"]');
+      const culling = await last.evaluate(row => ({
+        contentVisibility: getComputedStyle(row).contentVisibility,
+        skipped: !row.querySelector(".row-copy").checkVisibility({ contentVisibilityAuto: true }),
+      }));
+      assert.equal(culling.contentVisibility, "auto");
+      assert.equal(culling.skipped, true, "deep off-screen row is skipped by content-visibility");
+      const snapshot = await list.ariaSnapshot();
+      assert.match(snapshot, /- status: 300 matching modules/);
+      assert.match(snapshot, /Module 0 long_0/);
+      assert.match(snapshot, /Module 299 long_299/);
+      assert.equal(await page.getByRole("button", { name: /Module 299/ }).count(), 1, "culled off-screen row stays in the accessibility tree");
+
+      await last.focus();
+      await page.waitForFunction(() => document.activeElement?.dataset?.id === "long_299");
+      const focused = await last.evaluate(row => ({
+        active: document.activeElement === row,
+        rendered: row.querySelector(".row-copy").checkVisibility({ contentVisibilityAuto: true }),
+        top: row.getBoundingClientRect().top,
+        bottom: row.getBoundingClientRect().bottom,
+        viewportHeight: window.innerHeight,
+      }));
+      assert.equal(focused.active, true);
+      assert.equal(focused.rendered, true, "focus brings the culled row into rendering");
+      assert.ok(focused.top >= 0 && focused.top < focused.viewportHeight, `focused row top ${focused.top} should be in viewport`);
+      assert.ok(focused.bottom > focused.top);
+      await last.press("Enter");
+      await page.waitForFunction(() => new URL(location.href).searchParams.get("id") === "long_299");
+      await back(page);
+      await page.waitForFunction(() => document.querySelectorAll("#module-results .module-row").length === 300 &&
+        document.querySelector("#module-results .row-list")?.getAttribute("aria-busy") === "false");
+
+      const search = page.locator('[data-field="module-search"]');
+      await page.evaluate(() => {
+        const scroller = document.querySelector(".workspace");
+        if (scroller) scroller.scrollTop = 0;
+      });
+      await search.focus();
+      await search.fill("Module 299");
+      await page.waitForFunction(() => document.querySelectorAll("#module-results .module-row").length === 1);
+      assert.equal(await search.evaluate(el => document.activeElement === el), true, "filtering the long list keeps focus on the search field");
+      const filteredRow = page.locator('#module-results [data-id="long_299"]');
+      await filteredRow.waitFor();
+      const filteredSnapshot = await list.ariaSnapshot();
+      assert.match(filteredSnapshot, /- status: 1 matching modules/);
+      assert.match(filteredSnapshot, /Module 299 long_299/);
+      assert.equal(await page.getByRole("button", { name: /Module 299/ }).count(), 1);
+      assert.equal(await filteredRow.locator(".row-copy").evaluate(el => el.checkVisibility({ contentVisibilityAuto: true })), true);
+
+      let reachesRow = false;
+      for (let index = 0; index < 12; index++) {
+        await page.keyboard.press("Tab");
+        if (await page.evaluate(() => document.activeElement?.dataset?.id === "long_299")) {
+          reachesRow = true;
+          break;
+        }
+      }
+      assert.equal(reachesRow, true, "Tab from the search field reaches the filtered module row");
+      await page.keyboard.press("Enter");
+      await page.waitForFunction(() => new URL(location.href).searchParams.get("id") === "long_299");
+      await back(page);
+      await page.waitForFunction(() => document.querySelectorAll("#module-results .module-row").length === 1);
+      await search.focus();
+      assert.equal(await search.inputValue(), "Module 299");
+      await search.fill("");
+      await page.waitForFunction(() => document.querySelectorAll("#module-results .module-row").length === 300 &&
+        document.querySelector("#module-results .row-list")?.getAttribute("aria-busy") === "false");
+      assert.equal(await search.evaluate(el => document.activeElement === el), true, "clearing search keeps focus on the search field");
+    }, { query: "?tab=modules", fixture: { modules: Array.from({ length: 300 }, (_, i) => ({
+      id: "long_" + i, name: "Module " + i, version: "1.0", mode: "auto", strategy: "overlay", rules: [],
+    })) } });
+
     await runCase(project, "large-module-filter-reuses-rows-and-refreshes-changes", async page => {
       const list = page.locator(selector("module-detail"));
       await page.waitForFunction(() => document.querySelectorAll(".module-row").length === 120);

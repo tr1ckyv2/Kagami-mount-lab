@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "description": "Regression budgets for tools/webui/perf.mjs. They assume the default fixture longModules=600 and trials=3. Structural checks catch lost culling or rows; timing limits leave wide headroom for slower CI hosts; memory limits catch runaway DOM/heap growth.",
+  "maxima": {
+    "culling.after.moduleListReadyMs": 1500,
+    "culling.after.scrollFrameP50Ms": 40,
+    "culling.after.scrollFrameP95Ms": 80,
+    "culling.after.scrollFrameMaxMs": 200,
+    "culling.after.moduleSearchMs": 1000,
+    "culling.after.moduleSearchMaxFrameMs": 150,
+    "culling.after.moduleSearchRestoreMs": 1500,
+    "culling.after.tabSwitchMedianMs": 60,
+    "culling.after.tabSwitchP95Ms": 120,
+    "culling.after.tabSwitchFrameMedianMs": 80,
+    "culling.after.tabSwitchFrameP95Ms": 200,
+    "culling.after.moduleReturnReadyMs": 1200,
+    "culling.after.visibleModuleRatio": 0.1,
+    "culling.after.heapUsedBytesAtTop": 67108864,
+    "culling.after.heapUsedBytesAfter": 134217728,
+    "culling.after.domNodesAtTop": 50000,
+    "culling.after.domNodesAfter": 150000,
+    "lowMemory.profiles.standard.reportedHeapLimitBytes": 176160768,
+    "lowMemory.profiles.narrow.reportedHeapLimitBytes": 67108864,
+    "lowMemory.profiles.standard.stats.peakHeapRatioMax": 0.75,
+    "lowMemory.profiles.narrow.stats.peakHeapRatioMax": 0.9
+  },
+  "minima": {
+    "culling.after.cullingModuleRatio": 1,
+    "culling.after.skippedModuleRatio": 0.8,
+    "culling.after.rowsAfterRestore": 600,
+    "culling.before.rowsAfterRestore": 600,
+    "culling.after.cullingModuleRows": 600,
+    "lowMemory.profiles.standard.completedTrials": 3,
+    "lowMemory.profiles.narrow.completedTrials": 3,
+    "lowMemory.profiles.standard.stats.rowsAfterRestore": 600,
+    "lowMemory.profiles.narrow.stats.rowsAfterRestore": 600
+  },
+  "equals": {
+    "lowMemory.profiles.standard.completed": true,
+    "lowMemory.profiles.narrow.completed": true
+  }
+}
