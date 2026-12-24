@@ -456,6 +456,10 @@ async function collectSurfaceFlinger({ shellText, packageName }) {
 function computeFrameStats(frameIntervalsMs, refreshRateHz) {
   const refresh = refreshRateHz > 0 ? refreshRateHz : 60;
   const slowThresholdMs = 1500 / refresh;
+  const overallIntervals = (frameIntervalsMs?.overall || []).filter(value => Number.isFinite(value) && value > 0).sort((a, b) => a - b);
+  const medianInterval = overallIntervals.length >= 3 ? overallIntervals[Math.floor(overallIntervals.length / 2)] : null;
+  const observedRefreshHz = medianInterval ? round(1000 / medianInterval) : null;
+  const refreshMismatch = observedRefreshHz !== null && Math.abs(observedRefreshHz - refresh) / refresh > 0.2;
   const sections = {};
   for (const [key, values] of Object.entries(frameIntervalsMs || {})) {
     const finite = (values || []).filter(value => Number.isFinite(value) && value > 0);
@@ -470,7 +474,7 @@ function computeFrameStats(frameIntervalsMs, refreshRateHz) {
       over50MsFrames: finite.filter(value => value > 50).length,
     };
   }
-  return { refreshRateHz: refresh, slowThresholdMs, sections };
+  return { refreshRateHz: refresh, observedRefreshHz, refreshMismatch, slowThresholdMs, sections };
 }
 
 async function runTrial({ mode, trial, adb, run, shellText, packageName, refreshRateHz, rawDir, metadata }) {
@@ -607,13 +611,18 @@ async function runTrial({ mode, trial, adb, run, shellText, packageName, refresh
       warnings.push("No TRIM log line was observed after am send-trim-memory; pressure delivery was not confirmed.");
     }
     if (harnessResult.error) warnings.push(`Harness reported an error: ${harnessResult.error}`);
+    const frameStats = computeFrameStats(harnessResult.frameIntervalsMs,
+      fileLog.state.displayRefreshRate || logcat.state.displayRefreshRate || refreshRateHz);
+    if (frameStats.refreshMismatch) {
+      warnings.push(`Observed rAF cadence is about ${frameStats.observedRefreshHz} Hz while the display mode reports ${frameStats.refreshRateHz} Hz; slow-frame percentages use the display rate and may overstate jank.`);
+    }
 
     return {
       mode,
       trial,
       harnessResult,
       memory: summarizeMemory(samples),
-      frameStats: computeFrameStats(harnessResult.frameIntervalsMs, refreshRateHz),
+      frameStats,
       gfxinfo: parseGfxinfo(gfxSummaryRaw),
       rawFiles: { gfxinfo: `${rawBase}-gfxinfo.txt`, framestats: `${rawBase}-framestats.txt`, surfaceFlinger: `${rawBase}-surfaceflinger.json` },
       surfaceFlinger,

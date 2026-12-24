@@ -178,7 +178,9 @@ test("measure-android.mjs end-to-end with a fake adb device", async () => {
       const rawSurface = JSON.parse(await readFile(path.join(fixture.rawDir, trial.rawFiles.surfaceFlinger), "utf8"));
       assert.equal(rawSurface.layer, surfaceLayer);
 
-      assert.deepEqual(trial.warnings, []);
+      assert.equal(trial.warnings.some(warning => /No TRIM/.test(warning)), false);
+      assert.ok(trial.warnings.some(warning => /Observed rAF cadence/.test(warning)),
+        "the fake 60 Hz frame cadence is reported against its 90 Hz display mode");
     }
 
     // Pressure trims reached the harness; normal mode sent none.

@@ -528,22 +528,41 @@ search restore 398.5 ms, Modules return 427.8 ms, heap at top 3.15 MiB; low
 standard peak 8.12 MiB / ratio 0.056, narrow peak 7.92 MiB / ratio 0.184,
 narrow frame p95 30.3 ms).
 
+### Adaptive module-list mounting and row containment
+
+Large module lists still mount the first 24 rows in the first paint (the
+browser regression expects that first batch), then double the batch on each
+following animation frame up to 128 rows (`ROW_BATCH_MAX`) instead of adding
+24 rows per frame throughout. The batch size resets to 24 on a new row set.
+Row SVG icons are created once per document/name/class as templates and
+cloned with `cloneNode(true)` instead of rebuilding SVG elements and a `<use>`
+node for every row. Culled module rows, mount outcomes and long disclosures
+also declare `contain: layout style` alongside `content-visibility: auto`.
+No blur, colors, motion or observable row behavior changed. The full browser
+suite passed 315/315 scenarios (source and bundle).
+
 ### On-device Android measurement status
 
 The real-device run was completed on 2026-12-24 on a physical OnePlus CPH2653
-(Android 17, WebView 161.0.8219.7); details and limits are in
+(Android 17, WebView 161.0.8219.7) with these changes and a harness refresh
+lock; details and limits are in
 [`android-webview-measurement.md`](android-webview-measurement.md) and the raw
-JSON is `docs/webui-android-results.json`. All six trials (3 normal, 3
-pressure) mounted, restored and retained 600 rows with no harness error.
-Median list ready was 695.9 ms (normal) and 718.7 ms (pressure); median search
-restore 416.5 ms and 419.7 ms; median Modules return ready 412.2 ms and 416.1
-ms. WebView rAF ran at a 60 Hz cadence (p50 16.6 ms, p95 16.7 ms), with 1-3
-frames over 50 ms per trial (max 99.6-132.9 ms) during module list mount.
-Peak PSS summed over the app and WebView renderer was 388.1 MiB median in
-normal mode and 522.8 MiB in pressure mode (final 380.4 and 383.3 MiB); peak
-RSS was 799.6 and 934.2 MiB (final 791.8 and 794.5 MiB). `slowFramePercent`
-is not usable from this run because the display reported 120 Hz while frames
-arrived at 60 Hz, and SurfaceFlinger latency was not available.
+JSON is `docs/webui-android-results.json`. The device held its 90 Hz display
+mode during all six trials and WebView rAF matched it at 11.1 ms (90.09 Hz
+observed), so slow-frame percentages are usable (1.96-6.62%). All six trials
+(3 normal, 3 pressure) mounted, restored and retained 600 rows with no harness
+error. Median list ready was 320.9 ms (normal) and 313.1 ms (pressure); median
+search restore 113.5 ms and 96.1 ms; median Modules return ready 130.0 ms and
+92.8 ms. Median peak PSS summed over the app and WebView renderer was
+349.7 MiB in normal mode and 356.4 MiB in pressure mode (final 345.2 and
+342.9 MiB); peak RSS was 708.8 and 714.5 MiB (final 704.2 and 702.5 MiB).
+SurfaceFlinger latency was not available. The earlier run on the same device
+(commit `234c2f0`) had median list ready 695.9/718.7 ms, search restore
+416.5/419.7 ms, Modules return ready 412.2/416.1 ms and peak PSS
+388.1/522.8 MiB, with a 60 Hz rAF cadence under a reported 120 Hz display
+mode; the 90 Hz cadence and the WebUI changes above both affect the
+difference. The 120 Hz display mode could not be forced again from adb, so
+the 120 Hz path remains unverified.
 
 These Android numbers are separate from the headless Chromium figures above;
 do not compare them as the same hardware profile. The harness and driver live

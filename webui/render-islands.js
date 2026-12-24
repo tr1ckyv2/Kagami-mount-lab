@@ -17,16 +17,27 @@ const rowCopy = ({ id, name, version, badges: b }) => html`<span class="row-copy
 const ROW_CACHE_LIMIT = 256;
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const renderedRows = new WeakMap();
+const iconTemplates = new WeakMap();
 
 function iconNode(doc, name, css = 'icon') {
-  const svg = doc.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('class', css);
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('aria-hidden', 'true');
-  const use = doc.createElementNS(SVG_NS, 'use');
-  use.setAttribute('href', './assets/icons.svg#' + name);
-  svg.append(use);
-  return svg;
+  let templates = iconTemplates.get(doc);
+  if (!templates) {
+    templates = new Map();
+    iconTemplates.set(doc, templates);
+  }
+  const key = name + '|' + css;
+  let template = templates.get(key);
+  if (!template) {
+    template = doc.createElementNS(SVG_NS, 'svg');
+    template.setAttribute('class', css);
+    template.setAttribute('viewBox', '0 0 24 24');
+    template.setAttribute('aria-hidden', 'true');
+    const use = doc.createElementNS(SVG_NS, 'use');
+    use.setAttribute('href', './assets/icons.svg#' + name);
+    template.append(use);
+    templates.set(key, template);
+  }
+  return template.cloneNode(true);
 }
 
 function badgeNode(doc, text, tone = 'muted') {
@@ -113,16 +124,18 @@ function cachedModuleRow(doc, cache, row) {
 }
 
 // Mount ordinary rows in small batches so the visible list paints before
-// the off-screen cards. Every matching row is still mounted for keyboard
-// navigation and native find; no fixed row height is assumed.
+// the off-screen cards, then grow the batch on later display frames to reach
+// the full list in a few refresh cycles. Every matching row is still mounted
+// for keyboard navigation and native find; no fixed row height is assumed.
 const ROW_BATCH = 24;
+const ROW_BATCH_MAX = 128;
 const CACHED_BATCH = 64;
 const lists = new WeakMap();
 
 export function renderModuleList(element, view, { eager = false, onError } = {}) {
   let state = lists.get(element);
   if (!state) {
-    state = { rows: [], visible: 0, next: undefined, heading: undefined, emptyLabel: undefined,
+    state = { rows: [], visible: 0, next: undefined, batch: ROW_BATCH, heading: undefined, emptyLabel: undefined,
       cache: new Map(), useCache: true, headingEl: null, listEl: null, emptyEl: null };
     lists.set(element, state);
   }
@@ -132,6 +145,7 @@ export function renderModuleList(element, view, { eager = false, onError } = {})
       view.rows.length === state.rows.length && view.rows.every((row, i) => sameRow(row, state.rows[i]))) return;
   if (state.next !== undefined) cancelAnimationFrame(state.next);
   state.next = undefined;
+  state.batch = ROW_BATCH;
   if (!view.rows) {
     state.rows = [];
     state.heading = undefined;
@@ -160,6 +174,7 @@ export function renderModuleList(element, view, { eager = false, onError } = {})
   state.rows = rows;
   state.heading = view.heading;
   state.emptyLabel = view.emptyLabel;
+  state.batch = ROW_BATCH;
   state.visible = eager ? rows.length : Math.min(rows.length, Math.max(ROW_BATCH, prefix, focused + 1));
   const doc = element.ownerDocument;
   // Once the list outgrows the cache or has ambiguous keys, stay lightweight.
@@ -252,7 +267,9 @@ export function renderModuleList(element, view, { eager = false, onError } = {})
         while (cachedEnd < end && sameRow(state.cache.get(rows[cachedEnd].id)?.row, rows[cachedEnd])) cachedEnd++;
       }
       const start = state.visible;
-      state.visible = Math.min(rows.length, Math.max(cachedEnd, start + ROW_BATCH));
+      const batch = Math.min(ROW_BATCH_MAX, state.batch);
+      state.visible = Math.min(rows.length, Math.max(cachedEnd, start + batch));
+      state.batch = Math.min(ROW_BATCH_MAX, batch * 2);
       appendBatch(start);
       if (state.visible < rows.length) state.next = requestAnimationFrame(fill);
       else list.setAttribute('aria-busy', 'false');

@@ -3,8 +3,10 @@ package com.kagami.webui.perf;
 
 import android.app.Activity;
 import android.content.res.AssetManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
+import android.view.Display;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.webkit.ConsoleMessage;
@@ -44,6 +46,7 @@ public class MainActivity extends Activity {
     private Thread serverThread;
     private WebView webView;
     private File eventLogFile;
+    private float targetRefreshRate = 0f;
 
     private synchronized void appendEventLog(String line) {
         if (eventLogFile == null) return;
@@ -64,6 +67,22 @@ public class MainActivity extends Activity {
         eventLogFile = new File(externalDir != null ? externalDir : getFilesDir(), "events.log");
         //noinspection ResultOfMethodCallIgnored
         eventLogFile.delete();
+        // Ask the window for the display's current mode and refresh rate so the
+        // WebView follows the active screen refresh rate.
+        Display display = Build.VERSION.SDK_INT >= 30 ? getDisplay() : getWindowManager().getDefaultDisplay();
+        targetRefreshRate = 0f;
+        if (display != null) {
+            Display.Mode mode = display.getMode();
+            targetRefreshRate = mode.getRefreshRate();
+            WindowManager.LayoutParams attributes = getWindow().getAttributes();
+            attributes.preferredDisplayModeId = mode.getModeId();
+            attributes.preferredRefreshRate = mode.getRefreshRate();
+            getWindow().setAttributes(attributes);
+            String displayLine = "DISPLAY mode=" + mode.getModeId() + " refreshRate=" + mode.getRefreshRate()
+                    + " size=" + mode.getPhysicalWidth() + "x" + mode.getPhysicalHeight();
+            Log.i(TAG, displayLine);
+            appendEventLog(displayLine);
+        }
         try {
             server = new ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"));
             startAssetServer();
@@ -95,6 +114,12 @@ public class MainActivity extends Activity {
             webView.loadUrl(url);
             setContentView(webView, new ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            // setRequestedFrameRate only takes effect after the view is attached.
+            webView.post(() -> {
+                if (Build.VERSION.SDK_INT >= 31 && targetRefreshRate > 0f && webView != null) {
+                    webView.setRequestedFrameRate(targetRefreshRate);
+                }
+            });
         } catch (Exception error) {
             Log.e(TAG, "FATAL " + error, error);
             finish();

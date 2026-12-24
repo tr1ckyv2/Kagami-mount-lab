@@ -5,7 +5,7 @@
 export const perfTag = "KAGAMI_ANDROID_PERF";
 
 export function createTrialLog(marker) {
-  const state = { events: [], resultText: null, trims: [], lines: [], error: null };
+  const state = { events: [], resultText: null, trims: [], lines: [], error: null, displayRefreshRate: null };
   const chunks = new Map();
   let started = false;
   let total;
@@ -38,6 +38,8 @@ export function createTrialLog(marker) {
       state.resultText = line;
       return;
     }
+    const display = line.match(/^DISPLAY mode=\d+ refreshRate=([\d.]+)/);
+    if (display) state.displayRefreshRate = Number(display[1]);
     const trim = line.match(/^TRIM (\d+)/);
     if (trim) state.trims.push(Number(trim[1]));
     const event = line.match(/^EVENT (\S+)(?: (.*))?$/);

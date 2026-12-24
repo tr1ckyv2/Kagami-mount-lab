@@ -402,6 +402,7 @@ body { isolation: isolate; background-color: var(--sky); }
 /* Keep off-screen content in the DOM for search, accessibility and focus. */
 #module-results .module-row, .mount-outcome, .rule-details:has(> :nth-child(25)) > .disclosure {
   content-visibility: auto;
+  contain: layout style;
   contain-intrinsic-block-size: auto 100px;
 }
 .log-lines {

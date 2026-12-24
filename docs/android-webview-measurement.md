@@ -27,9 +27,12 @@ recorded on 2026-12-24 in `docs/webui-android-results.json`; see
 RSS/PSS from `meminfo` is process memory, including app and WebView renderer
 memory. It is not comparable to the Chromium JS heap numbers in
 `webui-performance-results.json`. A slow frame is defined as an interval over
-1.5 times the display refresh period (25 ms at 60 Hz), and the 50 ms count is
-also stored; raw intervals remain in the JSON so another threshold can be
-computed later.
+1.5 times the display refresh period (16.7 ms at 90 Hz, 25 ms at 60 Hz), and
+the 50 ms count is also stored; raw intervals remain in the JSON so another
+threshold can be computed later. `frameStats` also records the observed rAF
+cadence (`observedRefreshHz`) and sets `refreshMismatch` when it differs from
+the display-mode rate by more than 20%; the driver adds a warning in that case
+because slow-frame percentages would overstate jank.
 
 ## Prerequisites
 
@@ -184,6 +187,13 @@ What one trial does:
    A unique marker written with `adb shell log` separates each trial from
    earlier records under the same tag. This preserves the device log buffers.
 2. Launches `MainActivity` with `modules=600` and `pressureWaitMs=3000`.
+   On start the harness reads the display's active mode, locks the Activity
+   window to that mode (`preferredDisplayModeId`, `preferredRefreshRate`),
+   logs a `DISPLAY mode=... refreshRate=... size=...` line to logcat and
+   `events.log`, and on API 31+ calls `webView.setRequestedFrameRate` after
+   the view is attached. The trial log parser turns that line into
+   `displayRefreshRate`, which the driver uses as the frameStats refresh rate
+   before falling back to startup metadata.
 3. Samples `dumpsys meminfo` for the main process and newly appeared
    `sandboxed_process`/WebView renderer processes at about 300 ms intervals,
    rediscovering renderers during sampling (shared `webview_zygote` processes
@@ -236,6 +246,9 @@ calculation uses the 60 Hz fallback.
 - Report frame p50/p95/p99/max and the slow-frame share from `frameStats`. Check
   `surfaceFlinger.available` and `gfxinfo.available` before quoting those
   numbers; if the raw files are empty or the layer was not matched, say so.
+  Check `frameStats.refreshMismatch` and warnings: if the observed rAF cadence
+  is far below the display-mode rate, quote the raw intervals instead of
+  `slowFramePercent`.
 - In `pressure` mode require a `TRIM` log line and `trims` in the JSON; if the
   script warns that trim was not observed, do not call it a low-memory result.
 - Keep the Android results separate from `docs/webui-performance-results.json`
@@ -246,56 +259,75 @@ calculation uses the 60 Hz fallback.
 
 ## Current status
 
-Real-device run on 2026-12-24: OnePlus CPH2653 (OP5D55L1), Android 17,
-build `CP2A.260605.016`, WebView `com.google.android.webview 161.0.8219.7`,
-1080x2376 screen at override density 480, battery 100% at 31.0 C, stay-awake
-on, animations at default scales. The display reported an active mode of
-120 Hz, but WebView `requestAnimationFrame` ran at a 16.6 ms (60 Hz) cadence.
-Three fresh-process trials per mode (`normal`, `pressure`) all passed: 600
-rows mounted at the top, 600 rows restored after search, 600 rows after the
-tab rounds, and no `harnessResult.error`. Raw files are in
+Real-device run on 2026-12-24 (after the adaptive list batching, icon-template
+and containment changes, and the harness refresh-mode lock): OnePlus CPH2653
+(OP5D55L1), Android 17, build `CP2A.260605.016`, WebView
+`com.google.android.webview 161.0.8219.7`, 1080x2376 screen at override
+density 480, battery 100% at 32.9 C, stay-awake on, animations at default
+scales. The display's active mode was mode 6 at 90 Hz (1080x2376), and WebView
+`requestAnimationFrame` ran at the matching 11.1 ms (90 Hz) cadence in all six
+trials: `observedRefreshHz` was 90.09 and `refreshMismatch` was false. Three
+fresh-process trials per mode (`normal`, `pressure`) all passed: 600 rows
+mounted at the top, 600 rows restored after search, 600 rows after the tab
+rounds, and no `harnessResult.error`. Raw files are in
 `build/webui-android-raw/` (ignored); the JSON is
 `docs/webui-android-results.json`.
 
 | Metric (min / median / max) | normal | pressure |
 | --- | --- | --- |
-| List ready, ms | 652.5 / 695.9 / 714.8 | 649.4 / 718.7 / 719.5 |
-| Search, 16 inputs, ms | 265.1 / 265.4 / 265.7 | 265.1 / 265.2 / 265.5 |
-| Search restore, ms | 407.7 / 416.5 / 421.3 | 413.1 / 419.7 / 421.6 |
-| Tab switch median, ms | 2.9 / 3.2 / 3.4 | 3.4 / 3.6 / 3.8 |
-| Modules return ready, ms | 411.8 / 412.2 / 413.8 | 415.3 / 416.1 / 416.3 |
-| rAF frame p99, ms | 23.9 / 25 / 33.3 | 25.2 / 33.2 / 33.2 |
-| rAF frame max, ms | 99.7 / 132.7 / 132.8 | 99.6 / 132.8 / 132.9 |
-| Frames over 50 ms per trial | 1 / 2 / 3 | 2 / 3 / 3 |
-| Peak PSS, MiB | 327.6 / 388.1 / 578.0 | 434.8 / 522.8 / 593.9 |
-| Final PSS, MiB | 319.8 / 380.4 / 386.4 | 382.8 / 383.3 / 385.7 |
-| Peak RSS, MiB | 739.3 / 799.6 / 989.7 | 846.1 / 934.2 / 1005.6 |
-| Final RSS, MiB | 731.4 / 791.8 / 797.8 | 794.4 / 794.5 / 797.2 |
-| gfxinfo frames (HWUI) | 220 / 220 / 220 | 219 / 220 / 221 |
-| gfxinfo janky, % | 2.73 / 2.73 / 3.64 | 3.64 / 3.65 / 4.07 |
+| List ready, ms | 320.2 / 320.9 / 341.3 | 304.9 / 313.1 / 313.2 |
+| Search, 16 inputs, ms | 187.7 / 193.7 / 195.0 | 187.5 / 187.8 / 194.2 |
+| Search restore, ms | 107.0 / 113.5 / 115.5 | 84.0 / 96.1 / 115.6 |
+| Tab switch median, ms | 2.6 / 4.8 / 5.1 | 2.6 / 2.6 / 4.8 |
+| Modules return ready, ms | 86.4 / 130.0 / 133.6 | 86.8 / 92.8 / 127.3 |
+| Scroll frame p50 / p95, ms | 11.1 / 11.2 | 11.1 / 11.2 |
+| Overall rAF p99, ms | 24.7 / 33.2 / 44.3 | 22.2 / 22.2 / 33.2 |
+| Overall rAF frame max, ms | 132.8 / 143.9 / 143.9 | 121.7 / 121.8 / 143.9 |
+| Slow frames (>16.7 ms), % | 1.96 / 6.49 / 6.62 | 2.21 / 2.46 / 6.27 |
+| Frames over 50 ms per trial | 3 / 3 / 4 | 2 / 2 / 3 |
+| Peak PSS, MiB | 344.9 / 349.7 / 368.6 | 347.1 / 356.4 / 368.0 |
+| Final PSS, MiB | 338.7 / 345.2 / 351.1 | 333.3 / 342.9 / 346.1 |
+| Peak RSS, MiB | 704.1 / 708.8 / 727.1 | 706.7 / 714.5 / 725.6 |
+| Final RSS, MiB | 698.0 / 704.2 / 710.4 | 692.5 / 702.5 / 705.5 |
+| gfxinfo frames (HWUI) | 130 / 137 / 138 | 130 / 132 / 132 |
+| gfxinfo janky, % | 5.80 / 6.57 / 10.00 | 7.58 / 9.09 / 10.00 |
 
-- Every trial used 10 `dumpsys meminfo` samples at about 300 ms and sums the
+- Every trial used 8-9 `dumpsys meminfo` samples at about 300 ms and sums the
   harness main process plus its WebView renderer. Peak PSS/RSS occurs while
   the 600-row module list mounts; final samples are taken after the tab rounds.
-- rAF p50 16.6 ms and p95 16.7 ms in every trial; no `longtask` entries were
-  observed. The 1-3 frames over 50 ms per trial (max 99.6-132.9 ms) fall in the
-  module-list-ready section.
-- `slowFramePercent` is 100% in this run because the driver used the display's
-  reported 120 Hz (12.5 ms threshold) while WebView delivered frames at 60 Hz.
-  Do not quote `slowFramePercent` from this run; use the percentiles and the
-  over-50 ms counts.
-- `gfxinfo` is best-effort HWUI evidence: about 220 frames per trial, p50
-  9-11 ms, p95 18-29 ms, p99 105-150 ms. `surfaceFlinger.available` is false
+- rAF p50 11.1 ms and p95 11.2 ms in scroll and search; no `longtask` entries
+  were observed. The 2-4 frames over 50 ms per trial (max 121.7-143.9 ms) fall
+  in the module-list-ready section. `slowFramePercent` is usable in this run:
+  the 90 Hz display mode matches the 90.09 Hz observed cadence, the slow
+  threshold is 16.7 ms, and 1.96-6.62% of recorded frames exceed it.
+- Compared with the earlier run on the same device before these changes
+  (commit `234c2f0`, display mode reported 120 Hz while rAF ran at 60 Hz),
+  median list ready fell from 695.9 to 320.9 ms (normal) and 718.7 to 313.1 ms
+  (pressure); search restore from 416.5 to 113.5 ms and 419.7 to 96.1 ms;
+  Modules return ready from 412.2 to 130.0 ms and 416.1 to 92.8 ms. Median
+  peak PSS fell from 388.1 to 349.7 MiB (normal) and from 522.8 to 356.4 MiB
+  (pressure). The WebUI changes (adaptive row batches from 24 up to 128 rows
+  per frame, cloned SVG icon templates, `contain: layout style` on culled
+  rows) drive the list/restore gain; the 90 Hz cadence also shortens
+  frame-bound search timing, so compare the two runs with that in mind.
+- `gfxinfo` is best-effort HWUI evidence: 130-138 frames per trial, p50
+  8-10 ms, p95 29-40 ms, p99 129-150 ms. `surfaceFlinger.available` is false
   (the layer list matched an activity record name, answered no latency rows),
   so no SurfaceFlinger presentation numbers are reported.
 - In `pressure` trials `RUNNING_LOW` was delivered (TRIM 10 in all three).
   `COMPLETE` was rejected by ActivityManager on Android 17 with "Unable to set
   a background trim level on a foreground process", so these are low-memory
   trim results, not COMPLETE-trim results.
+- Refresh-lock limit: during this run the device held display mode 6 (90 Hz),
+  and `cmd display`/`settings` attempts to force 120 Hz from adb did not
+  switch the panel, so the 120 Hz mode path (mode 4) was not re-tested with
+  `setRequestedFrameRate`. Earlier, before that call was added, the harness
+  saw mode 4 at 120 Hz while rAF stayed at 60 Hz; that mismatch now produces
+  a `refreshMismatch` warning instead of a misleading 100% slow-frame share.
 - The harness page logic also passed the headless Chromium sanity check with
   the 600-module fixture: 600 rows mounted, 585 rows skipped by
   `content-visibility` at the top, 16 search inputs, 600 rows restored and 18
-  tab switches.
+  tab switches. The full browser suite passed 315/315 scenarios.
 
 Earlier this host had no online device and `emulator -accel-check` exited 6
 because no Android Emulator hypervisor driver was active; the physical device
