@@ -8,6 +8,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.util.Log;
 import android.view.Display;
 import android.view.ViewGroup;
@@ -60,6 +61,9 @@ public class MainActivity extends Activity {
     private static final String MODULE_WEBROOT = "/data/adb/modules/kagami_mount_lab/webroot";
     private static final String ORIGIN = "http://127.0.0.1";
     private static final String INDEX_URL = ORIGIN + "/index.html";
+    private static final String SPLASH_PATH = "/__kagami_splash__.html";
+    private static final long SPLASH_MIN_VISIBLE_MS = 1000L;
+    private static final String K_LOGO_SVG = "<svg class=\"brand\" viewBox=\"0 0 380 420\" aria-hidden=\"true\"><rect x=\"20\" y=\"14\" width=\"116\" height=\"394\" rx=\"28\" fill=\"currentColor\"/><path fill=\"currentColor\" d=\"M 20 302 C 46 250 106 184 168 114 C 192 86 220 52 240 30 C 248 21 257 14 270 14 L 342 14 C 358 14 371 24 370 41 C 369 58 356 76 340 92 C 292 138 228 170 170 199 C 112 228 62 261 22 298 Z\"/><path fill=\"currentColor\" d=\"M 70 190 L 185 198 L 340 348 C 358 363 368 374 368 386 C 368 398 356 408 342 408 L 268 408 C 250 408 236 400 226 388 L 80 228 Z\"/></svg>";
     private static final String OLD_MIGRATION_PATH = "/__kagami_old_storage__.html";
     private static final String NEW_MIGRATION_PATH = "/__kagami_migrate_storage__.html";
     private static final String MIGRATION_MARKER = "webui-origin-migrated-v1";
@@ -76,6 +80,8 @@ public class MainActivity extends Activity {
     private float targetRefreshRate = 0f;
     private boolean loading = false;
     private boolean loaded = false;
+    private boolean indexPending = false;
+    private long splashShownAt = 0L;
     private final Map<String, byte[]> assets = new ConcurrentHashMap<>();
 
     private boolean migrating = false;
@@ -101,7 +107,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         lockDisplayMode();
-        Log.i(TAG, "VIEWER version=3");
+        Log.i(TAG, "VIEWER version=4");
         webView = new WebView(this);
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -129,6 +135,9 @@ public class MainActivity extends Activity {
                 if (!"127.0.0.1".equals(uri.getHost())) return super.shouldInterceptRequest(view, request);
                 String path = uri.getPath();
                 if (path == null || path.isEmpty()) path = "/";
+                if (SPLASH_PATH.equals(path)) {
+                    return textResponse("text/html; charset=utf-8", 200, splashPage(null).getBytes(StandardCharsets.UTF_8));
+                }
                 if (OLD_MIGRATION_PATH.equals(path)) {
                     return textResponse("text/html; charset=utf-8", 200, oldMigrationHtml().getBytes(StandardCharsets.UTF_8));
                 }
@@ -156,10 +165,8 @@ public class MainActivity extends Activity {
         webView.addJavascriptInterface(new StorageBridge(), "kagamiStore");
         setContentView(webView, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        webView.loadDataWithBaseURL(null,
-                "<!doctype html><meta charset=\"utf-8\"><style>html,body{height:100%;margin:0;background:#fff;color:#111;"
-                        + "font:16px sans-serif;display:grid;place-items:center}</style><body>Starting Kagami WebUI…</body>",
-                "text/html", "utf-8", null);
+        splashShownAt = SystemClock.uptimeMillis();
+        webView.loadUrl(ORIGIN + SPLASH_PATH);
         // setRequestedFrameRate only takes effect after the view is attached.
         webView.post(() -> {
             if (Build.VERSION.SDK_INT >= 31 && targetRefreshRate > 0f && webView != null) {
@@ -359,7 +366,16 @@ public class MainActivity extends Activity {
     }
 
     private void loadIndex() {
-        if (webView == null) return;
+        if (webView == null || indexPending) return;
+        long elapsed = SystemClock.uptimeMillis() - splashShownAt;
+        if (elapsed < SPLASH_MIN_VISIBLE_MS) {
+            indexPending = true;
+            webView.postDelayed(() -> {
+                indexPending = false;
+                loadIndex();
+            }, SPLASH_MIN_VISIBLE_MS - elapsed);
+            return;
+        }
         Log.i(TAG, "START " + INDEX_URL + " files=" + assets.size());
         webView.loadUrl(INDEX_URL);
     }
@@ -431,14 +447,29 @@ public class MainActivity extends Activity {
         }
     }
 
-    private static String migrationPage(String message, String script) {
-        return "<!doctype html><meta charset=\"utf-8\"><style>html,body{height:100%;margin:0;background:#fff;color:#111;"
-                + "font:16px sans-serif;display:grid;place-items:center}body::after{content:'" + message + "'}"
-                + "</style><script>" + script + "</script>";
+    private static String splashPage(String script) {
+        return "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+                + "<style>"
+                + ":root{color-scheme:light dark;--bg:#f6f8fc;--fg:#181e2b}"
+                + ":root[data-theme=dark]{color-scheme:dark;--bg:#101520;--fg:#dee4ef}"
+                + "html,body{height:100%;margin:0;background:var(--bg);color:var(--fg)}"
+                + "body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;font:13px/1.4 system-ui,sans-serif}"
+                + ".brand{display:block;width:88px;height:88px}"
+                + ".credit{font-size:13px;font-weight:500;letter-spacing:.03em;opacity:.78}"
+                + "</style>"
+                + "<script>"
+                + "try{var t=localStorage.getItem('kagami_static_theme')||'system';"
+                + "if(t==='system')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';"
+                + "if(t==='dark')document.documentElement.dataset.theme='dark';}catch(e){}"
+                + "</script></head><body>"
+                + K_LOGO_SVG
+                + "<div class=\"credit\">tr1ckyv2</div>"
+                + (script == null ? "" : "<script>" + script + "</script>")
+                + "</body></html>";
     }
 
     private static String oldMigrationHtml() {
-        return migrationPage("Migrating Kagami WebUI settings…",
+        return splashPage(
                 "(async function(){"
                 + "var local={};"
                 + "try{for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k!==null)local[k]=localStorage.getItem(k);}}catch(e){}"
@@ -476,7 +507,7 @@ public class MainActivity extends Activity {
     }
 
     private static String newMigrationHtml() {
-        return migrationPage("Starting Kagami WebUI…",
+        return splashPage(
                 "(async function(){"
                 + "function finish(ok){try{window.kagamiStore.finished(ok?1:0);}catch(e){}}"
                 + "try{"

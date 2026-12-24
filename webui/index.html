@@ -10,6 +10,49 @@
     <meta name="color-scheme" content="light dark">
     <link rel="icon" type="image/svg+xml" href="./icon.svg">
     <title>Kagami Mount Lab</title>
+    <script>
+      (function () {
+        var host = location.hostname;
+        if (!/^https?:$/.test(location.protocol) || host === '127.0.0.1' || host === 'localhost' || !window.ksu) return;
+        // Root manager WebUI launchers load webroot/index.html; open the native viewer instead.
+        document.documentElement.style.visibility = 'hidden';
+        var finished = false, output = '';
+        var timer = setTimeout(function () { finish(1, 'Kagami WebUI did not open in time.'); }, 30000);
+        function finish(code, message) {
+          if (finished) return;
+          finished = true;
+          clearTimeout(timer);
+          delete window.__kagamiLaunch;
+          if (window.__kagamiLaunchCb) delete window.__kagamiLaunchCb;
+          if (code === 0 && typeof ksu.exit === 'function') {
+            try { ksu.exit(); return; } catch (error) {}
+          }
+          document.documentElement.style.visibility = '';
+          if (code !== 0) {
+            try { if (typeof ksu.toast === 'function') ksu.toast(String(message || '').trim() || 'Kagami WebUI could not open.'); } catch (error) {}
+          }
+        }
+        var command = '/system/bin/sh /data/adb/modules/kagami_mount_lab/action.sh';
+        if (typeof ksu.spawn === 'function') {
+          window.__kagamiLaunch = {
+            stdout: { emit: function (event, line) { if (event === 'data') output += String(line == null ? '' : line) + '\n'; } },
+            stderr: { emit: function (event, line) { if (event === 'data') output += String(line == null ? '' : line) + '\n'; } },
+            emit: function (event, value) {
+              if (event === 'exit') finish(Number(value), output);
+              else if (event === 'error') finish(value && value.exitCode != null ? Number(value.exitCode) : 1, (value && value.message) || output);
+            }
+          };
+          try {
+            ksu.spawn(command, '[]', '{}', '(window.__kagamiLaunch || {emit:function(){},stdout:{emit:function(){}},stderr:{emit:function(){}}})');
+          } catch (error) { finish(1, String(error)); }
+        } else if (typeof ksu.exec === 'function') {
+          window.__kagamiLaunchCb = function (code, stdout, stderr) { finish(Number(code), (stdout || '') + '\n' + (stderr || '')); };
+          try { ksu.exec(command, '{}', '__kagamiLaunchCb'); } catch (error) { finish(1, String(error)); }
+        } else {
+          finish(1, 'The root command bridge is unavailable.');
+        }
+      })();
+    </script>
     <link rel="stylesheet" href="./styles.css">
     <script type="module" src="./index.js"></script>
   </head>

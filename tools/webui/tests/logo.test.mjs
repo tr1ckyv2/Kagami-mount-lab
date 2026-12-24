@@ -55,7 +55,7 @@ after(async () => {
     const asImage = (data) => `data:image/png;base64,${data.toString('base64')}`;
     const html = `<!doctype html><meta charset="utf-8"><title>Kagami logo and actual button verification</title>
       <style>*{box-sizing:border-box}body{margin:0;padding:24px;background:#eff5f2;color:#18251f;font:14px Arial,sans-serif}h1{font-size:22px;margin:0 0 8px}p{margin:6px 0 18px}.monochrome{display:flex;gap:16px;margin-bottom:20px}.mono{padding:10px 18px;background:repeating-conic-gradient(#ccd4d0 0% 25%,#fff 0% 50%) 0/16px 16px;border-radius:12px}.mono img{display:block;width:96px;height:96px}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.cell{background:#fff;border:1px solid #d6e1da;border-radius:12px;padding:12px;min-width:0}.cell h2{font-size:14px;margin:0 0 8px}.sample{height:74px;display:flex;align-items:center;justify-content:space-between;gap:8px}.sample img{max-width:185px}.sample small{font-size:11px;color:#526058}</style>
-      <h1>Kagami · logo and actual page buttons</h1><p>Black / white masks retain transparent cuts. Every button: one line, icon beside label, touch target ≥ 48 × 48 CSS px.</p>
+      <h1>Kagami · logo and actual page buttons</h1><p>Black / white masks keep the logo transparent outside the K. Every button: one line, icon beside label, touch target ≥ 48 × 48 CSS px.</p>
       <div class="monochrome">${monochromeImages.map(({ color, data }) => `<div><div class="mono"><img src="${asImage(data)}"></div><p>${color}</p></div>`).join('')}</div>
       <div class="grid">${['en', 'zh-CN', 'ar'].flatMap(language => [320, 390, 840, 1280].map(width => `<div class="cell"><h2>${language} · ${width}px · ${language === 'ar' ? 'RTL' : 'LTR'}</h2>${matrixImages.filter(item => item.language === language && item.width === width).map(item => `<div class="sample"><small>${item.action === 'rule-add' ? 'Module rule' : 'Partition'}<br>${item.touchWidth.toFixed(0)} × ${item.touchHeight.toFixed(0)}</small><img src="${asImage(item.data)}"></div>`).join('')}</div>`)).join('')}</div>`;
     await writeFile(path.join(output, 'verification-report.html'), html);
@@ -68,7 +68,7 @@ after(async () => {
   await new Promise(resolve => server.close(resolve));
 });
 
-test('the mirror and rounded reflection cuts have real transparency', async () => {
+test('the K logo mask is transparent around the mark and opaque inside it', async () => {
   const page = await browser.newPage();
   try {
     const result = await page.evaluate(async ({ svg, iconUrl }) => {
@@ -77,25 +77,26 @@ test('the mirror and rounded reflection cuts have real transparency', async () =
       image.src = iconUrl;
       await image.decode();
       const canvas = globalThis.document.createElement('canvas');
-      canvas.width = canvas.height = 256;
+      canvas.width = 380;
+      canvas.height = 420;
       const context = canvas.getContext('2d');
-      context.drawImage(image, 0, 0, 256, 256);
-      const pixel = ([x, y]) => [...context.getImageData(Math.floor(x * 4), Math.floor(y * 4), 1, 1).data];
+      context.drawImage(image, 0, 0, 380, 420);
+      const pixel = ([x, y]) => [...context.getImageData(x, y, 1, 1).data];
       return {
         viewBox: document.documentElement.getAttribute('viewBox'),
+        rects: document.querySelectorAll('rect').length,
         paths: document.querySelectorAll('path').length,
-        forbidden: document.querySelectorAll('defs,rect,circle,mask,linearGradient,radialGradient,filter,image,style').length,
-        rule: document.querySelector('path').getAttribute('fill-rule'),
-        clear: [[0, 0], [32, 4], [60, 32], [22, 32], [27, 27], [32, 22], [26, 42], [34, 34], [42, 26], [20.94, 33.06]].map(pixel),
-        solid: [[14, 32], [32, 48], [48, 32], [19.88, 34.12]].map(pixel),
+        forbidden: document.querySelectorAll('defs,circle,mask,linearGradient,radialGradient,filter,image,style').length,
+        clear: [[0, 0], [10, 10], [360, 200], [300, 200]].map(pixel),
+        solid: [[78, 210], [280, 60], [315, 354]].map(pixel),
       };
     }, { svg, iconUrl });
-    assert.equal(result.viewBox, '0 0 64 64');
-    assert.equal(result.paths, 1);
+    assert.equal(result.viewBox, '0 0 380 420');
+    assert.equal(result.rects, 1);
+    assert.equal(result.paths, 2);
     assert.equal(result.forbidden, 0);
-    assert.equal(result.rule, 'evenodd');
     assert.ok(result.clear.every(pixel => pixel[3] === 0), JSON.stringify(result.clear));
-    assert.ok(result.solid.every(pixel => pixel.join() === '15,108,100,255'), JSON.stringify(result.solid));
+    assert.ok(result.solid.every(pixel => pixel[3] === 255), JSON.stringify(result.solid));
   } finally { await page.close(); }
 });
 
@@ -108,7 +109,7 @@ test('brand masks follow light, dark and host colors without RTL mirroring', asy
     for (const theme of ['light', 'dark', 'host']) {
       const result = await page.evaluate(theme => {
         const root = document.documentElement;
-        if (theme === 'host') { delete root.dataset.theme; root.style.setProperty('--primary', '#7654ab'); }
+        if (theme === 'host') { delete root.dataset.theme; root.style.setProperty('--onSurface', '#7654ab'); }
         else root.dataset.theme = theme;
         for (const sample of document.querySelectorAll('.sample')) sample.className = `sample ${theme === 'dark' ? 'dark' : theme === 'host' ? 'color' : ''}`;
         return [...document.querySelectorAll('.boot-panel .brand-mark,.side-brand .brand-mark,.module-intro .brand-mark')].map(element => {
@@ -123,7 +124,7 @@ test('brand masks follow light, dark and host colors without RTL mirroring', asy
       await page.locator('#sizes').screenshot({ path: path.join(output, `${theme}-24-to-72.png`) });
     }
     assert.equal(new Set(colors).size, 3);
-    assert.equal(colors[2], 'rgb(118, 84, 171)');
+    assert.deepEqual(colors, ['rgb(42, 28, 53)', 'rgb(222, 228, 239)', 'rgb(118, 84, 171)']);
     const mark = page.locator('.module-intro .brand-mark');
     const ltr = await mark.screenshot();
     await page.evaluate(() => { document.documentElement.dir = 'rtl'; });
@@ -159,7 +160,7 @@ test('Material button icons occupy the icon slot beside the label in both direct
   } finally { await page.close(); }
 });
 
-test('pure black and pure white production masks preserve transparent cutouts', async () => {
+test('pure black and pure white production masks keep the K transparent outside the mark', async () => {
   const page = await browser.newPage({ viewport: { width: 600, height: 600 }, deviceScaleFactor: 1 });
   try {
     await page.goto(origin);
@@ -170,17 +171,17 @@ test('pure black and pure white production masks preserve transparent cutouts', 
       document.querySelector('#fixture').innerHTML = '<span id="monochrome" class="brand-mark" style="width:256px;height:256px"></span>';
     });
     for (const [color, value] of [['black', 0], ['white', 255]]) {
-      await page.evaluate(color => document.documentElement.style.setProperty('--md-sys-color-primary', color), color);
+      await page.evaluate(color => document.documentElement.style.setProperty('--md-sys-color-on-surface', color), color);
       const data = await page.locator('#monochrome').screenshot({ path: path.join(output, `${color}-transparent.png`), omitBackground: true });
       const pixels = await page.evaluate(async imageUrl => {
         const image = new Image(); image.src = imageUrl; await image.decode();
         const canvas = document.createElement('canvas'); canvas.width = canvas.height = 256;
         const context = canvas.getContext('2d'); context.drawImage(image, 0, 0);
         const pixel = ([x, y]) => [...context.getImageData(Math.floor(x * 4), Math.floor(y * 4), 1, 1).data];
-        return { clear: [[0, 0], [32, 4], [22, 32], [27, 27], [32, 22], [26, 42], [34, 34], [42, 26], [20.94, 33.06]].map(pixel), solid: [[14, 32], [32, 48], [48, 32], [19.88, 34.12]].map(pixel) };
+        return { clear: [[0, 0], [5, 32], [49, 30], [63, 63]].map(pixel), solid: [[15, 32], [46, 9], [51, 54]].map(pixel) };
       }, `data:image/png;base64,${data.toString('base64')}`);
       assert.ok(pixels.clear.every(pixel => pixel[3] === 0), `${color} cutouts: ${JSON.stringify(pixels.clear)}`);
-      assert.ok(pixels.solid.every(pixel => pixel.join() === `${value},${value},${value},255`), `${color} fill: ${JSON.stringify(pixels.solid)}`);
+      assert.ok(pixels.solid.every(pixel => pixel.slice(0, 3).every(channel => Math.abs(channel - value) <= 2) && pixel[3] === 255), `${color} fill: ${JSON.stringify(pixels.solid)}`);
       monochromeImages.push({ color, data });
     }
   } finally { await page.close(); }

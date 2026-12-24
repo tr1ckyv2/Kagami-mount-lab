@@ -17,7 +17,7 @@ h1,h2,h3,p { margin: 0; }
 code,pre { font-family: ui-monospace,'Roboto Mono','Cascadia Code',monospace; }
 code { font-size: 12px; overflow-wrap: anywhere; }
 .icon { display: block; width: 24px; height: 24px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.brand-mark { display: block; width: 48px; height: 48px; flex: 0 0 auto; background-color: var(--md-sys-color-primary); -webkit-mask: url('./icon.svg') center / contain no-repeat; mask: url('./icon.svg') center / contain no-repeat; }
+.brand-mark { display: block; width: 48px; height: 48px; flex: 0 0 auto; background-color: var(--md-sys-color-on-surface); -webkit-mask: url('./icon.svg') center / contain no-repeat; mask: url('./icon.svg') center / contain no-repeat; }
 md-icon-button,.icon-button { display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; flex: 0 0 48px; border-radius: 50%; background: transparent; --md-icon-button-state-layer-width: 48px; --md-icon-button-state-layer-height: 48px; --md-icon-button-icon-color: var(--md-sys-color-on-surface-variant); }
 md-filled-button,md-filled-tonal-button,md-text-button { min-height: 48px; --md-filled-button-container-height: 48px; --md-filled-tonal-button-container-height: 48px; --md-text-button-container-height: 48px; max-width: 100%; }
 md-filled-button .icon,md-filled-tonal-button .icon,md-text-button .icon { width: 18px; height: 18px; }
