@@ -1,0 +1,49 @@
+name: WebUI performance
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kagami-webui-perf-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  webui-perf:
+    name: WebUI performance budgets
+    runs-on: self-hosted
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: tools/webui/package-lock.json
+      - name: Install WebUI dependencies
+        working-directory: tools/webui
+        run: npm ci --include=dev --no-audit --no-fund
+      - name: Restore Playwright browser cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('tools/webui/package-lock.json') }}
+          restore-keys: |
+            playwright-${{ runner.os }}-
+      - name: Install test browser
+        working-directory: tools/webui
+        run: npx --no-install playwright-core install chromium
+      - name: Check WebUI performance budgets
+        working-directory: tools/webui
+        run: |
+          mkdir -p build
+          npm run perf:check -- --trials 3 --output build/webui-perf-results.json
+      - name: Upload performance result
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: webui-perf-${{ github.run_id }}-${{ github.run_attempt }}
+          path: tools/webui/build/webui-perf-results.json
+          if-no-files-found: ignore

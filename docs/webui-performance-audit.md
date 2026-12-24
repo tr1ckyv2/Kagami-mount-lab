@@ -326,32 +326,56 @@ counters, not Android process RSS.
 | Rows with `content-visibility: auto` | 0 | 600 | — |
 | Visible / skipped rows at top | 600 / 0 | 15 / 585 | −97.5% visible |
 | Visible / skipped rows at bottom | 600 / 0 | 26 / 574 | −95.7% visible |
-| Module list ready (all rows mounted) | 528.3 ms | 374.1 ms | −29.2% |
-| Layout duration at top | 156.2 ms | 71.7 ms | −54.1% |
-| Style recalculation at top | 99.92 ms | 39.98 ms | −60.0% |
-| Layout / style through full scroll | 156.2 / 99.92 ms | 239.09 / 178.13 ms | +53.1% / +78.3% |
-| Scroll frame time, median / p95 / max | 11.8 / 11.9 / 11.9 ms | 11.8 / 23.5 / 23.6 ms | 0 / +97.5% / +98.3% |
-| Module search, 16 inputs | 216.3 ms | 200.1 ms | −7.5% |
-| Restore 600 rows after clearing search | 488.1 ms | 318.3 ms | −34.8% |
-| JS heap at top, after GC | 15.0 MiB | 14.1 MiB | −6.4% |
+| Module list ready (all rows mounted) | 485.2 ms | 358.1 ms | −26.2% |
+| Layout duration at top | 166.01 ms | 75.53 ms | −54.5% |
+| Style recalculation at top | 108.43 ms | 43.98 ms | −59.4% |
+| Layout / style through full scroll | 166.01 / 108.43 ms | 243.46 / 181.51 ms | +46.7% / +67.4% |
+| Scroll frame time, median / p95 / max | 11.8 / 11.9 / 11.9 ms | 11.8 / 23.6 / 23.6 ms | 0 / +98.3% / +98.3% |
+| Module search, 16 inputs | 228.0 ms | 201.9 ms | −11.4% |
+| Restore 600 rows after clearing search | 426.7 ms | 281.9 ms | −33.9% |
+| JS heap at top, after GC | 4.5 MiB | 3.5 MiB | −21.5% |
 | DOM nodes at top | 21,834 | 21,246 | −2.7% |
-| JS heap after all operations, after GC | 26.2 MiB | 26.2 MiB | +0.3% |
-| DOM nodes after all operations | 60,763 | 60,657 | −0.2% |
+| JS heap after all operations, after GC | 5.4 MiB | 4.9 MiB | −8.8% |
+| DOM nodes after all operations | 60,291 | 59,221 | −1.8% |
 
 | Tab switching (3 rounds, 18 switches) | Before | After | Change |
 | --- | ---: | ---: | ---: |
-| Click-to-layout median / p95 | 12.9 / 18.8 ms | 7.9 / 15.0 ms | −38.8% / −20.2% |
-| Frame-inclusive median / p95 | 18.2 / 24.3 ms | 10.4 / 17.8 ms | −42.9% / −26.7% |
-| Return to Modules, all rows ready | 493.5 ms | 349.5 ms | −29.2% |
+| Click-to-layout median / p95 | 12.6 / 19.9 ms | 8.3 / 14.5 ms | −34.1% / −27.1% |
+| Frame-inclusive median / p95 | 18.4 / 24.5 ms | 10.3 / 18.4 ms | −44.0% / −24.9% |
+| Return to Modules, all rows ready | 454.9 ms | 315.2 ms | −30.7% |
 
 Culling reduces the initial list render and leaves most rows out of layout
 and paint work until they approach the viewport. Its work is deferred: a
 full synthetic scroll therefore spends more total layout/style time and can
 hit a longer single frame (max 23.6 ms versus 11.9 ms), while the median
-scroll frame stays at 11.8 ms; at this sample size p95 also rises (23.5 ms).
-JS heap and DOM node counts stay close because off-screen cards are still in
-the DOM for search, focus and accessibility; this is rendering culling, not
-deallocation.
+scroll frame stays at 11.8 ms; at this sample size p95 also rises (23.6 ms).
+DOM node counts stay close because off-screen cards are still in the DOM for
+search, focus and accessibility; this is rendering culling, not deallocation.
+
+Large lists (`>256` rows) now mount rows as direct DOM nodes and append only
+the new batch on each animation frame. The earlier Preact repeat re-rendered
+the whole visible list per batch and retained its vnode tree; after the change
+the 600-row JS heap at top fell from 14.1 MiB to 3.5 MiB while the DOM node
+count stayed almost the same (before 21,834; after 21,246). In a CDP trace probe of
+three tab-switch rounds (categories `v8.gc`, `devtools.timeline`, `blink`),
+main-thread GC during module work fell as follows:
+
+| GC trace probe (3 tab rounds, 600 rows) | Narrow 44 MiB before | Narrow after | Standard 160 MiB before | Standard after |
+| --- | ---: | ---: | ---: | ---: |
+| Main-thread GC events | 77 | 20 | 51 | 10 |
+| Total main-thread GC pause | 272.1 ms | 75.9–92.1 ms | 240.3 ms | 41.0 ms |
+| Longest GC pause | 32.55 ms | 10.1–10.9 ms | 16.18 ms | 11.89 ms |
+
+Before the change, narrow-profile major collections were mostly
+`external finalize` (detached DOM from the previous tab) and slowed the
+Modules return to about 470–480 ms. After the change the narrow return was
+about 348 ms and standard about 301 ms. The remaining ~47–55 ms `frameMs`
+outliers occur sporadically on the first Modules return in both profiles;
+the trace showed only the ~10 ms click/render task and ~2–3 ms style/layout in
+that interval, with no main-thread GC or long task. They are rAF/frame
+delivery delays in headless Chromium, not GC pauses; the saved narrow tab
+frame p95 improved from 50.4 ms to 24.0 ms, while the same run's standard
+profile recorded 53.1 ms from one such delivery outlier.
 
 ### Why the 64 MB flag reports a 160 MiB heap limit
 
@@ -380,26 +404,28 @@ scenario sets both flags explicitly: `--max-old-space-size=32
 | JS flags | `--max-old-space-size=64` | `--max-old-space-size=32 --max-semi-space-size=4` |
 | Reported JS heap limit | 160.0 MiB | 44.0 MiB |
 | Completed trials | 3 / 3 | 3 / 3 |
-| Heap used before critical pressure | 15.5 MiB | 14.4 MiB |
-| Heap used after critical pressure | 15.6 MiB | 14.5 MiB |
-| DOM nodes before / after pressure | 21,421 / 21,421 | 21,274 / 21,274 |
+| Heap used before critical pressure | 4.9 MiB | 3.9 MiB |
+| Heap used after critical pressure | 5.0 MiB | 4.0 MiB |
+| DOM nodes before / after pressure | 22,742 / 22,742 | 21,259 / 21,259 |
 | Visible / skipped rows before and after pressure | 15 / 585 | 15 / 585 |
-| Peak sampled heap during post-pressure work | 45.6 MiB | 27.9 MiB |
-| Highest peak / reported-limit ratio across trials | 0.297 | 0.638 |
-| Heap after post-pressure work | 26.5 MiB | 26.3 MiB |
-| Module list ready | 384.4 ms | 397.0 ms |
-| Scroll frame p95 after pressure | 23.5 ms | 23.6 ms |
-| Search, 16 inputs / restore 600 rows | 190.2 / 336.8 ms | 191.6 / 333.3 ms |
-| Tab switch median / frame p95 | 9.8 / 20.4 ms | 8.9 / 50.4 ms |
+| Peak sampled heap during post-pressure work | 9.6 MiB | 8.4 MiB |
+| Highest peak / reported-limit ratio across trials | 0.060 | 0.201 |
+| Heap after post-pressure work | 6.8 MiB | 5.2 MiB |
+| Module list ready | 371.2 ms | 366.4 ms |
+| Scroll frame p95 after pressure | 23.5 ms | 23.5 ms |
+| Search, 16 inputs / restore 600 rows | 204.9 / 289.5 ms | 203.4 / 285.4 ms |
+| Tab switch median / frame p95 | 9.1 / 53.1 ms | 9.4 / 24.0 ms |
 | Rows restored after pressure work | 600 / 600 | 600 / 600 |
 
 Both profiles completed all list, scroll, search and tab operations in every
 trial with all 600 rows present and no browser errors. Peak sampled heap
-stayed below the reported limit in every trial. The 44 MiB profile has less
-headroom (highest ratio 0.638) and its tab-switch frame p95 is higher (50.4 ms
-versus 20.4 ms), consistent with more frequent GC under the tighter heap.
-This is a headless Chromium constraint, not a guarantee for a specific
-Android device.
+stayed far below the reported limit in every trial (highest ratios 0.060 and
+0.201). Tab frame p95 is sensitive to headless rAF delivery: the standard
+sample had one ~54 ms first-return frame while the narrow sample had one
+~54 ms frame too, and trace probes showed no GC or long main-thread task inside
+such intervals. The remaining narrow GC cost is real but much smaller than
+before (20 events, 75.9–92.1 ms total, max ~11 ms). This is a headless Chromium
+constraint, not a guarantee for a specific Android device.
 
 ### Regression budgets and CI gate
 
@@ -413,14 +439,18 @@ Low-memory checks require both profiles to complete all three trials with 600
 rows restored, reported limits at most 168 MiB (standard) and 64 MiB (narrow)
 so a dropped flag fails, and highest peak ratios at most 0.75 and 0.9. Timing
 caps sit well above the saved medians (for example 1,500 ms for list ready
-versus 374.1 ms, 80 ms scroll p95 versus 23.5 ms, and 120 ms tab-switch p95
-versus 15.0 ms) to tolerate slower hosts while catching order-of-magnitude
+versus 358.1 ms, 80 ms scroll p95 versus 23.6 ms, and 120 ms tab-switch p95
+versus 14.5 ms) to tolerate slower hosts while catching order-of-magnitude
 regressions; heap/DOM caps catch runaway growth. Failures print
 `PERF BUDGET FAIL` lines to stderr and exit non-zero, while the JSON result
 still goes to stdout.
 
 The `webui` job in `.github/workflows/build.yml` runs
 `npm run perf:check -- --trials 3` after the source and bundled browser tests.
+`.github/workflows/webui-perf.yml` is a manual-only workflow that runs the
+same budget check on the self-hosted runner alone and uploads
+`webui-perf-results.json` as an artifact, so the gate can be repeated and
+calibrated without starting the full build and publish jobs.
 The browser suite also has
 `long-module-culling-keeps-search-keyboard-focus-and-screen-reader-tree` on a
 300-module fixture: it verifies that an off-screen row is skipped by
@@ -429,6 +459,20 @@ The browser suite also has
 filtering keeps focus on the search field, Tab reaches the filtered row, and
 clearing the search restores 300 rows with focus preserved. The test passed in
 both source and bundle projects with Brave 159.
+
+### On-device Android measurement status
+
+The real-device RSS/frame-jank comparison was attempted on 2026-12-24 but could
+not be run: `/c/platform-tools/adb.exe devices -l` and `adb mdns services`
+listed no device, Windows PnP showed no Android device, and no Android SDK,
+emulator or Windows Subsystem for Android was installed. This document
+contains no Android RSS, PSS, GPU or frame-jank numbers, and the headless
+figures above must not be treated as device results. A later run needs a
+connected device with the module and its WebView host installed; capture
+`adb shell dumpsys meminfo <package>` for RSS/PSS and
+`adb shell dumpsys gfxinfo <package> framestats` around the 600-module scroll,
+search and low-memory sequence, with the WebView version, refresh rate and
+power/thermal state recorded.
 
 Reproduce and overwrite the saved baseline from the repository root:
 
