@@ -5,7 +5,7 @@
 # $DDK_ROOT.
 set -euo pipefail
 
-DDK_ROOT="${DDK_ROOT:-/opt/ddk}"
+DDK_ROOT="${DDK_ROOT:-${HOME}/.local/share/kagami-ddk}"
 DDK_PREBUILTS_URL="${DDK_PREBUILTS_URL:-https://cnb.cool/Ylarod/ddk-prebuilts}"
 DDK_PREBUILTS_COMMIT="${DDK_PREBUILTS_COMMIT:-8b6e66bd195c779fb8665315249f146206dae496}"
 DDK_CACHE="${DDK_CACHE:-${HOME}/.cache/kagami-ddk-prebuilts}"
@@ -18,7 +18,8 @@ usage() {
 Usage: scripts/setup-ddk-host.sh --kmi <androidNN-x.y> --clang <clang-rXXXX> [--rust <rust-1.x>]
 
 Installs only the kdir, clang, and optional rust archives for one KMI into
-$DDK_ROOT (default /opt/ddk) from the pinned Ylarod/ddk prebuilts commit.
+$DDK_ROOT (default ~/.local/share/kagami-ddk) from the pinned Ylarod/ddk
+prebuilts commit.
 EOF
 }
 
@@ -62,20 +63,17 @@ done
 
 ensure_root() {
     if [[ ! -d "$DDK_ROOT" ]]; then
-        mkdir -p "$DDK_ROOT" 2>/dev/null ||
-            sudo -n mkdir -p "$DDK_ROOT" ||
+        mkdir -p "$DDK_ROOT" ||
             die "cannot create $DDK_ROOT; create it or set DDK_ROOT"
     fi
-    if [[ ! -w "$DDK_ROOT" ]]; then
-        sudo -n chown -R "$(id -un):$(id -gn)" "$DDK_ROOT" ||
-            die "$DDK_ROOT is not writable and sudo is unavailable"
-    fi
+    [[ -w "$DDK_ROOT" ]] ||
+        die "$DDK_ROOT is not writable; set DDK_ROOT to a writable directory"
 }
 
 packages_missing() {
     local missing=0
     local tool
-    for tool in make bc bison flex perl python3 cpio zstd git-lfs tar aarch64-linux-gnu-ld; do
+    for tool in make bc bison flex perl python3 cpio zstd git-lfs tar; do
         command -v "$tool" >/dev/null 2>&1 || missing=1
     done
     [[ -f /usr/include/openssl/ssl.h ]] || missing=1
@@ -86,10 +84,12 @@ packages_missing() {
 ensure_prerequisites() {
     if packages_missing; then
         echo "Installing host DDK build prerequisites"
-        sudo -n apt-get update
+        sudo -n apt-get update ||
+            die "host DDK build prerequisites are missing and passwordless apt is unavailable"
         sudo -n env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             build-essential bc bison flex zstd git-lfs cpio libssl-dev libelf-dev \
-            lz4 libncurses-dev binutils-aarch64-linux-gnu
+            lz4 libncurses-dev binutils-aarch64-linux-gnu ||
+            die "failed to install host DDK build prerequisites"
         if packages_missing; then
             die "host DDK build prerequisites are still missing"
         fi

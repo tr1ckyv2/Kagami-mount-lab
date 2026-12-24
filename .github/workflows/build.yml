@@ -141,7 +141,6 @@ jobs:
     env:
       KASUMI_REF: ${{ github.ref == 'refs/heads/feat/rust-userspace-migration' && 'rust/offline-userspace' || 'main' }}
       KASUMI_JOBS: '6'
-      DDK_ROOT: ${{ vars.KAGAMI_DDK_ROOT || '/opt/ddk' }}
     strategy:
       fail-fast: false
       matrix:
@@ -186,6 +185,7 @@ jobs:
 
       - name: Prepare host DDK workspace
         env:
+          DDK_ROOT: ${{ vars.KAGAMI_DDK_ROOT }}
           DDK_KMI: ${{ matrix.kmi }}
           DDK_CLANG: ${{ matrix.clang }}
           DDK_RUST: ${{ matrix.rust }}
@@ -197,7 +197,7 @@ jobs:
           args=(--kmi "$DDK_KMI" --clang "$DDK_CLANG")
           if [[ -n "${DDK_RUST:-}" ]]; then args+=(--rust "$DDK_RUST"); fi
           scripts/setup-ddk-host.sh "${args[@]}"
-          ddk_root="${DDK_ROOT:-/opt/ddk}"
+          ddk_root="${DDK_ROOT:-$HOME/.local/share/kagami-ddk}"
           test -f "$ddk_root/kdir/$DDK_KMI/Makefile"
           test -x "$ddk_root/clang/$DDK_CLANG/bin/clang"
           tools_path="$ddk_root/clang/$DDK_CLANG/bin"
