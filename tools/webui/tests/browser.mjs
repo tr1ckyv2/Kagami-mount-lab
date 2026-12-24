@@ -255,6 +255,39 @@ try {
       ]);
       await assertNoOverflow(page);
     }, { fixture: { builtin: true, mountingDisabled: true, mountStats: { total_mounts: 4, kasumi_mapped_paths: 3 } } });
+    await runCase(project, "status-summary-aligns-with-overview", async page => {
+      for (const width of [390, 1280]) {
+        await page.setViewportSize({ width, height: 900 });
+        const geometry = await page.evaluate(() => {
+          const box = key => {
+            const rect = document.querySelector(`[data-key="${key}"]`).getBoundingClientRect();
+            return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
+          };
+          return { width: innerWidth, doc: document.documentElement.scrollWidth, summary: box('status-summary'), overview: box('overview') };
+        });
+        assert.ok(geometry.doc <= geometry.width + 1, `Horizontal overflow at ${width}px`);
+        assert.ok(Math.abs(geometry.summary.left - geometry.overview.left) < 1 && Math.abs(geometry.summary.right - geometry.overview.right) < 1,
+          `Summary must align with the overview card at ${width}px`);
+        assert.ok(geometry.overview.top - geometry.summary.bottom >= 12, `Summary must not touch the overview card at ${width}px`);
+      }
+    });
+    await runCase(project, "status-summary-aligns-with-overview-rtl", async page => {
+      await page.waitForFunction(() => document.documentElement.lang === "ar" && document.documentElement.dir === "rtl");
+      for (const width of [390, 1280]) {
+        await page.setViewportSize({ width, height: 900 });
+        const geometry = await page.evaluate(() => {
+          const box = key => {
+            const rect = document.querySelector(`[data-key="${key}"]`).getBoundingClientRect();
+            return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
+          };
+          return { width: innerWidth, doc: document.documentElement.scrollWidth, summary: box('status-summary'), overview: box('overview') };
+        });
+        assert.ok(geometry.doc <= geometry.width + 1, `Horizontal overflow at ${width}px`);
+        assert.ok(Math.abs(geometry.summary.left - geometry.overview.left) < 1 && Math.abs(geometry.summary.right - geometry.overview.right) < 1,
+          `Summary must align with the overview card at ${width}px in RTL`);
+        assert.ok(geometry.overview.top - geometry.summary.bottom >= 12, `Summary must not touch the overview card at ${width}px in RTL`);
+      }
+    }, { fixture: { language: "ar" } });
     await runCase(project, "tab-navigation-inserts-rows-without-cloning", async page => {
       await page.locator('[data-key="overview"]').waitFor();
       await page.evaluate(() => {
