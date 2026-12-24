@@ -9,8 +9,14 @@ import sys
 API_ID = 611335
 API_HASH = "d524b414d21f4d37f08684c1df41ac9c"
 
-# Session file for local persistence (avoids ImportBotAuthorization flood wait)
-SESSION_FILE = Path(__file__).resolve().parent / ".kagamibot_session"
+# Session file kept outside the checkout so CI runs on the same runner reuse the
+# bot login instead of calling ImportBotAuthorization on every build.
+SESSION_FILE = Path(
+    os.environ.get(
+        "KAGAMIBOT_SESSION_FILE",
+        Path.home() / ".config" / "kagamibot" / "telegram.session",
+    )
+).expanduser()
 
 BOT_TOKEN = os.environ.get("BOT_TOKEN")
 CHAT_ID = os.environ.get("CHAT_ID")
@@ -270,7 +276,7 @@ def check_environ():
 
 
 def load_session():
-    """Load session from SESSION_STRING env or .kagamibot_session file."""
+    """Load session from SESSION_STRING env or the persistent SESSION_FILE."""
     from telethon.sessions import StringSession
 
     session_str = os.environ.get("SESSION_STRING")
@@ -287,21 +293,22 @@ def load_session():
 
 
 def save_session(client):
-    """Persist session to file so next run skips ImportBotAuthorization (avoids flood wait)."""
+    """Persist the bot session so later runs skip ImportBotAuthorization (avoids flood wait)."""
     try:
         session_str = client.session.save()
-        try:
-            SESSION_FILE.write_text(session_str)
-            SESSION_FILE.chmod(0o600)
-            print("[+] Session saved to", SESSION_FILE)
-        except Exception:
-            pass  # CI has no persistent fs
+        SESSION_FILE.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        fd = os.open(SESSION_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as handle:
+            handle.write(session_str)
+        SESSION_FILE.chmod(0o600)
+        print("[+] Session saved to", SESSION_FILE)
     except Exception as e:
         print("[!] Could not save session:", e)
 
 
 async def main():
     from telethon import TelegramClient, errors
+    from telethon.sessions import StringSession
 
     print("[+] Uploading to telegram")
     check_environ()
@@ -315,10 +322,19 @@ async def main():
     client = TelegramClient(session, API_ID, API_HASH)
     try:
         if is_new:
-            print("[+] Logging in Telegram with bot (first run, may hit flood wait)")
+            print("[+] Logging in Telegram with bot (no SESSION_STRING or saved session yet)")
         else:
             print("[+] Using saved session")
-        await client.start(bot_token=BOT_TOKEN)
+        try:
+            await client.start(bot_token=BOT_TOKEN)
+        except errors.UnauthorizedError:
+            if is_new:
+                raise
+            print("[!] Saved session is no longer authorized; logging in with bot again")
+            await client.disconnect()
+            client = TelegramClient(StringSession(""), API_ID, API_HASH)
+            await client.start(bot_token=BOT_TOKEN)
+            is_new = True
         if is_new:
             save_session(client)
     except errors.FloodWaitError as e:

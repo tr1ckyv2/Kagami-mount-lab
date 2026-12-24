@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 import unittest
 from html import unescape
@@ -218,6 +219,47 @@ class TelegramCaptionTest(unittest.TestCase):
         self.assertEqual(file_kwargs["caption"], "")
         self.assertEqual(client.files, ["module.zip"])
         self.assertFalse(any(str(name).endswith(".txt") for name in client.files))
+
+    def test_session_is_saved_privately_under_a_new_directory(self):
+        class Session:
+            def save(self):
+                return "persisted-session"
+
+        class Client:
+            session = Session()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            session_file = Path(tmp) / "state" / "telegram.session"
+            with patch.object(bot, "SESSION_FILE", session_file):
+                bot.save_session(Client())
+            self.assertEqual(session_file.read_text(), "persisted-session")
+            if os.name == "posix":
+                self.assertEqual(session_file.stat().st_mode & 0o777, 0o600)
+                self.assertEqual(session_file.parent.stat().st_mode & 0o777, 0o700)
+
+    def test_persistent_session_path_is_outside_the_repository_by_default(self):
+        self.assertNotIn("Kagami-mount-lab", str(bot.SESSION_FILE))
+        self.assertNotEqual(
+            bot.SESSION_FILE.parent,
+            Path(__file__).resolve().parents[1] / "scripts",
+        )
+
+    def test_persistent_session_path_can_be_overridden_by_environment(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "custom.session"
+            script = (
+                "import importlib.util, sys; "
+                "spec = importlib.util.spec_from_file_location('kb', sys.argv[1]); "
+                "module = importlib.util.module_from_spec(spec); "
+                "spec.loader.exec_module(module); "
+                "print(module.SESSION_FILE)"
+            )
+            source = Path(__file__).resolve().parents[1] / "scripts" / "kagamibot.py"
+            with patch.dict(os.environ, {"KAGAMIBOT_SESSION_FILE": str(target)}):
+                output = subprocess.check_output(
+                    [sys.executable, "-c", script, str(source)], text=True, env=os.environ
+                )
+            self.assertEqual(Path(output.strip()), target.resolve())
 
     def test_an_incomplete_telegram_receipt_is_an_error(self):
         class MessageClient:

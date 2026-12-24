@@ -97,3 +97,4 @@ captures/
 # Python (CI helper scripts)
 __pycache__/
 *.pyc
+.kagamibot_session
