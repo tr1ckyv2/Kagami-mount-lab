@@ -9,6 +9,7 @@ DDK_ROOT="${DDK_ROOT:-${HOME}/.local/share/kagami-ddk}"
 DDK_PREBUILTS_URL="${DDK_PREBUILTS_URL:-https://cnb.cool/Ylarod/ddk-prebuilts}"
 DDK_PREBUILTS_COMMIT="${DDK_PREBUILTS_COMMIT:-8b6e66bd195c779fb8665315249f146206dae496}"
 DDK_CACHE="${DDK_CACHE:-${HOME}/.cache/kagami-ddk-prebuilts}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 KMI=""
 CLANG=""
 RUST=""
@@ -71,14 +72,14 @@ ensure_root() {
 }
 
 packages_missing() {
-    local missing=0
     local tool
-    for tool in make bc bison flex perl python3 cpio zstd git-lfs tar; do
-        command -v "$tool" >/dev/null 2>&1 || missing=1
+    for tool in make python3 zstd tar; do
+        if ! command -v "$tool" >/dev/null 2>&1; then
+            echo "missing tool: $tool" >&2
+            return 0
+        fi
     done
-    [[ -f /usr/include/openssl/ssl.h ]] || missing=1
-    [[ -f /usr/include/elf.h ]] || missing=1
-    return "$missing"
+    return 1
 }
 
 ensure_prerequisites() {
@@ -87,7 +88,7 @@ ensure_prerequisites() {
         sudo -n apt-get update ||
             die "host DDK build prerequisites are missing and passwordless apt is unavailable"
         sudo -n env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            build-essential bc bison flex zstd git-lfs cpio libssl-dev libelf-dev \
+            build-essential bc bison flex zstd cpio libssl-dev libelf-dev \
             lz4 libncurses-dev binutils-aarch64-linux-gnu ||
             die "failed to install host DDK build prerequisites"
         if packages_missing; then
@@ -123,7 +124,7 @@ lfs_object_path() {
         die "missing prebuilt entry: $relative"
     oid="$(printf '%s\n' "$pointer" | sed -n 's/^oid sha256://p')"
     [[ "$oid" =~ ^[0-9a-f]{64}$ ]] || die "$relative is not a Git LFS pointer"
-    object="$DDK_CACHE/.git/lfs/objects/${oid:0:2}/${oid:2:2}/${oid}"
+    object="$DDK_CACHE/lfs-objects/$oid"
     [[ -s "$object" ]] || die "missing cached LFS object for $relative"
     printf '%s\n' "$object"
 }
@@ -161,12 +162,17 @@ fi
 
 ensure_cache_repo
 
-include="kdir/kdir.${KMI}.tar.zst,clang/${CLANG}.tar.zst"
+archives=("kdir/kdir.${KMI}.tar.zst" "clang/${CLANG}.tar.zst")
 if [[ -n "$RUST" ]]; then
-    include="${include},rust/${RUST}.tar.zst"
+    archives+=("rust/${RUST}.tar.zst")
 fi
 echo "Fetching DDK $KMI ($CLANG${RUST:+, $RUST}) from prebuilts ${DDK_PREBUILTS_COMMIT:0:7}"
-git -C "$DDK_CACHE" lfs fetch origin "$DDK_PREBUILTS_COMMIT" --include="$include"
+python3 "$SCRIPT_DIR/ddk-lfs-fetch.py" \
+    --git-dir "$DDK_CACHE" \
+    --commit "$DDK_PREBUILTS_COMMIT" \
+    --remote-url "$DDK_PREBUILTS_URL" \
+    --cache "$DDK_CACHE" \
+    "${archives[@]}"
 
 extract_archive "$(lfs_object_path "kdir/kdir.${KMI}.tar.zst")" kdir "$KMI"
 extract_archive "$(lfs_object_path "clang/${CLANG}.tar.zst")" clang "$CLANG"
