@@ -162,6 +162,11 @@ the same chunk parser the device tool uses. Set `KAGAMI_BROWSER_EXECUTABLE_PATH`
 to select a local Chromium executable. Real memory and frame measurements
 still require an Android run.
 
+The adb driver itself is covered by a fake-adb end-to-end test
+(`npm run test:android-measure` in `tools/webui`), which checks logcat chunk
+reassembly after a trial marker, meminfo parsing, WebView renderer discovery,
+gfxinfo and SurfaceFlinger collection without a device.
+
 ## Run the measurement
 
 With one online device (or pass `--serial <id>` for several):
@@ -179,7 +184,9 @@ What one trial does:
    earlier records under the same tag. This preserves the device log buffers.
 2. Launches `MainActivity` with `modules=600` and `pressureWaitMs=3000`.
 3. Samples `dumpsys meminfo` for the main process and newly appeared
-   `sandboxed_process`/WebView renderer processes at about 300 ms intervals.
+   `sandboxed_process`/WebView renderer processes at about 300 ms intervals,
+   rediscovering renderers during sampling (shared `webview_zygote` processes
+   are excluded).
 4. Waits for the harness `READY_FOR_PRESSURE` event after all 600 module rows
    are mounted and two frames settle.
 5. In `pressure` mode sends `am send-trim-memory <pid> COMPLETE` and then

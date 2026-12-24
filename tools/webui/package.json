@@ -7,7 +7,7 @@
   "scripts": {
     "build": "node build.mjs",
     "bundle": "node build.mjs && node bundle.mjs",
-    "test:api": "node --test tests/android-trial-data.test.mjs tests/api.test.mjs tests/state.test.mjs tests/offline-report.test.mjs tests/mount-review.test.mjs tests/kernel-diagnostics.test.mjs tests/mount-health.test.mjs tests/additional-ux.test.mjs tests/hosts-import.test.mjs tests/updates.test.mjs tests/edge-stretch.test.mjs",
+    "test:api": "node --test tests/android-trial-data.test.mjs tests/android-measure.test.mjs tests/api.test.mjs tests/state.test.mjs tests/offline-report.test.mjs tests/mount-review.test.mjs tests/kernel-diagnostics.test.mjs tests/mount-health.test.mjs tests/additional-ux.test.mjs tests/hosts-import.test.mjs tests/updates.test.mjs tests/edge-stretch.test.mjs",
     "ci:browser": "node prepare-browser.mjs",
     "test:browser": "node tests/browser.mjs",
     "test:logo": "node --test tests/logo.test.mjs",
@@ -16,7 +16,8 @@
     "android:harness": "node android/build-harness.mjs",
     "preandroid:selftest": "node android/build-harness.mjs --assets-only",
     "android:selftest": "node android/selftest.mjs",
-    "android:measure": "node android/measure-android.mjs"
+    "android:measure": "node android/measure-android.mjs",
+    "test:android-measure": "node --test tests/android-measure.test.mjs"
   },
   "dependencies": {
     "htm": "3.1.1",

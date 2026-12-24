@@ -214,7 +214,7 @@ async function main() {
     trials: allTrials,
     summary,
     notes: [
-      "RSS/PSS values are sums of dumpsys meminfo output for the harness main process and newly started WebView renderer processes (matched by package or sandboxed_process/webview names). They include app and WebView memory, not other apps.",
+      "RSS/PSS values are sums of dumpsys meminfo output for the harness main process and newly started WebView renderer processes (matched by package or sandboxed_process/webview names, excluding webview_zygote and re-checked during sampling). They include app and WebView memory, not other apps.",
       "Frame intervals come from requestAnimationFrame inside the Android WebView page. Slow-frame threshold is 1.5 times the display refresh period; raw intervals are kept for recomputation.",
       "dumpsys gfxinfo and SurfaceFlinger --latency are best-effort compositor evidence. Not every WebView compositor frame is counted in app HWUI gfxinfo stats; check the raw files before drawing conclusions.",
       "An emulator without hardware acceleration or with a software GPU does not represent real-device frame jank. Compare runs only on the same device, WebView version, display refresh rate, resolution, thermal and battery state.",
@@ -242,9 +242,8 @@ async function collectDeviceMetadata({ adb, run, shellText, prop, packageName })
     props[name] = await prop(name);
   }
   const webviewRaw = await shellText("dumpsys webviewupdate", { allowFailure: true });
-  let webviewVersion = null;
-  const webviewMatch = webviewRaw.match(/Current WebView package[^\n]*?\(([^,\n]+),\s*([^)\n]+)\)/);
-  if (webviewMatch) webviewVersion = `${webviewMatch[1].trim()} ${webviewMatch[2].trim()}`;
+  const webviewParsed = parseWebViewPackage(webviewRaw);
+  const webviewVersion = webviewParsed.version;
   if (!webviewVersion) {
     for (const pkg of ["com.google.android.webview", "com.android.webview"]) {
       const line = await shellText(`dumpsys package ${pkg} | grep versionName= | head -1`, { allowFailure: true });
@@ -270,7 +269,7 @@ async function collectDeviceMetadata({ adb, run, shellText, prop, packageName })
     serial: (await adb(["get-serialno"], { allowFailure: true })).stdout.trim() || null,
     adbVersion,
     build: props,
-    webview: { version: webviewVersion, currentPackageLine: webviewMatch ? webviewMatch[0].trim() : null, rawHead: webviewRaw.split(/\r?\n/).slice(0, 30) },
+    webview: { version: webviewVersion, currentPackageLine: webviewParsed.currentPackageLine, rawHead: webviewRaw.split(/\r?\n/).slice(0, 30) },
     app: { package: packageName, versionName: appVersion },
     display: {
       size: sizeRaw.split(/\r?\n/).filter(Boolean),
@@ -282,6 +281,22 @@ async function collectDeviceMetadata({ adb, run, shellText, prop, packageName })
     power: powerRaw.split(/\r?\n/).filter(Boolean),
     thermal: thermalRaw.split(/\r?\n/).filter(Boolean).slice(0, 20),
   };
+}
+
+function parseWebViewPackage(raw) {
+  const line = (raw || "").split(/\r?\n/).find(value => /Current WebView package/i.test(value));
+  if (!line) return { version: null, currentPackageLine: null };
+  // The line is "Current WebView package (name, version): (pkg, version)".
+  // Take the last parenthesized pair, not the "(name, version)" label.
+  const pairs = [...line.matchAll(/\(([^()]+)\)/g)].map(match => match[1]);
+  for (const pair of pairs.reverse()) {
+    const comma = pair.indexOf(",");
+    if (comma < 0) continue;
+    const pkg = pair.slice(0, comma).trim();
+    const version = pair.slice(comma + 1).trim();
+    if (pkg && version) return { version: `${pkg} ${version}`, currentPackageLine: line.trim() };
+  }
+  return { version: null, currentPackageLine: line.trim() };
 }
 
 function startLogcat(adbBin, serialArgs, marker) {
@@ -371,10 +386,11 @@ async function sampleMemory({ run, pids }) {
   };
 }
 
-function findNewProcesses(before, after, mainPid, packageName) {
-  const beforePids = new Set(before.map(process => process.pid));
-  return after.filter(process => process.pid === mainPid ||
-    (!beforePids.has(process.pid) && (process.name.includes(packageName) || /sandboxed_process|webview/i.test(process.name))));
+function isRendererProcessName(name, packageName) {
+  if (!name || name === packageName) return false;
+  // webview_zygote is the shared zygote, not a renderer process of this app.
+  if (/zygote/i.test(name)) return false;
+  return name.startsWith(packageName) || /sandboxed_process|webview/i.test(name);
 }
 
 function parseGfxinfo(text) {
@@ -401,7 +417,7 @@ function frameValues(values) {
   return { frames: sorted.length, p50Ms: round(at(0.5)), p95Ms: round(at(0.95)), p99Ms: round(at(0.99)), maxMs: round(sorted[sorted.length - 1]) };
 }
 
-async function collectSurfaceFlinger({ shellText }) {
+async function collectSurfaceFlinger({ shellText, packageName }) {
   const listRaw = await shellText("dumpsys SurfaceFlinger --list", { allowFailure: true });
   const layers = listRaw.split(/\r?\n/).map(value => value.trim()).filter(Boolean);
   const candidates = layers.filter(name => name.toLowerCase().includes("kagami") || name.includes(packageName) || /webview/i.test(name));
@@ -473,11 +489,25 @@ async function runTrial({ mode, trial, adb, run, shellText, packageName, refresh
     // A page that fails before the pressure window still emits a report.
     return logcat.state.events.find(event => event.name === name || event.name === "complete");
   }, timeout, "harness " + name, () => logcat.state.lines.slice(-15).join(" | "));
+  const beforePids = new Set(beforePs.map(process => process.pid));
   const samples = [];
   let mainPid = null;
   const pids = new Set();
   let sampling = true;
   let samplerPromise = null;
+  let discovery = Promise.resolve();
+  const discoverProcesses = () => {
+    discovery = discovery.then(async () => {
+      if (!mainPid) return;
+      const rows = await psSnapshot(run);
+      for (const process of rows) {
+        if (process.pid === mainPid || pids.has(process.pid)) continue;
+        if (beforePids.has(process.pid) && !process.name.startsWith(packageName)) continue;
+        if (isRendererProcessName(process.name, packageName)) pids.add(process.pid);
+      }
+    }, () => {});
+    return discovery;
+  };
   const warnings = [];
   const trimResults = [];
   try {
@@ -496,10 +526,14 @@ async function runTrial({ mode, trial, adb, run, shellText, packageName, refresh
     if (!mainPid) throw new Error("Harness process did not start; pidof returned nothing.");
     pids.add(mainPid);
     await sleep(150);
-    for (const process of findNewProcesses(beforePs, await psSnapshot(run), mainPid, packageName)) pids.add(process.pid);
+    await discoverProcesses();
 
     samplerPromise = (async () => {
+      let sampleIndex = 0;
       while (sampling) {
+        sampleIndex += 1;
+        // Renderers can restart or start late; rediscover them during sampling.
+        if (sampleIndex % 3 === 0) await discoverProcesses();
         const started = Date.now();
         try {
           const sample = await sampleMemory({ run, pids: [...pids] });
@@ -510,7 +544,7 @@ async function runTrial({ mode, trial, adb, run, shellText, packageName, refresh
     })();
 
     const ready = await waitForEvent("READY_FOR_PRESSURE", timeoutMs);
-    for (const process of findNewProcesses(beforePs, await psSnapshot(run), mainPid, packageName)) pids.add(process.pid);
+    await discoverProcesses();
 
     if (mode === "pressure" && ready.name === "READY_FOR_PRESSURE") {
       for (const level of ["COMPLETE", "RUNNING_LOW"]) {
@@ -531,7 +565,7 @@ async function runTrial({ mode, trial, adb, run, shellText, packageName, refresh
 
     const gfxSummaryRaw = await shellText(`dumpsys gfxinfo ${packageName}`, { allowFailure: true });
     const gfxFrameStatsRaw = await shellText(`dumpsys gfxinfo ${packageName} framestats`, { allowFailure: true });
-    const surfaceFlinger = await collectSurfaceFlinger({ shellText });
+    const surfaceFlinger = await collectSurfaceFlinger({ shellText, packageName });
     const rawBase = `${mode}-${trial}`;
     await writeFile(path.join(rawDir, `${rawBase}-gfxinfo.txt`), gfxSummaryRaw + "\n", "utf8");
     await writeFile(path.join(rawDir, `${rawBase}-framestats.txt`), gfxFrameStatsRaw + "\n", "utf8");
