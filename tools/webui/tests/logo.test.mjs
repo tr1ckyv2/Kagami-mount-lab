@@ -206,7 +206,7 @@ test('actual rule and partition buttons retain horizontal layout and 48px touch 
       for (const width of [320, 390, 840, 1280]) {
         await page.setViewportSize({ width, height: 844 });
         for (const [action, query] of [['rule-add', '?tab=modules&view=module&id=alpha_fonts'], ['partition-add', '?tab=settings&view=partitions']]) {
-          await page.goto(`${origin}/webui/index.html${query}`, { waitUntil: 'networkidle' });
+          await page.goto(`${origin}/webui/index.html${query}`);
           const button = page.locator(`[data-action="${action}"]`);
           await button.waitFor();
           // Viewport visibility alone does not exclude the fixed bottom navigation.

@@ -13,6 +13,11 @@ const output = path.join(root, "build/webui-tests");
 const requested = process.argv.slice(2);
 const projects = requested.length ? requested : ["source", "bundle"];
 for (const project of projects) assert.ok(["source", "bundle"].includes(project), `Unknown project ${project}`);
+const workers = Number(process.env.KAGAMI_BROWSER_WORKERS ?? 1);
+assert.ok(Number.isInteger(workers) && workers >= 1 && workers <= 6, "KAGAMI_BROWSER_WORKERS must be 1 to 6");
+const filter = process.env.KAGAMI_BROWSER_TEST_FILTER && new RegExp(process.env.KAGAMI_BROWSER_TEST_FILTER);
+const active = new Set();
+const caseOrder = new Map();
 await mkdir(output, { recursive: true });
 
 const mime = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".ttf": "font/ttf" };
@@ -120,7 +125,18 @@ async function selectPreference(page, key, value) {
 }
 
 async function runCase(project, name, fn, options = {}) {
-  if (process.env.KAGAMI_BROWSER_TEST_FILTER && !new RegExp(process.env.KAGAMI_BROWSER_TEST_FILTER).test(name)) return;
+  if (filter && !filter.test(name)) return;
+  // Each scenario owns its context, fixture and screenshot paths. Backpressure
+  // keeps at most this many pages open, even with both projects selected.
+  const key = `${project}-${name}`;
+  assert.ok(!caseOrder.has(key), `Duplicate browser scenario: ${key}`);
+  caseOrder.set(key, caseOrder.size);
+  const task = executeCase(project, name, fn, options).finally(() => active.delete(task));
+  active.add(task);
+  if (active.size >= workers) await Promise.race(active);
+}
+
+async function executeCase(project, name, fn, options) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, colorScheme: "light", locale: options.locale || "en-US", reducedMotion: "reduce", ...(options.touch ? { hasTouch: true, isMobile: true } : {}) });
   context.setDefaultTimeout(8000);
   const page = await context.newPage();
@@ -160,8 +176,13 @@ async function runCase(project, name, fn, options = {}) {
   if (options.fixture !== false) await context.addInitScript(installHostFixture, options.fixture || {});
   const start = Date.now();
   try {
-    await page.goto(fileUrl || `${origin}/${project}/${options.query || "?tab=status"}`, { waitUntil: "networkidle" });
+    await page.goto(fileUrl || `${origin}/${project}/${options.query || "?tab=status"}`);
     await page.locator("main#page-content").waitFor();
+    // Wait for the first paint and the initial reads, without imposing a
+    // 500 ms network-idle delay on an offline page. Some fixtures hold a read.
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await page.waitForFunction(() => window.__kagamiFixture?.pending.length ||
+      document.querySelector('#page-heading [data-action="refresh"]')?.disabled === false);
     await fn(page);
     if (options.fixture !== false) assert.deepEqual(await page.evaluate(() => window.__kagamiFixture.unhandled), [], "The host fixture did not handle a CLI request");
     assert.deepEqual(errors, [], "Uncaught browser errors");
@@ -183,6 +204,7 @@ async function runCase(project, name, fn, options = {}) {
 
 try {
   const { chromium } = await loadPlaywright();
+  console.log(`Browser scenarios: ${workers} concurrent context(s)`);
   browser = await chromium.launch({ headless: true, ...(process.env.KAGAMI_BROWSER_EXECUTABLE_PATH ? { executablePath: process.env.KAGAMI_BROWSER_EXECUTABLE_PATH } : {}) });
   for (const project of projects) {
     await runCase(project, "status-sparse-refresh-keeps-stable-cards-out-of-parser", async page => {
@@ -1850,6 +1872,9 @@ try {
       await page.locator('[data-action="preference"][data-key="language"]').waitFor();
       await navigate(page, "modules");
       await retry.waitFor();
+      // Let the route finish its pending read before restoring the renderer.
+      // Otherwise a late render can replace the retry button during the click.
+      await page.waitForFunction(() => !document.querySelector('#page-heading [data-action="refresh"]').disabled);
       await retry.evaluate(element => {
         window.restoreRenderFixture();
         element.click();
@@ -3897,9 +3922,13 @@ try {
       await assertNoOverflow(page);
     }, { fixture: { empty: true } });
   }
+  await Promise.all(active);
 } finally {
+  await Promise.allSettled(active);
   await browser?.close();
   await new Promise((resolve) => server.close(resolve));
+  const order = item => caseOrder.get(`${item.project}-${item.name}`);
+  results.sort((a, b) => order(a) - order(b));
   await writeFile(path.join(output, "results.json"), JSON.stringify(results, null, 2) + "\n");
   for (const project of projects) await writeFile(path.join(output, `results-${project}.json`), JSON.stringify(results.filter((result) => result.project === project), null, 2) + "\n");
 }
