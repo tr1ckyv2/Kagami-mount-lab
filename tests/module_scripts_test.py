@@ -186,12 +186,75 @@ def check_diagnostic_opt_in(source, root):
     assert target.read_text(encoding="utf-8") == "untouched"
 
 
+def check_viewer_fallback_update(source, root):
+    root.mkdir(parents=True)
+    module = root / "module"
+    module.mkdir()
+    data = root / "data"
+    packages = data / "system" / "packages.list"
+    packages.parent.mkdir(parents=True)
+    staged = data / "local" / "tmp" / "kagami-webui-viewer.apk"
+    staged.parent.mkdir(parents=True)
+    fallback = data / "app" / "com.kagami.webui.viewer-1" / "base.apk"
+    log = root / "pm.log"
+    tool = root / "fake-pm"
+    bundled = module / "kagami-webui-viewer.apk"
+    bundled.write_bytes(b"new viewer apk")
+    packages.write_text("", encoding="utf-8")
+    tool.write_text(
+        "#!/bin/sh\n"
+        'printf "%s\\n" "$*" >> "$FAKE_PM_LOG"\n'
+        'if [ "$1" = "package" ] && [ -n "$FAKE_CODEPATH" ]; then\n'
+        '    printf "  codePath=%s\\n" "$FAKE_CODEPATH"\n'
+        "fi\n"
+        "exit 0\n",
+        encoding="utf-8",
+    )
+    tool.chmod(0o755)
+    script = (source / "webui-viewer.sh").read_text(encoding="utf-8")
+    script = script.replace("/data/", data.as_posix() + "/")
+    script = script.replace("/system/bin/dumpsys", tool.as_posix())
+    script = script.replace("/system/bin/pm", tool.as_posix())
+    viewer_script = module / "webui-viewer.sh"
+    viewer_script.write_text(script, encoding="utf-8")
+    install_command = "install -r -g --user 0 " + staged.as_posix()
+
+    def run_viewer(code_path):
+        log.write_text("", encoding="utf-8")
+        if staged.exists():
+            staged.unlink()
+        env = dict(os.environ, FAKE_PM_LOG=log.as_posix(), FAKE_CODEPATH=code_path)
+        result = subprocess.run(["sh", viewer_script.as_posix(), "boot"],
+                                env=env, capture_output=True, text=True)
+        assert result.returncode == 0, result.stderr
+        assert not staged.exists()
+        return [line for line in log.read_text(encoding="utf-8").splitlines()
+                if line.startswith("install ")]
+
+    assert run_viewer("") == [install_command]
+    packages.write_text("com.kagami.webui.viewer 10412 0 /data/user/0/com.kagami.webui.viewer\n",
+                       encoding="utf-8")
+
+    fallback.parent.mkdir(parents=True)
+    fallback.write_bytes(bundled.read_bytes())
+    assert run_viewer(fallback.as_posix()) == []
+
+    fallback.write_bytes(b"old viewer apk")
+    assert run_viewer(fallback.as_posix()) == [install_command]
+
+    fallback.write_bytes(b"old viewer apk")
+    assert run_viewer("/system/app/Kagami-abc/base.apk") == []
+    assert fallback.read_bytes() == b"old viewer apk"
+    print("PASS: viewer fallback installation and update")
+
+
 def main():
     source = Path(__file__).resolve().parents[1] / "module"
     with tempfile.TemporaryDirectory(prefix="kagami-module-scripts-") as temporary:
         root = Path(temporary)
         check_hosts_normalization(source, root / "feeds")
         check_diagnostic_opt_in(source, root / "diagnostic")
+        check_viewer_fallback_update(source, root / "fallback-viewer")
         module = root / "module with spaces"
         state = root / "state"
         calls = root / "calls.jsonl"
