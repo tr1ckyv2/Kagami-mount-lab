@@ -152,14 +152,15 @@ APK with minSdk 26 and targetSdk 35.
 Quick sanity checks without an Android device:
 
 ```sh
-node tools/webui/android/build-harness.mjs --assets-only
-KAGAMI_BROWSER_EXECUTABLE_PATH="C:/Program Files (x86)/BraveSoftware/Brave-Browser/Application/brave.exe" \
-  node tools/webui/android/selftest.mjs
+npm --prefix tools/webui run android:selftest
 node tools/webui/android/measure-android.mjs --help
 ```
 
-`selftest.mjs` checks the generated harness page in headless Chromium only;
-it does not replace an Android run.
+The npm command prepares fresh assets, runs the harness in headless Chromium
+and checks that the simulated Android bridge sends a complete result through
+the same chunk parser the device tool uses. Set `KAGAMI_BROWSER_EXECUTABLE_PATH`
+to select a local Chromium executable. Real memory and frame measurements
+still require an Android run.
 
 ## Run the measurement
 
@@ -173,8 +174,9 @@ node tools/webui/android/measure-android.mjs \
 
 What one trial does:
 
-1. Force-stops the harness, clears logcat, resets gfxinfo and takes a process
-   snapshot.
+1. Force-stops the harness, resets its gfxinfo and takes a process snapshot.
+   A unique marker written with `adb shell log` separates each trial from
+   earlier records under the same tag. This preserves the device log buffers.
 2. Launches `MainActivity` with `modules=600` and `pressureWaitMs=3000`.
 3. Samples `dumpsys meminfo` for the main process and newly appeared
    `sandboxed_process`/WebView renderer processes at about 300 ms intervals.
@@ -199,11 +201,15 @@ Useful options: `--modules 600`, `--trials 3`, `--modes normal,pressure`,
 `--serial <id>` and `--package com.kagami.webui.perf`.
 
 The output contains `device`, per-trial `harnessResult` (including raw frame
-intervals), `memory` (peak/final RSS/PSS in KiB and samples), `frameStats`
+intervals), `memory` (peak/final RSS/PSS in KiB, `sampleCount` and `samples`), `frameStats`
 (overall and section percentiles and slow-frame counts), `gfxinfo`,
 `surfaceFlinger`, `trims`, `warnings` and a per-mode `summary` with min,
-median and max. The script exits with code 2 and a clear error when no device
-is online; it never writes fabricated results.
+median and max. Trials with a harness error stay in the report and are excluded
+from the summary. The command exits with code 1 for these failures and code 2
+for configuration problems such as a missing device. RSS stays null when
+meminfo has no labeled RSS value or RSS column. If the active refresh rate
+is unknown, `device.display.refreshRateHz` stays null and the slow-frame
+calculation uses the 60 Hz fallback.
 
 ## Read and compare the results
 

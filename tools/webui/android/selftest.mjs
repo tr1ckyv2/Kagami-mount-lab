@@ -8,6 +8,7 @@ import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
+import { createTrialLog, parseHarnessResult } from "./trial-data.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "../../..");
@@ -34,9 +35,28 @@ try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
+  // Mirror MainActivity.PerfBridge, including chunk boundaries and event order.
+  await page.addInitScript(() => {
+    const lines = globalThis.trialLines = [];
+    globalThis.AndroidPerf = {
+      event(name, detail) { lines.push("EVENT " + name + " " + detail); },
+      logLine(text) {
+        const count = Math.ceil(text.length / 2500);
+        for (let i = 0; i < count; i++) {
+          lines.push("CHUNK " + (i + 1) + "/" + count + " " + text.slice(i * 2500, (i + 1) * 2500));
+        }
+      },
+    };
+  });
   await page.goto(`${origin}/index.html?modules=600&pressureWaitMs=100`, { waitUntil: "networkidle" });
   await page.waitForFunction(() => globalThis.__kagamiAndroidPerfResult, null, { timeout: 120000 });
   const result = await page.evaluate(() => globalThis.__kagamiAndroidPerfResult);
+  const log = createTrialLog("TRIAL_test");
+  log.handleLine("TRIAL_test");
+  for (const line of await page.evaluate(() => globalThis.trialLines)) log.handleLine(line);
+  assert.equal(log.state.error, null);
+  assert.equal(log.state.events.at(-1)?.name, "complete");
+  assert.deepEqual(parseHarnessResult(log.state.resultText), result);
   assert.equal(errors.length, 0, `page errors: ${errors.join("; ")}`);
   assert.equal(result.error, null, `harness error: ${result.error}`);
   assert.equal(result.moduleCount, 600);

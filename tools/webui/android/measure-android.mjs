@@ -5,11 +5,13 @@
 // gfxinfo plus SurfaceFlinger latency as best-effort compositor evidence.
 // It never fabricates device results: without an online device it exits.
 import { execFile, spawn, spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
+import { createTrialLog, displayRefreshRate, parseHarnessResult, parseMemInfo, perfTag, summarizeMemory } from "./trial-data.mjs";
 
 const execFileAsync = promisify(execFile);
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -167,14 +169,15 @@ async function main() {
       console.error(`Running ${mode} trial ${trial}/${trials}...`);
       const result = await runTrial({ mode, trial, adb, run, shellText, packageName, refreshRateHz, rawDir, metadata });
       allTrials.push(result);
-      console.error(`  list ready ${result.harnessResult.moduleListReadyMs} ms, peak RSS ${result.memory.peakRssKiB} KiB, peak PSS ${result.memory.peakPssKiB} KiB` +
+      const metric = (value, unit) => Number.isFinite(value) ? `${value} ${unit}` : "unavailable";
+      console.error(`  list ready ${metric(result.harnessResult.moduleListReadyMs, "ms")}, peak RSS ${metric(result.memory.peakRssKiB, "KiB")}, peak PSS ${metric(result.memory.peakPssKiB, "KiB")}` +
         (result.harnessResult.error ? `, HARNESS ERROR: ${result.harnessResult.error}` : ""));
     }
   }
 
   const summary = {};
   for (const mode of modes) {
-    const modeTrials = allTrials.filter(trial => trial.mode === mode);
+    const modeTrials = allTrials.filter(trial => trial.mode === mode && !trial.harnessResult.error);
     const metrics = {};
     for (const trial of modeTrials) {
       const fields = trialMetrics(trial);
@@ -226,6 +229,10 @@ async function main() {
     console.error(`Wrote ${path.relative(root, target)}`);
   }
   console.log(JSON.stringify(output, null, 2));
+  if (allTrials.some(trial => trial.harnessResult.error)) {
+    console.error("Failed harness trials were retained in the report and excluded from the summary.");
+    process.exitCode = 1;
+  }
 }
 
 async function collectDeviceMetadata({ adb, run, shellText, prop, packageName }) {
@@ -249,12 +256,7 @@ async function collectDeviceMetadata({ adb, run, shellText, prop, packageName })
   const sizeRaw = await shellText("wm size", { allowFailure: true });
   const densityRaw = await shellText("wm density", { allowFailure: true });
   const displayRaw = await shellText('dumpsys display | grep -E "fps=|mRefreshRate|renderFrameRate" | head -20', { allowFailure: true });
-  let refreshRateHz = null;
-  const refreshPatterns = [/(\d+(?:\.\d+)?)\s*fps/i, /mRefreshRate=([\d.]+)/i, /renderFrameRate[^0-9]*([\d.]+)/i];
-  for (const pattern of refreshPatterns) {
-    const match = displayRaw.match(pattern);
-    if (match && Number(match[1]) > 0) { refreshRateHz = Number(match[1]); break; }
-  }
+  const refreshRateHz = displayRefreshRate(displayRaw);
   const batteryRaw = await shellText("dumpsys battery", { allowFailure: true });
   const battery = {};
   for (const key of ["level", "status", "temperature", "voltage"]) {
@@ -282,32 +284,11 @@ async function collectDeviceMetadata({ adb, run, shellText, prop, packageName })
   };
 }
 
-function startLogcat(adbBin, serialArgs) {
-  const child = spawn(adbBin, [...serialArgs, "logcat", "-v", "raw", "-s", "KAGAMI_ANDROID_PERF:I"], { windowsHide: true });
-  const state = { events: [], chunks: new Map(), chunkTotal: null, resultText: null, trims: [], lines: [] };
+function startLogcat(adbBin, serialArgs, marker) {
+  const child = spawn(adbBin, [...serialArgs, "logcat", "-v", "raw", "-s", perfTag + ":I"], { windowsHide: true });
+  const { state, handleLine } = createTrialLog(marker);
   let buffer = "";
-  const handleLine = rawLine => {
-    const line = rawLine.replace(/\r$/, "");
-    if (!line || line.startsWith("---------")) return;
-    state.lines.push(line);
-    if (state.lines.length > 300) state.lines.shift();
-    const chunk = line.match(/^CHUNK (\d+)\/(\d+) (.*)$/);
-    if (chunk) {
-      const index = Number(chunk[1]);
-      state.chunkTotal = Number(chunk[2]);
-      state.chunks.set(index, chunk[3]);
-      if (state.chunks.size === state.chunkTotal) {
-        const parts = [];
-        for (let part = 1; part <= state.chunkTotal; part++) parts.push(state.chunks.get(part) ?? "");
-        state.resultText = parts.join("");
-      }
-      return;
-    }
-    const trim = line.match(/^TRIM (\d+)/);
-    if (trim) state.trims.push(Number(trim[1]));
-    const event = line.match(/^EVENT (\S+)(?: (.*))?$/);
-    if (event) state.events.push({ name: event[1], detail: event[2] || "", at: Date.now() });
-  };
+  child.on("error", error => { state.error = error.message; });
   child.stdout.setEncoding("utf8");
   child.stdout.on("data", data => {
     buffer += data;
@@ -361,21 +342,6 @@ async function psSnapshot(run) {
     rows = parsePsOutput(legacy, true);
   }
   return rows;
-}
-
-function parseMemInfo(text) {
-  const pssMatch = text.match(/TOTAL PSS:\s*(\d+)/i);
-  const rssMatch = text.match(/TOTAL RSS:\s*(\d+)/i);
-  let pssKiB = pssMatch ? Number(pssMatch[1]) : null;
-  let rssKiB = rssMatch ? Number(rssMatch[1]) : null;
-  if (pssKiB === null || rssKiB === null) {
-    const totalRow = text.match(/^\s*TOTAL\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)/m);
-    if (totalRow) {
-      if (pssKiB === null) pssKiB = Number(totalRow[1]);
-      if (rssKiB === null) rssKiB = Number(totalRow[5]);
-    }
-  }
-  return { pssKiB, rssKiB };
 }
 
 async function readProcessMemory({ run, pid }) {
@@ -473,7 +439,7 @@ async function collectSurfaceFlinger({ shellText }) {
 
 function computeFrameStats(frameIntervalsMs, refreshRateHz) {
   const refresh = refreshRateHz > 0 ? refreshRateHz : 60;
-  const slowThresholdMs = round(1500 / refresh, 1);
+  const slowThresholdMs = 1500 / refresh;
   const sections = {};
   for (const [key, values] of Object.entries(frameIntervalsMs || {})) {
     const finite = (values || []).filter(value => Number.isFinite(value) && value > 0);
@@ -495,12 +461,18 @@ async function runTrial({ mode, trial, adb, run, shellText, packageName, refresh
   const adbBin = resolveAdb();
   const serialArgs = serialArg ? ["-s", serialArg] : [];
   await run(["shell", "am", "force-stop", packageName], { allowFailure: true });
-  await run(["logcat", "-c"], { allowFailure: true });
   await run(["shell", "dumpsys", "gfxinfo", packageName, "reset"], { allowFailure: true });
   await sleep(250);
 
   const beforePs = await psSnapshot(run);
-  const logcat = startLogcat(adbBin, serialArgs);
+  const marker = "TRIAL_" + randomUUID();
+  await run(["shell", "log", "-p", "i", "-t", perfTag, marker]);
+  const logcat = startLogcat(adbBin, serialArgs, marker);
+  const waitForEvent = (name, timeout) => waitFor(() => {
+    if (logcat.state.error) throw new Error(logcat.state.error);
+    // A page that fails before the pressure window still emits a report.
+    return logcat.state.events.find(event => event.name === name || event.name === "complete");
+  }, timeout, "harness " + name, () => logcat.state.lines.slice(-15).join(" | "));
   const samples = [];
   let mainPid = null;
   const pids = new Set();
@@ -537,11 +509,10 @@ async function runTrial({ mode, trial, adb, run, shellText, packageName, refresh
       }
     })();
 
-    await waitFor(() => logcat.state.events.find(event => event.name === "READY_FOR_PRESSURE"),
-      timeoutMs, "harness READY_FOR_PRESSURE event", () => logcat.state.lines.slice(-15).join(" | "));
+    const ready = await waitForEvent("READY_FOR_PRESSURE", timeoutMs);
     for (const process of findNewProcesses(beforePs, await psSnapshot(run), mainPid, packageName)) pids.add(process.pid);
 
-    if (mode === "pressure") {
+    if (mode === "pressure" && ready.name === "READY_FOR_PRESSURE") {
       for (const level of ["COMPLETE", "RUNNING_LOW"]) {
         const trimmed = await adb(["shell", "am", "send-trim-memory", String(mainPid), level], { allowFailure: true });
         trimResults.push({ level, status: trimmed.status, output: (trimmed.stdout + trimmed.stderr).trim() });
@@ -549,19 +520,14 @@ async function runTrial({ mode, trial, adb, run, shellText, packageName, refresh
       }
     }
 
-    await waitFor(() => logcat.state.resultText && logcat.state.events.some(event => event.name === "complete"),
-      timeoutMs + pressureWaitMs, "complete harness result", () => logcat.state.lines.slice(-15).join(" | "));
-    await sleep(150);
-    if (!logcat.state.resultText) throw new Error("Harness result chunks were incomplete in logcat.");
-    let harnessResult;
-    try { harnessResult = JSON.parse(logcat.state.resultText); }
-    catch (error) { throw new Error(`Harness result JSON could not be parsed: ${error.message}`); }
-
-    const finalSample = await sampleMemory({ run, pids: [...pids] });
-    if (finalSample.totalPssKiB !== null || finalSample.totalRssKiB !== null) samples.push(finalSample);
+    await waitForEvent("complete", timeoutMs + pressureWaitMs);
+    const harnessResult = parseHarnessResult(logcat.state.resultText);
+    // Drain any in-flight sample so it cannot overwrite the final reading.
     sampling = false;
     await samplerPromise;
     samplerPromise = null;
+    const finalSample = await sampleMemory({ run, pids: [...pids] });
+    if (finalSample.totalPssKiB !== null || finalSample.totalRssKiB !== null) samples.push(finalSample);
 
     const gfxSummaryRaw = await shellText(`dumpsys gfxinfo ${packageName}`, { allowFailure: true });
     const gfxFrameStatsRaw = await shellText(`dumpsys gfxinfo ${packageName} framestats`, { allowFailure: true });
@@ -577,25 +543,11 @@ async function runTrial({ mode, trial, adb, run, shellText, packageName, refresh
     }
     if (harnessResult.error) warnings.push(`Harness reported an error: ${harnessResult.error}`);
 
-    const peakBy = key => {
-      const values = samples.map(sample => sample[key]).filter(Number.isFinite);
-      return values.length ? Math.max(...values) : null;
-    };
-    const lastRss = [...samples].reverse().find(sample => Number.isFinite(sample.totalRssKiB));
-    const lastPss = [...samples].reverse().find(sample => Number.isFinite(sample.totalPssKiB));
     return {
       mode,
       trial,
       harnessResult,
-      memory: {
-        samples: samples.length,
-        first: samples[0] || null,
-        peakRssKiB: peakBy("totalRssKiB"),
-        peakPssKiB: peakBy("totalPssKiB"),
-        finalRssKiB: lastRss?.totalRssKiB ?? null,
-        finalPssKiB: lastPss?.totalPssKiB ?? null,
-        samples,
-      },
+      memory: summarizeMemory(samples),
       frameStats: computeFrameStats(harnessResult.frameIntervalsMs, refreshRateHz),
       gfxinfo: parseGfxinfo(gfxSummaryRaw),
       rawFiles: { gfxinfo: `${rawBase}-gfxinfo.txt`, framestats: `${rawBase}-framestats.txt`, surfaceFlinger: `${rawBase}-surfaceflinger.json` },
