@@ -1,11 +1,10 @@
 import asyncio
-from html import escape
+from html import escape, unescape
 import os
 from pathlib import Path
 import re
 import subprocess
 import sys
-from tempfile import TemporaryDirectory
 
 API_ID = 611335
 API_HASH = "d524b414d21f4d37f08684c1df41ac9c"
@@ -20,31 +19,44 @@ COMMIT_URL = os.environ.get("COMMIT_URL")
 RUN_URL = os.environ.get("RUN_URL")
 TITLE = os.environ.get("TITLE")
 VERSION = os.environ.get("VERSION")
-BRANCH = os.environ.get("BRANCH")
-CAPTION_LIMIT = 1024
+VERSION_CODE = os.environ.get("VERSION_CODE")
+MESSAGE_LIMIT = 4096
 
 
-def commit_subject(cwd=None):
-    """Prefer the commit that was actually checked out and packaged."""
+def git_log_line(fmt, cwd=None):
     if cwd is None:
         cwd = Path(__file__).resolve().parent.parent
     try:
         result = subprocess.run(
-            ["git", "log", "-1", "--format=%s", "HEAD", "--"],
+            ["git", "log", "-1", f"--format={fmt}", "HEAD", "--"],
             cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace",
             check=True, timeout=5,
         )
-        if result.stdout.strip():
-            return " ".join(result.stdout.split())
+        lines = result.stdout.strip().splitlines()
+        if lines and lines[0].strip():
+            return lines[0].strip()
     except (OSError, subprocess.SubprocessError):
         pass
+    return ""
+
+
+def commit_subject(cwd=None):
+    """Prefer the commit that was actually checked out and packaged."""
+    line = git_log_line("%s", cwd)
+    if line:
+        return " ".join(line.split())
     return next((" ".join(line.split())
                  for line in os.environ.get("COMMIT_MESSAGE", "").splitlines()
                  if line.strip()), "")
 
 
+def latest_commit(cwd=None):
+    """Return the checked-out commit as 'short-hash subject' for a first/manual build."""
+    return git_log_line("%h %s", cwd) or commit_subject(cwd)
+
+
 def units(text):
-    # Telegram uses UTF-16 offsets for formatted captions.
+    # Telegram uses UTF-16 offsets for message lengths.
     return len(text.encode("utf-16-le")) // 2
 
 
@@ -53,7 +65,19 @@ def shorten(text, limit):
         return text
     if limit <= 0:
         return ""
-    return text.encode("utf-16-le")[:2 * (limit - 1)].decode("utf-16-le", "ignore").rstrip() + "…"
+    chars = []
+    used = 0
+    for char in text:
+        width = units(char)
+        if used + width > limit - 1:
+            break
+        chars.append(char)
+        used += width
+    return "".join(chars).rstrip() + "…"
+
+
+def visible_units(html_text):
+    return units(unescape(re.sub(r"<[^>]+>", "", html_text)))
 
 
 def commit_range(previous, cwd=None):
@@ -74,64 +98,144 @@ def commit_range(previous, cwd=None):
     return log.stdout.splitlines()
 
 
-def get_caption(subject=None, note="", *, allow_truncation=True):
-    title = shorten(TITLE or "Kagami Build", 100)
-    branch = "Branch: " + shorten(BRANCH or "", 160)
-    tag = "#ci_" + shorten(VERSION or "", 80)
-    header = [title, branch, tag]
-    caption = [f"<b>{escape(title)}</b>", escape(branch), escape(tag)]
-    links = [(label, url) for label, url in (("Commit", COMMIT_URL), ("Workflow run", RUN_URL))
-             if url]
-    if note:
-        header.append(note)
-        caption.append(escape(note))
-    if subject is None:
-        subject = commit_subject()
-    if subject:
-        fixed = "\n".join(header + [""] + [label for label, _ in links])
-        budget = CAPTION_LIMIT - units(fixed)
-        if not allow_truncation and units(subject) > budget:
-            return None
-        markup = "pre" if "\n" in subject else "code"
-        caption.append(f"<{markup}>{escape(shorten(subject, budget))}</{markup}>")
-    caption.extend(f'<a href="{escape(url, quote=True)}">{label}</a>' for label, url in links)
-    return "\n".join(caption)
+def changes_url(previous=None):
+    if COMMIT_URL and previous:
+        match = re.match(r"^(.*)/commit/([0-9a-fA-F]{7,64})/?$", COMMIT_URL)
+        if match:
+            base, head = match.groups()
+            return f"{base}/compare/{previous}...{head}"
+    return COMMIT_URL or RUN_URL
+
+
+def commit_label(count):
+    return "1 commit" if count == 1 else f"{count} commits"
+
+
+def split_units(text, limit):
+    """Split text into chunks of at most limit UTF-16 units without breaking characters."""
+    pieces = []
+    current = []
+    used = 0
+    for char in text:
+        width = units(char)
+        if current and used + width > limit:
+            pieces.append("".join(current))
+            current = []
+            used = 0
+        current.append(char)
+        used += width
+    if current or not pieces:
+        pieces.append("".join(current))
+    return pieces
+
+
+def build_messages(lines, previous=None):
+    """Build Telegram HTML text messages, splitting only when Telegram's 4096 limit needs it."""
+    lines = [line for line in lines if line]
+    title = shorten((TITLE or "Kagami Mount Lab").strip(), 100)
+    version = shorten((VERSION or "").strip(), 80)
+    version_code = shorten((VERSION_CODE or "").strip(), 40)
+    version_text = version + (f" ({version_code})" if version and version_code else version_code)
+
+    first_header = [
+        f"<b>🚀 {escape(title)} New Preview Build Released!</b>",
+        "",
+    ]
+    if version_text:
+        first_header.append(f"📦 <b>Version:</b> {escape(version_text)}")
+    count = len(lines)
+    if count:
+        first_header.append(f"📝 <b>Changelog</b> ({commit_label(count)}):")
+    else:
+        first_header.append("📝 <b>Changelog</b>:")
+    first_header_html = "\n".join(first_header)
+
+    continuation_header = [f"<b>📝 {escape(title)} — Changelog (continued)</b>"]
+    if version_text:
+        continuation_header.append(f"📦 <b>Version:</b> {escape(version_text)}")
+    continuation_header_html = "\n".join(continuation_header)
+
+    link = changes_url(previous)
+    footer_html = f'🔗 <a href="{escape(link, quote=True)}">View changes</a>' if link else ""
+    body = "<pre>" + "\n".join(escape(line) for line in lines) + "</pre>" if lines else ""
+    full = first_header_html + ("\n" + body if body else "") + (
+        "\n\n" + footer_html if footer_html else ""
+    )
+    if visible_units(full) <= MESSAGE_LIMIT:
+        return [full]
+
+    overhead = max(visible_units(first_header_html), visible_units(continuation_header_html)) + \
+        visible_units(footer_html) + 4
+    budget = max(MESSAGE_LIMIT - overhead - 64, 200)
+    segments = []
+    for line in lines:
+        segments.extend(split_units(line, budget))
+
+    chunks = []
+    current = []
+    used = 0
+    for segment in segments:
+        add = units(segment) + (1 if current else 0)
+        if current and used + add > budget:
+            chunks.append(current)
+            current = []
+            used = 0
+            add = units(segment)
+        current.append(segment)
+        used += add
+    if current:
+        chunks.append(current)
+
+    messages = []
+    for index, chunk in enumerate(chunks):
+        header_html = first_header_html if index == 0 else continuation_header_html
+        message = header_html + "\n<pre>" + "\n".join(escape(segment) for segment in chunk) + "</pre>"
+        if footer_html:
+            message += "\n\n" + footer_html
+        messages.append(message)
+    return messages
 
 
 def publication(previous=None, cwd=None):
     if not previous:
-        return get_caption(), None
+        line = latest_commit(cwd)
+        return build_messages([line] if line else [], None)
     commits = commit_range(previous, cwd)
     if not commits:
         raise ValueError("The checkout has no commits after the last Telegram build")
-    note = f"Commits since last Telegram build: {len(commits)}"
-    full_log = "\n".join(commits)
-    caption = get_caption(full_log, note, allow_truncation=False)
-    if caption is not None:
-        return caption, None
-    return get_caption("", note + " · Full list: kagami-commits.txt"), full_log + "\n"
+    return build_messages(commits, previous)
 
 
-async def send_build(client, files, caption, changelog):
-    with TemporaryDirectory(prefix="kagami-telegram-") as tmp:
-        files = list(files)
-        if changelog is not None:
-            log = Path(tmp) / "kagami-commits.txt"
-            log.write_text(changelog, encoding="utf-8")
-            files.append(str(log))
-        captions = [caption, *([""] * (len(files) - 1))]
-        print("[+] Caption:", captions)
-        print("[+] Sending")
+async def send_build(client, files, messages):
+    files = list(files)
+    messages = list(messages)
+    print(f"[+] Messages: {len(messages)} ({', '.join(str(visible_units(m)) for m in messages)} chars)")
+    print("[+] Sending")
+    sent_messages = []
+    for message in messages:
+        sent = await client.send_message(
+            entity=CHAT_ID,
+            message=message,
+            parse_mode="html",
+            link_preview=False,
+            reply_to=MESSAGE_THREAD_ID,
+        )
+        if sent is None:
+            raise RuntimeError("Telegram did not acknowledge a message")
+        sent_messages.append(sent)
+
+    sent_files = []
+    for file in files:
         sent = await client.send_file(
             entity=CHAT_ID,
-            file=files,
-            caption=captions,
+            file=file,
+            caption="",
             reply_to=MESSAGE_THREAD_ID,
-            parse_mode="html",
         )
-        # Telethon returns one message per document when called with a list.
-        if not isinstance(sent, list) or len(sent) != len(files) or any(msg is None for msg in sent):
-            raise RuntimeError("Telegram did not acknowledge every uploaded document")
+        if sent is None:
+            raise RuntimeError("Telegram did not acknowledge uploaded document")
+        sent_files.append(sent)
+    return sent_messages, sent_files
 
 
 def check_environ():
@@ -154,9 +258,6 @@ def check_environ():
         exit(1)
     if VERSION is None:
         print("[-] Invalid VERSION")
-        exit(1)
-    if BRANCH is None:
-        print("[-] Invalid BRANCH")
         exit(1)
     if MESSAGE_THREAD_ID and MESSAGE_THREAD_ID != "":
         try:
@@ -209,7 +310,7 @@ async def main():
     if len(files) <= 0:
         print("[-] No files to upload")
         exit(1)
-    caption, changelog = publication(os.environ.get("TELEGRAM_BASE_SHA"))
+    messages = publication(os.environ.get("TELEGRAM_BASE_SHA"))
     session, is_new = load_session()
     client = TelegramClient(session, API_ID, API_HASH)
     try:
@@ -226,7 +327,7 @@ async def main():
         print("[-] Or run once with SESSION_STRING from a machine that already logged in.")
         raise
     try:
-        await send_build(client, files, caption, changelog)
+        await send_build(client, files, messages)
         print("[+] Done!")
     finally:
         await client.disconnect()

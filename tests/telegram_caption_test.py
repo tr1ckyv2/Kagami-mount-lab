@@ -39,41 +39,90 @@ class TelegramCaptionTest(unittest.TestCase):
             with patch.dict(os.environ, {"COMMIT_MESSAGE": " \n\t"}):
                 self.assertEqual(bot.commit_subject(tmp), "")
 
-    def test_caption_escapes_user_text_and_keeps_links(self):
-        with (patch.multiple(bot, TITLE="Kagami Build", BRANCH="main", VERSION="v0.1.7",
-                            COMMIT_URL="https://example.invalid/commit/abc",
-                            RUN_URL="https://example.invalid/run/1"),
-             patch.object(bot, "commit_subject", return_value="fix: <b>& `ticks`")):
-            caption = bot.get_caption()
-            self.assertIn("<code>fix: &lt;b&gt;&amp; `ticks`</code>", caption)
-            self.assertIn("#ci_v0.1.7", caption)
-            self.assertIn('href="https://example.invalid/commit/abc"', caption)
-            self.assertIn('href="https://example.invalid/run/1"', caption)
-
-    def test_long_unicode_subject_is_truncated_without_losing_metadata(self):
+    def test_preview_message_format_is_english_and_matches_template(self):
+        lines = [
+            "23451c1f fix(launcher): polish home screen glass icons",
+            "c0a5353b feat(systemui): add iOS notification style",
+        ]
+        base = "a" * 40
+        head = "b" * 40
         with (
-            patch.multiple(bot, TITLE="Kagami Build", BRANCH="main", VERSION="v0.1.7",
-                           COMMIT_URL="https://example.invalid/abc", RUN_URL="https://example.invalid/1"),
-            patch.object(bot, "commit_subject", return_value="😄<&" * 700),
+            patch.object(bot, "commit_range", return_value=lines),
+            patch.multiple(bot, TITLE="Kagami Mount Lab", VERSION="v0.2.0",
+                           VERSION_CODE="10543",
+                           COMMIT_URL=f"https://github.com/tr1ckyv2/Kagami-mount-lab/commit/{head}",
+                           RUN_URL="https://github.com/tr1ckyv2/Kagami-mount-lab/actions/runs/1"),
         ):
-            caption = bot.get_caption()
-            visible = unescape(re.sub(r"<[^>]+>", "", caption))
-            self.assertLessEqual(bot.units(visible), bot.CAPTION_LIMIT)
-            self.assertIn("…</code>", caption)
-            self.assertIn(">Commit</a>", caption)
-            self.assertIn(">Workflow run</a>", caption)
+            messages = bot.publication(base)
+        self.assertEqual(len(messages), 1)
+        message = messages[0]
+        self.assertIn("<b>🚀 Kagami Mount Lab New Preview Build Released!</b>", message)
+        self.assertIn("📦 <b>Version:</b> v0.2.0 (10543)", message)
+        self.assertIn("📝 <b>Changelog</b> (2 commits):", message)
+        self.assertIn("<pre>23451c1f fix(launcher): polish home screen glass icons\n"
+                      "c0a5353b feat(systemui): add iOS notification style</pre>", message)
+        self.assertIn(
+            f'🔗 <a href="https://github.com/tr1ckyv2/Kagami-mount-lab/compare/{base}...{head}">'
+            "View changes</a>",
+            message,
+        )
+        self.assertNotIn("Commits since last Telegram build", message)
+        self.assertNotIn("kagami-commits.txt", message)
+        self.assertIsNone(re.search(r"[\u4e00-\u9fff]", message))
+
+    def test_no_previous_uses_latest_commit_with_short_hash(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            def git(*args):
+                return subprocess.check_output(["git", "-C", tmp, *args], text=True).strip()
+
+            git("init", "-q")
+            git("config", "user.name", "Test")
+            git("config", "user.email", "test@example.invalid")
+            git("commit", "--allow-empty", "-qm", "fix: <b>& latest change", "-m", "body")
+            short = git("rev-parse", "--short", "HEAD")
+            commit_url = f"https://example.invalid/commit/{git('rev-parse', 'HEAD')}"
+            with patch.multiple(bot, TITLE="Kagami Mount Lab", VERSION="v0.2.0",
+                                VERSION_CODE="10543",
+                                COMMIT_URL=commit_url, RUN_URL="https://example.invalid/run/1"):
+                messages = bot.publication(None, tmp)
+        self.assertEqual(len(messages), 1)
+        self.assertIn("📝 <b>Changelog</b> (1 commit):", messages[0])
+        self.assertIn(f"<pre>{short} fix: &lt;b&gt;&amp; latest change</pre>", messages[0])
+        self.assertIn(f'🔗 <a href="{commit_url}">View changes</a>', messages[0])
+        self.assertNotIn("kagami-commits.txt", messages[0])
+
+    def test_oversized_single_commit_is_split_without_truncation(self):
+        line = "😄<&" * 1500
+        with (
+            patch.object(bot, "commit_range", return_value=[line]),
+            patch.multiple(bot, TITLE="Kagami Mount Lab", VERSION="v0.2.0", VERSION_CODE="10543",
+                           COMMIT_URL="https://example.invalid/commit/" + "b" * 40,
+                           RUN_URL="https://example.invalid/run/1"),
+        ):
+            messages = bot.publication("a" * 40)
+        self.assertGreater(len(messages), 1)
+        for message in messages:
+            self.assertLessEqual(bot.visible_units(message), bot.MESSAGE_LIMIT)
+            self.assertNotIn("kagami-commits.txt", message)
+            self.assertNotIn(".txt", message)
+            self.assertIn(">View changes</a>", message)
+        self.assertIn("New Preview Build Released!", messages[0])
+        self.assertIn("Changelog (continued)", messages[1])
+        blocks = [unescape(block) for message in messages
+                  for block in re.findall(r"<pre>(.*?)</pre>", message, re.S)]
+        self.assertEqual("".join(blocks), line)
+        self.assertNotIn("…", "".join(blocks))
 
     def test_no_subject_omits_empty_commit_text(self):
-        with (
-            patch.multiple(bot, COMMIT_URL=None, RUN_URL="https://example.invalid/1"),
-            patch.object(bot, "commit_subject", return_value=""),
-        ):
-            caption = bot.get_caption()
-            self.assertNotIn("(no message)", caption)
-            self.assertNotIn("<code>", caption)
-            self.assertNotIn(">Commit</a>", caption)
-            self.assertIn(">Workflow run</a>", caption)
-
+        with patch.multiple(bot, COMMIT_URL=None, RUN_URL="https://example.invalid/1",
+                            TITLE="Kagami Mount Lab", VERSION="v0.1.7", VERSION_CODE=None):
+            messages = bot.build_messages([], None)
+        self.assertEqual(len(messages), 1)
+        message = messages[0]
+        self.assertIn("📝 <b>Changelog</b>:", message)
+        self.assertNotIn("(no message)", message)
+        self.assertNotIn("<pre>", message)
+        self.assertIn('🔗 <a href="https://example.invalid/1">View changes</a>', message)
 
     def test_uses_every_commit_after_last_published_not_last_attempt(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -91,12 +140,16 @@ class TelegramCaptionTest(unittest.TestCase):
             commits = bot.commit_range(baseline, tmp)
             subjects = [entry.split(" ", 1)[1] for entry in commits]
             self.assertEqual(subjects, ["built but not sent", "second change <&", "current build"])
-            caption, file_text = bot.publication(baseline, tmp)
-            self.assertIsNone(file_text)
-            self.assertIn("Commits since last Telegram build: 3", caption)
-            self.assertIn("second change &lt;&amp;", caption)
-            self.assertNotIn("already sent", caption)
-            self.assertNotIn("body is omitted", caption)
+            with patch.multiple(bot, TITLE="Kagami Mount Lab", VERSION="v0.2.0",
+                                VERSION_CODE="10543",
+                                COMMIT_URL=None, RUN_URL=None):
+                messages = bot.publication(baseline, tmp)
+            self.assertEqual(len(messages), 1)
+            message = messages[0]
+            self.assertIn("📝 <b>Changelog</b> (3 commits):", message)
+            self.assertIn("second change &lt;&amp;", message)
+            self.assertNotIn("already sent", message)
+            self.assertNotIn("body is omitted", message)
             with self.assertRaisesRegex(ValueError, "no commits"):
                 bot.publication(git("rev-parse", "HEAD"), tmp)
             with self.assertRaisesRegex(ValueError, "baseline commit SHA"):
@@ -108,41 +161,84 @@ class TelegramCaptionTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "not an ancestor"):
                 bot.commit_range(diverged, tmp)
 
-    def test_attachment_keeps_the_complete_commit_range_and_caption_links(self):
-        lines = [f"{i:07x} change <& {i} " + "🧪" * 50 for i in range(40)]
+    def test_long_commit_range_splits_text_messages_without_txt_attachment(self):
+        lines = [f"{i:07x} change <& {i} " + "🧪" * 50 for i in range(80)]
         with (
             patch.object(bot, "commit_range", return_value=lines),
-            patch.multiple(bot, COMMIT_URL="https://example.invalid/commit",
-                           RUN_URL="https://example.invalid/run"),
+            patch.multiple(bot, TITLE="Kagami Mount Lab", VERSION="v0.2.0", VERSION_CODE="10543",
+                           COMMIT_URL="https://example.invalid/commit/" + "b" * 40,
+                           RUN_URL="https://example.invalid/run/1"),
         ):
-            caption, changelog = bot.publication("a" * 40)
-        self.assertEqual(changelog, "\n".join(lines) + "\n")
-        self.assertIn("40 · Full list: kagami-commits.txt", caption)
-        self.assertIn(">Commit</a>", caption)
-        self.assertIn(">Workflow run</a>", caption)
-        visible = unescape(re.sub(r"<[^>]+>", "", caption))
-        self.assertLessEqual(bot.units(visible), bot.CAPTION_LIMIT)
+            messages = bot.publication("a" * 40)
+        self.assertGreater(len(messages), 1)
+        for message in messages:
+            self.assertLessEqual(bot.visible_units(message), bot.MESSAGE_LIMIT)
+            self.assertNotIn("kagami-commits.txt", message)
+            self.assertNotIn(".txt", message)
+            self.assertIn("🔗 ", message)
+            self.assertIn(">View changes</a>", message)
+        self.assertIn("<b>🚀 Kagami Mount Lab New Preview Build Released!</b>", messages[0])
+        self.assertIn("📝 <b>Changelog</b> (80 commits):", messages[0])
+        for message in messages[1:]:
+            self.assertIn("Changelog (continued)", message)
+            self.assertIn("<b>Version:</b> v0.2.0 (10543)", message)
+        sent_lines = []
+        for message in messages:
+            for block in re.findall(r"<pre>(.*?)</pre>", message, re.S):
+                sent_lines.extend(unescape(block).splitlines())
+        self.assertEqual(sent_lines, lines)
 
+    def test_send_build_sends_text_messages_first_then_files_without_txt(self):
         class Client:
+            def __init__(self):
+                self.calls = []
+                self.files = []
+
+            async def send_message(self, **kwargs):
+                self.calls.append(("message", kwargs))
+                return object()
+
             async def send_file(self, **kwargs):
-                self.posts = kwargs
-                self.log = Path(kwargs["file"][1]).read_text(encoding="utf-8")
-                return [object(), object()]
+                self.calls.append(("file", kwargs))
+                self.files.append(kwargs["file"])
+                return object()
 
         client = Client()
-        asyncio.run(bot.send_build(client, ["module.zip"], caption, changelog))
-        self.assertEqual(client.posts["file"][0], "module.zip")
-        self.assertEqual(Path(client.posts["file"][1]).name, "kagami-commits.txt")
-        self.assertEqual(client.posts["caption"], [caption, ""])
-        self.assertEqual(client.log, changelog)
+        messages = ["first message", "second message"]
+        asyncio.run(bot.send_build(client, ["module.zip"], messages))
+        self.assertEqual([kind for kind, _ in client.calls], ["message", "message", "file"])
+        self.assertEqual(
+            [kwargs["message"] for kind, kwargs in client.calls if kind == "message"],
+            messages,
+        )
+        message_kwargs = client.calls[0][1]
+        self.assertEqual(message_kwargs["parse_mode"], "html")
+        self.assertFalse(message_kwargs["link_preview"])
+        file_kwargs = client.calls[-1][1]
+        self.assertEqual(file_kwargs["caption"], "")
+        self.assertEqual(client.files, ["module.zip"])
+        self.assertFalse(any(str(name).endswith(".txt") for name in client.files))
 
     def test_an_incomplete_telegram_receipt_is_an_error(self):
-        class Client:
-            async def send_file(self, **_kwargs):
-                return [object()]
+        class MessageClient:
+            async def send_message(self, **_kwargs):
+                return None
 
-        with self.assertRaisesRegex(RuntimeError, "did not acknowledge every"):
-            asyncio.run(bot.send_build(Client(), ["module.zip"], "Caption", "full log"))
+            async def send_file(self, **_kwargs):
+                return object()
+
+        with self.assertRaisesRegex(RuntimeError, "did not acknowledge a message"):
+            asyncio.run(bot.send_build(MessageClient(), ["module.zip"], ["message"]))
+
+        class FileClient:
+            async def send_message(self, **_kwargs):
+                return object()
+
+            async def send_file(self, **_kwargs):
+                return None
+
+        with self.assertRaisesRegex(RuntimeError, "did not acknowledge uploaded document"):
+            asyncio.run(bot.send_build(FileClient(), ["module.zip"], ["message"]))
 
 
 if __name__ == "__main__":

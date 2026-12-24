@@ -381,9 +381,9 @@ jobs:
           COMMIT_URL: ${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}
           COMMIT_MESSAGE: ${{ github.event.head_commit.id == github.sha && github.event.head_commit.message || '' }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          TITLE: "Kagami Build"
+          TITLE: "Kagami Mount Lab"
           VERSION: ${{ env.VERSION_NAME }}
-          BRANCH: ${{ github.ref_name }}
+          VERSION_CODE: ${{ env.VERSION_CODE }}
           # Used only until the first send under the tracked workflow.
           BOOTSTRAP_TELEGRAM_SHA: 8c0c81d62de2a8cd532121875ef336ee3a27496a
         run: |
