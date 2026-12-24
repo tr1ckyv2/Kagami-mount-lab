@@ -482,13 +482,32 @@ async function runTrial({ mode, trial, adb, run, shellText, packageName, refresh
 
   const beforePs = await psSnapshot(run);
   const marker = "TRIAL_" + randomUUID();
+  // OnePlus logd can drop middle logcat lines; MainActivity also appends all
+  // events and the full result to events.log, which is read as a second channel.
+  const eventsPath = `/storage/emulated/0/Android/data/${packageName}/files/events.log`;
+  await run(["shell", "rm", "-f", eventsPath], { allowFailure: true });
   await run(["shell", "log", "-p", "i", "-t", perfTag, marker]);
   const logcat = startLogcat(adbBin, serialArgs, marker);
+  const fileLog = createTrialLog("__events_file__");
+  fileLog.handleLine("__events_file__");
+  let fileLinesProcessed = 0;
+  const syncEventsFile = async () => {
+    const text = await run(["shell", "cat", eventsPath], { allowFailure: true });
+    if (!text) return;
+    const lines = text.replace(/\r/g, "").split("\n");
+    if (lines.length && lines[lines.length - 1] === "") lines.pop();
+    if (lines.length < fileLinesProcessed) fileLinesProcessed = 0;
+    for (; fileLinesProcessed < lines.length; fileLinesProcessed++) {
+      if (lines[fileLinesProcessed]) fileLog.handleLine(lines[fileLinesProcessed]);
+    }
+  };
+  const combinedEvents = () => fileLog.state.events.length ? fileLog.state.events : logcat.state.events;
   const waitForEvent = (name, timeout) => waitFor(() => {
-    if (logcat.state.error) throw new Error(logcat.state.error);
+    if (fileLog.state.error) throw new Error(fileLog.state.error);
+    if (!fileLog.state.lines.length && logcat.state.error) throw new Error(logcat.state.error);
     // A page that fails before the pressure window still emits a report.
-    return logcat.state.events.find(event => event.name === name || event.name === "complete");
-  }, timeout, "harness " + name, () => logcat.state.lines.slice(-15).join(" | "));
+    return combinedEvents().find(event => event.name === name || event.name === "complete");
+  }, timeout, "harness " + name, () => [...fileLog.state.lines.slice(-15), ...logcat.state.lines.slice(-15)].join(" | "));
   const beforePids = new Set(beforePs.map(process => process.pid));
   const samples = [];
   let mainPid = null;
@@ -543,6 +562,13 @@ async function runTrial({ mode, trial, adb, run, shellText, packageName, refresh
       }
     })();
 
+    const filePoll = (async () => {
+      while (sampling) {
+        await syncEventsFile();
+        await sleep(100);
+      }
+    })();
+
     const ready = await waitForEvent("READY_FOR_PRESSURE", timeoutMs);
     await discoverProcesses();
 
@@ -555,7 +581,12 @@ async function runTrial({ mode, trial, adb, run, shellText, packageName, refresh
     }
 
     await waitForEvent("complete", timeoutMs + pressureWaitMs);
-    const harnessResult = parseHarnessResult(logcat.state.resultText);
+    await syncEventsFile();
+    filePoll.catch(() => {});
+    const fileResultLine = fileLog.state.lines.find(line => line.startsWith("KAGAMI_ANDROID_RESULT "));
+    const resultText = fileResultLine || logcat.state.resultText;
+    if (!resultText) throw new Error("Harness result was not received in events.log or logcat");
+    const harnessResult = parseHarnessResult(resultText);
     // Drain any in-flight sample so it cannot overwrite the final reading.
     sampling = false;
     await samplerPromise;
@@ -571,7 +602,7 @@ async function runTrial({ mode, trial, adb, run, shellText, packageName, refresh
     await writeFile(path.join(rawDir, `${rawBase}-framestats.txt`), gfxFrameStatsRaw + "\n", "utf8");
     await writeFile(path.join(rawDir, `${rawBase}-surfaceflinger.json`), JSON.stringify(surfaceFlinger, null, 2) + "\n", "utf8");
 
-    const trims = logcat.state.trims;
+    const trims = fileLog.state.trims.length ? fileLog.state.trims : logcat.state.trims;
     if (mode === "pressure" && !trims.length) {
       warnings.push("No TRIM log line was observed after am send-trim-memory; pressure delivery was not confirmed.");
     }

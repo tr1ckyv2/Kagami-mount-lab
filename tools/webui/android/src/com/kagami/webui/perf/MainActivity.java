@@ -16,6 +16,8 @@ import android.webkit.WebViewClient;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -41,6 +43,16 @@ public class MainActivity extends Activity {
     private ServerSocket server;
     private Thread serverThread;
     private WebView webView;
+    private File eventLogFile;
+
+    private synchronized void appendEventLog(String line) {
+        if (eventLogFile == null) return;
+        try (FileOutputStream stream = new FileOutputStream(eventLogFile, true)) {
+            stream.write((line + "\n").getBytes(StandardCharsets.UTF_8));
+        } catch (IOException ignored) {
+            // The file is a best-effort mirror of the KAGAMI_ANDROID_PERF logcat tag.
+        }
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -48,6 +60,10 @@ public class MainActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         final int modules = Math.max(1, getIntent().getIntExtra("modules", 600));
         final int pressureWaitMs = Math.max(0, getIntent().getIntExtra("pressureWaitMs", 3000));
+        File externalDir = getExternalFilesDir(null);
+        eventLogFile = new File(externalDir != null ? externalDir : getFilesDir(), "events.log");
+        //noinspection ResultOfMethodCallIgnored
+        eventLogFile.delete();
         try {
             server = new ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"));
             startAssetServer();
@@ -75,6 +91,7 @@ public class MainActivity extends Activity {
             final String url = "http://127.0.0.1:" + port + "/index.html?modules=" + modules
                     + "&pressureWaitMs=" + pressureWaitMs;
             Log.i(TAG, "START " + url + " pid=" + android.os.Process.myPid());
+            appendEventLog("START " + url + " pid=" + android.os.Process.myPid());
             webView.loadUrl(url);
             setContentView(webView, new ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -167,12 +184,15 @@ public class MainActivity extends Activity {
     private final class PerfBridge {
         @JavascriptInterface
         public void event(String name, String detail) {
-            Log.i(TAG, "EVENT " + (name == null ? "" : name) + " " + (detail == null ? "" : detail));
+            String line = "EVENT " + (name == null ? "" : name) + " " + (detail == null ? "" : detail);
+            Log.i(TAG, line);
+            appendEventLog(line);
         }
 
         @JavascriptInterface
         public void logLine(String line) {
             String value = line == null ? "" : line;
+            appendEventLog(value);
             int total = Math.max(1, (value.length() + CHUNK_SIZE - 1) / CHUNK_SIZE);
             for (int index = 0; index < total; index++) {
                 int start = index * CHUNK_SIZE;
@@ -186,6 +206,7 @@ public class MainActivity extends Activity {
     public void onTrimMemory(int level) {
         super.onTrimMemory(level);
         Log.i(TAG, "TRIM " + level);
+        appendEventLog("TRIM " + level);
     }
 
     @Override

@@ -168,7 +168,9 @@ async function buildApk() {
   const keystore = path.join(buildDir, "debug.keystore");
   await rm(finalApk, { force: true });
   await rm(alignedApk, { force: true });
-  run(aapt2, ["link", "-o", unsignedApk, "-I", androidJar, "--manifest", path.join(here, "AndroidManifest.xml"), "-A", assetsDir]);
+  run(aapt2, ["link", "-o", unsignedApk, "-I", androidJar, "--manifest", path.join(here, "AndroidManifest.xml")]);
+  // aapt2 -A writes backslash asset paths on Windows, which Android cannot open.
+  run(jar, ["ufM", unsignedApk, "-C", buildDir, "assets"]);
   run(jar, ["uf", unsignedApk, "-C", dexDir, "classes.dex"]);
   run(zipalign, ["-f", "4", unsignedApk, alignedApk]);
   await rm(unsignedApk, { force: true });

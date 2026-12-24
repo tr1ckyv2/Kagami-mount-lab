@@ -530,31 +530,27 @@ narrow frame p95 30.3 ms).
 
 ### On-device Android measurement status
 
-The real-device RSS/frame-jank comparison was attempted on 2026-12-24 but could
-not be run: `/c/platform-tools/adb.exe devices -l` and `adb mdns services`
-listed no device and Windows PnP showed no Android device. This document
-contains no Android RSS, PSS, GPU or frame-jank numbers, and the headless
-figures above must not be treated as device results.
+The real-device run was completed on 2026-12-24 on a physical OnePlus CPH2653
+(Android 17, WebView 161.0.8219.7); details and limits are in
+[`android-webview-measurement.md`](android-webview-measurement.md) and the raw
+JSON is `docs/webui-android-results.json`. All six trials (3 normal, 3
+pressure) mounted, restored and retained 600 rows with no harness error.
+Median list ready was 695.9 ms (normal) and 718.7 ms (pressure); median search
+restore 416.5 ms and 419.7 ms; median Modules return ready 412.2 ms and 416.1
+ms. WebView rAF ran at a 60 Hz cadence (p50 16.6 ms, p95 16.7 ms), with 1-3
+frames over 50 ms per trial (max 99.6-132.9 ms) during module list mount.
+Peak PSS summed over the app and WebView renderer was 388.1 MiB median in
+normal mode and 522.8 MiB in pressure mode (final 380.4 and 383.3 MiB); peak
+RSS was 799.6 and 934.2 MiB (final 791.8 and 794.5 MiB). `slowFramePercent`
+is not usable from this run because the display reported 120 Hz while frames
+arrived at 60 Hz, and SurfaceFlinger latency was not available.
 
-The device/emulator setup and measurement harness are now prepared in
-[`android-webview-measurement.md`](android-webview-measurement.md) and
-`tools/webui/android/`: an offline WebView Activity with the 600-module
-fixture (`MainActivity.java`, `android-runner.mjs`), a no-Gradle APK builder,
-a headless sanity check for the harness page, and an adb driver
-(`measure-android.mjs`) that samples app plus WebView renderer RSS/PSS with
-`dumpsys meminfo`, reads WebView rAF/long-task results and saves gfxinfo,
-framestats and SurfaceFlinger latency. On this host the Android SDK,
-platform/build-tools and emulator 37.3.10.0 were installed under the ignored
-`build/android-sdk`; the debug harness APK built successfully (485 KiB,
-minSdk 26, targetSdk 35) and the harness page passed its headless Chromium
-sanity check. `emulator -accel-check` reported exit 6 (no Android Emulator
-hypervisor driver installed), and no device is online, so the measurement
-script still exits with code 2 and no Android results exist yet. A later run
-needs USB debugging on a physical device or an accelerated emulator, then
+These Android numbers are separate from the headless Chromium figures above;
+do not compare them as the same hardware profile. The harness and driver live
+in `tools/webui/android/`; rerun with
 `measure-android.mjs --trials 3 --modes normal,pressure --output
-docs/webui-android-results.json`; the procedure records WebView version,
-refresh rate, battery/thermal state and rejects incomplete or missing-row
-trials.
+docs/webui-android-results.json` on the same device, WebView version and
+display state.
 
 Reproduce and overwrite the saved baseline from the repository root:
 

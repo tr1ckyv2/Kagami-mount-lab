@@ -7,11 +7,10 @@ on-device frame-jank results. This page describes the prepared device/emulator
 setup and measuring steps for the same 600-module, 16-search, three-round
 tab sequence inside Android WebView.
 
-The harness and scripts are ready in `tools/webui/android/`. No Android RSS,
-PSS, GPU or frame-jank numbers are recorded yet: this machine had no online
-device when the harness was built, and its emulator reported no installed
-hypervisor driver. Run the steps below on a physical device or an accelerated
-emulator and save the real JSON output before claiming Android results.
+The harness and scripts are in `tools/webui/android/`. Real-device results
+from a physical OnePlus CPH2653 (Android 17, WebView 161.0.8219.7) were
+recorded on 2026-12-24 in `docs/webui-android-results.json`; see
+[Current status](#current-status) for the numbers and their limits.
 
 ## What is measured
 
@@ -147,7 +146,9 @@ adb install -r tools/webui/android/build/kagami-webview-perf.apk
 debug keystore from build-tools; it needs no Gradle and no network after the
 SDK is installed. The generated output is under the ignored `build/`
 directories. The APK was built successfully on this host as a 485 KiB debug
-APK with minSdk 26 and targetSdk 35.
+APK with minSdk 26 and targetSdk 35. On Windows the builder adds assets to the
+APK with `jar` so entry paths keep forward slashes; `aapt2 -A` wrote backslash
+paths there, which the WebView asset server could not open.
 
 Quick sanity checks without an Android device:
 
@@ -191,13 +192,18 @@ What one trial does:
    are mounted and two frames settle.
 5. In `pressure` mode sends `am send-trim-memory <pid> COMPLETE` and then
    `RUNNING_LOW`; the harness waits the 3 s pressure window, and the Activity
-   logs `onTrimMemory` levels so delivery is visible. In `normal` mode no trim
-   is sent.
+   logs `onTrimMemory` levels so delivery is visible. On Android 17 the
+   `COMPLETE` level is rejected for a foreground process, so only levels that
+   the device accepts are delivered. In `normal` mode no trim is sent.
 6. Scrolls the list 30 steps down and up, types 16 search inputs and clears
    them, switches through Status → Kasumi → Features → Hosts → Settings →
    Modules three rounds, and restores all 600 rows.
 7. Emits the JSON result in logcat chunks (`CHUNK i/n`) and an `EVENT
    complete` marker; the script reassembles it and refuses incomplete data.
+   MainActivity also appends every event and the full result line to
+   `/storage/emulated/0/Android/data/com.kagami.webui.perf/files/events.log`.
+   The driver reads that file as a second channel because logd on some
+   devices drops middle logcat lines; logcat stays as a fallback.
 8. Saves raw `gfxinfo`, `framestats` and SurfaceFlinger latency files under
    `build/webui-android-raw/` (override with `--raw-dir`) and writes the
    combined JSON when `--output` is given.
@@ -240,18 +246,58 @@ calculation uses the 60 Hz fallback.
 
 ## Current status
 
-- Harness page logic passed the headless Chromium sanity check with the
-  600-module fixture: 600 rows mounted, 585 rows skipped by `content-visibility`
-  at the top, 16 search inputs, 600 rows restored and 18 tab switches.
-- The debug APK was built and inspected with `aapt2` on 2026-12-24.
-- No device or accelerated emulator is available on this host yet. The SDK
-  (platform-tools, platform 35, build-tools 35.0.0), emulator 37.3.10.0 and a
-  built 485 KiB harness APK are present under the ignored `build/` folders.
-  `emulator -accel-check` exits 6 because no Android Emulator hypervisor
-  driver is active. System image download was stopped at 15% after this
-  check; the system image, AVD and launch steps are prepared in
-  `setup-emulator.ps1` and stop before the large download until an
-  administrator enables Windows Hypervisor Platform or the Android Emulator
-  Hypervisor Driver (possibly with a reboot), or until a physical device is
-  connected. Therefore **no Android RSS/PSS or frame-jank values exist yet**
-  and none are claimed.
+Real-device run on 2026-12-24: OnePlus CPH2653 (OP5D55L1), Android 17,
+build `CP2A.260605.016`, WebView `com.google.android.webview 161.0.8219.7`,
+1080x2376 screen at override density 480, battery 100% at 31.0 C, stay-awake
+on, animations at default scales. The display reported an active mode of
+120 Hz, but WebView `requestAnimationFrame` ran at a 16.6 ms (60 Hz) cadence.
+Three fresh-process trials per mode (`normal`, `pressure`) all passed: 600
+rows mounted at the top, 600 rows restored after search, 600 rows after the
+tab rounds, and no `harnessResult.error`. Raw files are in
+`build/webui-android-raw/` (ignored); the JSON is
+`docs/webui-android-results.json`.
+
+| Metric (min / median / max) | normal | pressure |
+| --- | --- | --- |
+| List ready, ms | 652.5 / 695.9 / 714.8 | 649.4 / 718.7 / 719.5 |
+| Search, 16 inputs, ms | 265.1 / 265.4 / 265.7 | 265.1 / 265.2 / 265.5 |
+| Search restore, ms | 407.7 / 416.5 / 421.3 | 413.1 / 419.7 / 421.6 |
+| Tab switch median, ms | 2.9 / 3.2 / 3.4 | 3.4 / 3.6 / 3.8 |
+| Modules return ready, ms | 411.8 / 412.2 / 413.8 | 415.3 / 416.1 / 416.3 |
+| rAF frame p99, ms | 23.9 / 25 / 33.3 | 25.2 / 33.2 / 33.2 |
+| rAF frame max, ms | 99.7 / 132.7 / 132.8 | 99.6 / 132.8 / 132.9 |
+| Frames over 50 ms per trial | 1 / 2 / 3 | 2 / 3 / 3 |
+| Peak PSS, MiB | 327.6 / 388.1 / 578.0 | 434.8 / 522.8 / 593.9 |
+| Final PSS, MiB | 319.8 / 380.4 / 386.4 | 382.8 / 383.3 / 385.7 |
+| Peak RSS, MiB | 739.3 / 799.6 / 989.7 | 846.1 / 934.2 / 1005.6 |
+| Final RSS, MiB | 731.4 / 791.8 / 797.8 | 794.4 / 794.5 / 797.2 |
+| gfxinfo frames (HWUI) | 220 / 220 / 220 | 219 / 220 / 221 |
+| gfxinfo janky, % | 2.73 / 2.73 / 3.64 | 3.64 / 3.65 / 4.07 |
+
+- Every trial used 10 `dumpsys meminfo` samples at about 300 ms and sums the
+  harness main process plus its WebView renderer. Peak PSS/RSS occurs while
+  the 600-row module list mounts; final samples are taken after the tab rounds.
+- rAF p50 16.6 ms and p95 16.7 ms in every trial; no `longtask` entries were
+  observed. The 1-3 frames over 50 ms per trial (max 99.6-132.9 ms) fall in the
+  module-list-ready section.
+- `slowFramePercent` is 100% in this run because the driver used the display's
+  reported 120 Hz (12.5 ms threshold) while WebView delivered frames at 60 Hz.
+  Do not quote `slowFramePercent` from this run; use the percentiles and the
+  over-50 ms counts.
+- `gfxinfo` is best-effort HWUI evidence: about 220 frames per trial, p50
+  9-11 ms, p95 18-29 ms, p99 105-150 ms. `surfaceFlinger.available` is false
+  (the layer list matched an activity record name, answered no latency rows),
+  so no SurfaceFlinger presentation numbers are reported.
+- In `pressure` trials `RUNNING_LOW` was delivered (TRIM 10 in all three).
+  `COMPLETE` was rejected by ActivityManager on Android 17 with "Unable to set
+  a background trim level on a foreground process", so these are low-memory
+  trim results, not COMPLETE-trim results.
+- The harness page logic also passed the headless Chromium sanity check with
+  the 600-module fixture: 600 rows mounted, 585 rows skipped by
+  `content-visibility` at the top, 16 search inputs, 600 rows restored and 18
+  tab switches.
+
+Earlier this host had no online device and `emulator -accel-check` exited 6
+because no Android Emulator hypervisor driver was active; the physical device
+removed that blocker. The emulator setup in `setup-emulator.ps1` remains
+unused.

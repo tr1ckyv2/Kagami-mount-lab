@@ -33,6 +33,11 @@ export function createTrialLog(marker) {
       }
       return;
     }
+    // events.log receives the whole result line without logcat chunk splitting.
+    if (line.startsWith("KAGAMI_ANDROID_RESULT ")) {
+      state.resultText = line;
+      return;
+    }
     const trim = line.match(/^TRIM (\d+)/);
     if (trim) state.trims.push(Number(trim[1]));
     const event = line.match(/^EVENT (\S+)(?: (.*))?$/);
