@@ -3,6 +3,11 @@ name: Build Kagami for OnePlus 13 6.18.68
 on:
   workflow_dispatch:
     inputs:
+      kernel_ref:
+        description: OnePlus 13 kernel branch/ref to update in the self-hosted workspace
+        required: true
+        default: kasumi-fix
+        type: string
       kernel_root:
         description: Prepared OnePlus 13 6.18.68 build tree on the self-hosted runner
         required: true
@@ -14,8 +19,8 @@ permissions:
 
 env:
   CMAKE_BUILD_PARALLEL_LEVEL: '6'
-  KASUMI_REF: f943c7a554b1bdcc7b9bb8ff64ba5bdc17997330
   OP13_KERNEL_RELEASE: 6.18.68-oneplus13-4k-aosp17
+  OP13_KERNEL_REPO: https://github.com/tr1ckyv2/op13_kernel_6.18.git
 
 concurrency:
   group: kagami-oneplus13
@@ -27,6 +32,7 @@ jobs:
     runs-on: self-hosted
     env:
       OP13_KERNEL_ROOT: ${{ inputs.kernel_root }}
+      OP13_KERNEL_REF: ${{ inputs.kernel_ref }}
       JOBS: '6'
     steps:
       - name: Checkout Kagami
@@ -35,11 +41,52 @@ jobs:
           fetch-depth: 0
           submodules: recursive
 
+      - name: Update OnePlus 13 kernel workspace
+        id: kernel
+        run: |
+          set -euo pipefail
+          kernel_root="${OP13_KERNEL_ROOT%/}"
+          if [ ! -d "$kernel_root/.git" ]; then
+            echo "::error::Prepared OnePlus 13 kernel workspace not found or not a git checkout: $kernel_root"
+            exit 1
+          fi
+          git config --global --add safe.directory "$kernel_root"
+          git -C "$kernel_root" config --local --unset-all 'http.https://github.com/.extraheader' || true
+          git -C "$kernel_root" fetch --prune "$OP13_KERNEL_REPO" "$OP13_KERNEL_REF"
+          git -C "$kernel_root" checkout --force -B "$OP13_KERNEL_REF" FETCH_HEAD
+          kernel_sha="$(git -C "$kernel_root" rev-parse HEAD)"
+          kernel_workflow="$kernel_root/.github/workflows/build-kasumi.yml"
+          test -f "$kernel_workflow"
+          kasumi_ref="$(tr -d '\r' < "$kernel_workflow" | awk '
+            /repository:[[:space:]]*tr1ckyv2\/kasumi-next/ { look = 6 }
+            look > 0 {
+              if ($0 ~ /^[[:space:]]*ref:[[:space:]]*/) {
+                sub(/^[[:space:]]*ref:[[:space:]]*/, "")
+                sub(/[[:space:]]+$/, "")
+                print
+                exit
+              }
+              look--
+            }
+          ')"
+          if [ -z "$kasumi_ref" ]; then
+            echo "::error::Could not read the pinned Kasumi Next ref from $kernel_workflow"
+            exit 1
+          fi
+          echo "KASUMI_REF=$kasumi_ref" >> "$GITHUB_ENV"
+          echo "kasumi_ref=$kasumi_ref" >> "$GITHUB_OUTPUT"
+          {
+            echo "### OnePlus 13 Kagami build"
+            echo "- Kernel workspace: \`$OP13_KERNEL_REF\` @ \`$kernel_sha\`"
+            echo "- Kasumi Next: \`$kasumi_ref\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "Updated $kernel_root to $OP13_KERNEL_REF @ $kernel_sha; Kasumi Next pin: $kasumi_ref"
+
       - name: Checkout Kasumi Next source
         uses: actions/checkout@v5
         with:
           repository: tr1ckyv2/kasumi-next
-          ref: ${{ env.KASUMI_REF }}
+          ref: ${{ steps.kernel.outputs.kasumi_ref }}
           path: build/kasumi-src
           fetch-depth: 0
 
