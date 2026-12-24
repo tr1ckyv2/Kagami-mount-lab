@@ -265,6 +265,18 @@ list(REMOVE_ITEM kagami_loader_options -Oz)
 set_property(TARGET lkmloader PROPERTY COMPILE_OPTIONS "${kagami_loader_options}")
 kagami_production(lkmloader)
 
+add_executable(ksu_grant tools/ksu-grant/main.cpp)
+kagami_production(ksu_grant)
+target_compile_options(ksu_grant PRIVATE -Wall -Wextra -Wpedantic)
+if(ANDROID)
+    set_target_properties(ksu_grant PROPERTIES OUTPUT_NAME "ksu-grant-${ANDROID_ABI}")
+    target_compile_options(ksu_grant PRIVATE -fPIE)
+    target_link_options(ksu_grant PRIVATE -pie -nostdlib++)
+    if(KAGAMI_STRIP_ANDROID_BINARY)
+        target_link_options(ksu_grant PRIVATE -Wl,--strip-all)
+    endif()
+endif()
+
 if(ANDROID)
     set_target_properties(kagamid PROPERTIES OUTPUT_NAME "kagamid-${ANDROID_ABI}")
     target_compile_options(kagamid PRIVATE
@@ -322,8 +334,9 @@ add_custom_target(package
         -P "${CMAKE_SOURCE_DIR}/cmake/StagePackageRevision.cmake"
     COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:kagamid> ${KAGAMI_PACKAGE_DIR}/kagamid
     COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:lkmloader> ${KAGAMI_PACKAGE_DIR}/lkmloader
+    COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:ksu_grant> ${KAGAMI_PACKAGE_DIR}/ksu-grant
     COMMAND ${CMAKE_COMMAND} -E chdir ${KAGAMI_PACKAGE_DIR} ${CMAKE_COMMAND} -E tar cf ${KAGAMI_PACKAGE_ZIP} --format=zip .
-    DEPENDS kagamid lkmloader ${KAGAMI_WEBUI_PACKAGE_DEPENDENCY}
+    DEPENDS kagamid lkmloader ksu_grant ${KAGAMI_WEBUI_PACKAGE_DEPENDENCY}
     COMMENT "Creating ${KAGAMI_PACKAGE_ZIP}"
     VERBATIM
 )

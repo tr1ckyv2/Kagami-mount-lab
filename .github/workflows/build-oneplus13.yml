@@ -210,10 +210,6 @@ jobs:
             test -s "build/arm64-v8a/package/webroot/$asset"
           done
           test "$(find build/arm64-v8a/package/webroot -type f | wc -l)" -eq 3
-          if cmake -E tar tf "$zip_path" | grep -Eqi '(^|/)[^/]+\.apk$'; then
-            echo "APK files must not be bundled in the module zip." >&2
-            exit 1
-          fi
 
           version="$(sed -n 's/^version=//p' module/module.prop)"
           output="build/arm64-v8a/out/kagami_mount_lab-${version}-oneplus13-6.18.68.zip"

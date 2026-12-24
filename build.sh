@@ -144,10 +144,11 @@ build_arch() {
         -DKAGAMI_PACKAGE_WEBUI="${PACKAGE_WEBUI}" \
         ${VERBOSE} \
         "${PROJECT_ROOT}"
-    cmake --build "${BUILD_SUBDIR}" --target kagamid lkmloader
+    cmake --build "${BUILD_SUBDIR}" --target kagamid lkmloader ksu_grant
 
     local BIN="${BUILD_SUBDIR}/kagamid-${ARCH}"
     local LOADER="${BUILD_SUBDIR}/third_party/lkmloader/lkmloader"
+    local GRANT="${BUILD_SUBDIR}/ksu-grant-${ARCH}"
     if [ -f "$BIN" ]; then
         cp "$BIN" "${OUT_DIR}/"
         print_success "Built kagamid-${ARCH} ($(du -h "$BIN" | cut -f1))"
@@ -161,6 +162,12 @@ build_arch() {
     fi
     cp "$LOADER" "${OUT_DIR}/"
     print_success "Built lkmloader ($(du -h "$LOADER" | cut -f1))"
+    if [ ! -f "$GRANT" ]; then
+        print_error "Binary ksu-grant-${ARCH} not found!"
+        exit 1
+    fi
+    cp "$GRANT" "${OUT_DIR}/"
+    print_success "Built ksu-grant-${ARCH} ($(du -h "$GRANT" | cut -f1))"
 }
 
 # Use the declared release version even before its Git tag is published.

@@ -90,6 +90,7 @@ local.properties
 captures/
 .externalNativeBuild/
 *.apk
+!module/kagami-webui-viewer.apk
 *.aab
 *.keystore
 *.jks

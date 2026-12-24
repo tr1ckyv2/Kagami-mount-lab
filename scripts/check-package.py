@@ -6,8 +6,9 @@ import stat
 import zipfile
 from pathlib import PurePosixPath
 
+VIEWER_APK = "kagami-webui-viewer.apk"
 REQUIRED = {"module.prop", "customize.sh", "metamount.sh", "service.sh", "dns.sh", "webroot/index.html",
-            "webroot/config.json", "webroot/icon.svg"}
+            "webroot/config.json", "webroot/icon.svg", VIEWER_APK}
 LICENSE_FILES = {"LICENSE", "licenses/lkmloader-MIT.txt"} | {
     f"licenses/webui/LICENSE.{name}" for name in ("webui", "preact", "htm", "lucide")
 }
@@ -20,7 +21,7 @@ KMIS = ("android12-5.10", "android13-5.10", "android13-5.15", "android14-5.15",
         "android14-6.1", "android15-6.6", "android16-6.12", "android17-6.18")
 
 
-def validate(archive, release=False):
+def validate(archive, release=False, no_lkm=False):
     with zipfile.ZipFile(archive) as package:
         entries = package.infolist()
         if len(entries) > MAX_ENTRIES or sum(item.file_size for item in entries) > MAX_UNCOMPRESSED:
@@ -45,6 +46,16 @@ def validate(archive, release=False):
             raise ValueError(f"missing package files: {', '.join(sorted(missing))}")
         if any(names[name].file_size == 0 for name in REQUIRED):
             raise ValueError("empty required package file")
+        extra_apks = sorted(name for name in files
+                            if name.lower().endswith(".apk") and name != VIEWER_APK)
+        if extra_apks:
+            raise ValueError(f"unexpected APK in package: {', '.join(extra_apks)}")
+        if no_lkm:
+            lkm = sorted(name for name in files
+                         if name.endswith(".ko") or
+                         (name.startswith("kasumi/") and name != "kasumi/README.md"))
+            if lkm:
+                raise ValueError(f"unexpected LKM assets in non-LKM package: {', '.join(lkm)}")
         metadata = package.read(names["module.prop"]).decode("utf-8")
         keys = {}
         for line in metadata.splitlines():
@@ -92,11 +103,13 @@ def validate(archive, release=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--release", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--release", action="store_true")
+    mode.add_argument("--no-lkm", action="store_true")
     parser.add_argument("archive")
     args = parser.parse_args()
     try:
-        validate(args.archive, args.release)
+        validate(args.archive, args.release, args.no_lkm)
     except (ValueError, OSError, RuntimeError, zipfile.BadZipFile) as error:
         parser.exit(1, f"Package validation failed: {error}\n")
     print("Package integrity validation passed")

@@ -14,6 +14,7 @@
     "perf": "node perf.mjs",
     "perf:check": "node perf.mjs --check",
     "android:harness": "node android/build-harness.mjs",
+    "android:viewer": "node android/build-viewer.mjs",
     "preandroid:selftest": "node android/build-harness.mjs --assets-only",
     "android:selftest": "node android/selftest.mjs",
     "android:measure": "node android/measure-android.mjs",

@@ -79,6 +79,20 @@ class PackageIntegrityTest(unittest.TestCase):
 
             write(files)
             check.validate(path)
+            check.validate(path, no_lkm=True)
+            write({**files, "kasumi/README.md": b"readme"})
+            check.validate(path, no_lkm=True)
+            for asset in ("kasumi/android14-6.1_arm64_kasumi_next_lkm.ko", "kasumi/extra.txt", "extra.ko"):
+                with self.subTest(asset=asset):
+                    write({**files, "kasumi/README.md": b"readme", asset: b"fixture"})
+                    with self.assertRaisesRegex(ValueError, "unexpected LKM assets"):
+                        check.validate(path, no_lkm=True)
+            write({**files, "extra.apk": b"fixture"})
+            with self.assertRaisesRegex(ValueError, "unexpected APK"):
+                check.validate(path)
+            write({name: value for name, value in files.items() if name != check.VIEWER_APK})
+            with self.assertRaisesRegex(ValueError, "missing package files"):
+                check.validate(path)
             for name in sorted(check.LICENSE_FILES):
                 with self.subTest(license=name):
                     write({key: value for key, value in files.items() if key != name})

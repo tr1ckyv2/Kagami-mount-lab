@@ -19,7 +19,9 @@ list() {
 case "${1:-}" in
     downloads) list "$downloads"; exit 0;;
     pending) list "$pending"; exit 0;;
-    add|remove) valid_name "${2:-}" || fail "Select a single APK from Downloads.";;
+    add|remove)
+        valid_name "${2:-}" || fail "Select a single APK from Downloads."
+        [ "${2:-}" != kagami-webui-viewer.apk ] || fail "The WebUI viewer is managed by the module.";;
     prepare) [ "${KSU_LATE_LOAD:-0}" != 1 ] || exit 0;;
     *) exit 2;;
 esac

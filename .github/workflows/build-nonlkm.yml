@@ -1,0 +1,56 @@
+name: Build Kagami without LKM
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+env:
+  CMAKE_BUILD_PARALLEL_LEVEL: '6'
+
+concurrency:
+  group: kagami-nonlkm-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build non-LKM package
+    runs-on: self-hosted
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          submodules: recursive
+
+      - name: Setup Android NDK
+        uses: ./.github/actions/setup-android-ndk
+        id: setup-ndk
+
+      - name: Setup Node.js for the offline WebUI bundle
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: tools/webui/package-lock.json
+
+      - name: Build and validate non-LKM package
+        env:
+          ANDROID_NDK: ${{ steps.setup-ndk.outputs.ndk-path }}
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^version=//p' module/module.prop)"
+          ./build.sh package
+          module_zip="build/arm64-v8a/out/kagami_mount_lab-${version}.zip"
+          python3 scripts/check-package.py --no-lkm "$module_zip"
+          output="build/arm64-v8a/out/kagami_mount_lab-${version}-nonlkm.zip"
+          mv -f "$module_zip" "$output"
+          echo "ARTIFACT=$output" >> "$GITHUB_ENV"
+
+      - name: Upload non-LKM artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: kagami-nonlkm
+          path: ${{ env.ARTIFACT }}
+          if-no-files-found: error

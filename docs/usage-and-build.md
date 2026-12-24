@@ -7,7 +7,7 @@
 - **Stable builds:** Download the module ZIP from GitHub Releases. The [KernelSU update feed](../update.json) lists the stable release offered to compatible managers.
 - **Test builds:** Download the module ZIP from the Telegram CI channel or a successful `main` run on GitHub Actions. CI uploads do not automatically become KernelSU updates. The CI package targets **ARM64**.
 
-Install the ZIP through your metamodule-capable manager, reboot, and open Kagami's WebUI. If your manager still lists the original module ID `kagami`, including a disabled or pending installation, back up your settings, uninstall the old module, and reboot **before** installing Kagami Mount Lab. The current module ID is `kagami_mount_lab`; normal updates under this ID preserve its configuration.
+Install the ZIP through your metamodule-capable manager, reboot, and open Kagami's WebUI. The module mounts the companion **Kagami WebUI** viewer as a hidden system app through Kasumi Next APK staging, grants it full root access and keeps module mounts visible to it even when "Umount modules" is enabled. It is hidden from the launcher and from the app lists at rest; the module action button unhides it, opens it and verifies the page started, and it hides again when you leave it. WebView settings persist across launches and viewer updates, and older random-port settings are migrated automatically. Keep the Kasumi app concealment policy in Auto mode (root manager) so root-granted apps keep visibility of their mounted files; in Manual mode the action button stops with a clear warning instead of opening the viewer. If your manager still lists the original module ID `kagami`, including a disabled or pending installation, back up your settings, uninstall the old module, and reboot **before** installing Kagami Mount Lab. The current module ID is `kagami_mount_lab`; normal updates under this ID preserve its configuration.
 
 ## Hosts and DNS
 
@@ -56,6 +56,8 @@ export ANDROID_NDK="/path/to/Android/Sdk/ndk/30.0.16248370"
 ```
 
 The ZIP is written to `build/arm64-v8a/out/`. Use `./build.sh package --no-webui` to omit the WebUI, or `./build.sh webui` to build just the offline bundle into `build/webui/`.
+
+For a kernel that cannot load LKMs (for example Linux 5.4), run the **Build Kagami without LKM** workflow or `./build.sh package` without `--with-lkm`. The package contains no Kasumi LKM assets; it uses a built-in Kasumi Next kernel API when present, otherwise OverlayFS or Magic Mount where available.
 
 The CI package checks validate ZIP structure, required files, metadata, and ARM64 executable headers. They do not establish kernel compatibility or successful operation on every device.
 

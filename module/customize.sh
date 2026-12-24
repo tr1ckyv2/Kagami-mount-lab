@@ -25,10 +25,21 @@ chmod 0755 "$MODPATH/kagamid"
 [ -f "$MODPATH/lkmloader" ] || abort "! lkmloader missing"
 chmod 0755 "$MODPATH/lkmloader"
 
+if [ -f "$MODPATH/ksu-grant-$ABI" ]; then
+    cp "$MODPATH/ksu-grant-$ABI" "$MODPATH/ksu-grant"
+fi
+if [ -f "$MODPATH/ksu-grant" ]; then
+    chmod 0755 "$MODPATH/ksu-grant"
+fi
+
 rm -f "$MODPATH"/kagamid-arm64-v8a \
       "$MODPATH"/kagamid-armeabi-v7a \
       "$MODPATH"/kagamid-x86 \
-      "$MODPATH"/kagamid-x86_64
+      "$MODPATH"/kagamid-x86_64 \
+      "$MODPATH"/ksu-grant-arm64-v8a \
+      "$MODPATH"/ksu-grant-armeabi-v7a \
+      "$MODPATH"/ksu-grant-x86 \
+      "$MODPATH"/ksu-grant-x86_64
 
 BASE_DIR="/data/adb/kagami_mount_lab"
 mkdir -p "$BASE_DIR"
@@ -61,5 +72,8 @@ if [ -d /data/adb/ap ]; then
     mkdir -p /data/adb/ap/bin
     ln -sf /data/adb/modules/kagami_mount_lab/kagamid /data/adb/ap/bin/kagami_mount_lab
 fi
+
+# Stage the WebUI viewer for Kasumi Next mounting and grant the current viewer root.
+sh "$MODPATH/webui-viewer.sh" >/dev/null 2>&1 || true
 
 ui_print "- Kagami Mount Lab installed"
