@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Prepare host-mode DDK headers and toolchains for one KMI without Docker.
 # The prebuilts come from the Ylarod/ddk-min OCI image on ghcr.io, which
-# contains the minimal modules_prepare kdir, clang, and optional rust trees
-# under /opt/ddk. Layer blobs are cached under $DDK_CACHE and extracted once
-# into $DDK_ROOT.
+# contains the minimal modules_prepare kdir, the matching kernel source tree,
+# and the clang and optional rust toolchains under /opt/ddk. Layer blobs are
+# cached under $DDK_CACHE and extracted once into $DDK_ROOT.
 set -euo pipefail
 
 DDK_ROOT="${DDK_ROOT:-${HOME}/.local/share/kagami-ddk}"
+DDK_ROOT="${DDK_ROOT%/}"
 DDK_REGISTRY="${DDK_REGISTRY:-ghcr.io}"
 DDK_IMAGE="${DDK_IMAGE:-ylarod/ddk-min}"
 # Release date of the DDK prebuilts matching Kasumi Next (ddk tag -20260828).
@@ -21,9 +22,9 @@ usage() {
     cat <<'EOF'
 Usage: scripts/setup-ddk-host.sh --kmi <androidNN-x.y> --clang <clang-rXXXX> [--rust <rust-1.x>]
 
-Installs only the kdir, clang, and optional rust trees for one KMI into
-$DDK_ROOT (default ~/.local/share/kagami-ddk) from the Ylarod/ddk-min image
-on ghcr.io.
+Installs the kdir, matching source, clang, and optional rust trees for one
+KMI into $DDK_ROOT (default ~/.local/share/kagami-ddk) from the Ylarod/ddk-min
+image on ghcr.io.
 EOF
 }
 
@@ -105,6 +106,8 @@ ensure_prerequisites() {
 
 already_installed() {
     [[ -f "$DDK_ROOT/kdir/$KMI/Makefile" ]] || return 1
+    [[ -f "$DDK_ROOT/src/$KMI/Makefile" ]] || return 1
+    grep -Fq "include $DDK_ROOT/src/$KMI/Makefile" "$DDK_ROOT/kdir/$KMI/Makefile" || return 1
     [[ -x "$DDK_ROOT/clang/$CLANG/bin/clang" ]] || return 1
     if [[ -n "$RUST" ]]; then
         [[ -x "$DDK_ROOT/rust/$RUST/bin/rustc" ]] || return 1

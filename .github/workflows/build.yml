@@ -198,7 +198,10 @@ jobs:
           if [[ -n "${DDK_RUST:-}" ]]; then args+=(--rust "$DDK_RUST"); fi
           scripts/setup-ddk-host.sh "${args[@]}"
           ddk_root="${DDK_ROOT:-$HOME/.local/share/kagami-ddk}"
+          ddk_root="${ddk_root%/}"
           test -f "$ddk_root/kdir/$DDK_KMI/Makefile"
+          test -f "$ddk_root/src/$DDK_KMI/Makefile"
+          grep -Fq "include $ddk_root/src/$DDK_KMI/Makefile" "$ddk_root/kdir/$DDK_KMI/Makefile"
           test -x "$ddk_root/clang/$DDK_CLANG/bin/clang"
           tools_path="$ddk_root/clang/$DDK_CLANG/bin"
           if [[ -n "${DDK_RUST:-}" ]]; then

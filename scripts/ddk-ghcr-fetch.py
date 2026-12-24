@@ -249,7 +249,7 @@ def download_blob(base, auth, layer, cache):
     return target
 
 
-def extract_layer(blob, root, group, name):
+def extract_tree(blob, root, group, name):
     target = os.path.join(root, group, name)
     if os.path.isdir(target):
         print(f"Already extracted {group}/{name}", flush=True)
@@ -275,15 +275,52 @@ def extract_layer(blob, root, group, name):
     print(f"Extracted {group}/{name}", flush=True)
 
 
+def ensure_kdir_source(root, kmi):
+    kdir = os.path.join(root, "kdir", kmi)
+    src = os.path.abspath(os.path.join(root, "src", kmi))
+    makefile = os.path.join(kdir, "Makefile")
+    stat = os.stat(makefile)
+    with open(makefile, "r", encoding="utf-8") as handle:
+        text = handle.read()
+    old = f"/opt/ddk/src/{kmi}"
+    if old in text:
+        text = text.replace(old, src)
+        with open(makefile, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        os.utime(makefile, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+        print(f"Pointed kdir Makefile at {src}", flush=True)
+    if old in text:
+        raise RuntimeError(f"kdir Makefile still references {old}")
+    source_link = os.path.join(kdir, "source")
+    if os.path.islink(source_link):
+        if os.readlink(source_link) != src:
+            os.unlink(source_link)
+            os.symlink(src, source_link)
+    elif not os.path.exists(source_link):
+        os.symlink(src, source_link)
+
+
 def verify_tree(root, group, name):
     if group == "kdir":
         needed = os.path.join(root, "kdir", name, "Makefile")
+        src_makefile = os.path.join(root, "src", name, "Makefile")
+        if not os.path.isfile(src_makefile):
+            raise RuntimeError(f"missing {src_makefile} after extraction")
     elif group == "clang":
         needed = os.path.join(root, "clang", name, "bin", "clang")
     else:
         needed = os.path.join(root, "rust", name, "bin", "rustc")
     if not os.path.isfile(needed):
         raise RuntimeError(f"missing {needed} after extraction")
+
+
+def verify_kdir_include(root, kmi):
+    makefile = os.path.join(root, "kdir", kmi, "Makefile")
+    with open(makefile, "r", encoding="utf-8") as handle:
+        text = handle.read()
+    expected = os.path.abspath(os.path.join(root, "src", kmi))
+    if expected not in text:
+        raise RuntimeError(f"kdir Makefile does not include {expected}")
 
 
 def main():
@@ -317,8 +354,14 @@ def main():
     for group, name in required:
         layer = layer_for(manifest, config, tag, group, args.kmi)
         blob = download_blob(base, auth, layer, args.cache)
-        extract_layer(blob, args.root, group, name)
+        if group == "kdir":
+            extract_tree(blob, args.root, "kdir", args.kmi)
+            extract_tree(blob, args.root, "src", args.kmi)
+            ensure_kdir_source(args.root, args.kmi)
+        else:
+            extract_tree(blob, args.root, group, name)
         verify_tree(args.root, group, name)
+    verify_kdir_include(args.root, args.kmi)
     return 0
 
 
