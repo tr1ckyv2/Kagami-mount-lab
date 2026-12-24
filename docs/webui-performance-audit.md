@@ -498,7 +498,12 @@ ratio 0.75 → 0.25 and narrow peak ratio 0.9 → 0.40. Eight low-memory timing
 checks (list ready, search restore, Modules return and tab frame p95 for both
 profiles) were added. The 40-check set passes all three saved CI results with
 at least 1.8 times headroom over the slowest observed timing (structural exact
-checks and the reported-limit check remain intentionally tight).
+checks and the reported-limit check remain intentionally tight). A fourth
+verification run with the calibrated budgets, run 51482745262, passed with
+`PERF BUDGETS OK: 40 checks passed.` (list ready 479.1 ms, search 285.4 ms,
+search restore 398.5 ms, Modules return 427.8 ms, heap at top 3.15 MiB; low
+standard peak 8.12 MiB / ratio 0.056, narrow peak 7.92 MiB / ratio 0.184,
+narrow frame p95 30.3 ms).
 
 ### On-device Android measurement status
 
