@@ -2631,6 +2631,8 @@ try {
         await item.click();
         assert.equal(await page.locator('[data-key="runtime-status"]').innerText(), expectedLabel);
         const actualBackend = page.locator('[data-key="module-mode"] dl div').filter({ has: page.locator("dt", { hasText: "Running backend" }) }).locator("dd");
+        // The detail section is also subject to content-visibility during route restoration.
+        await actualBackend.scrollIntoViewIfNeeded();
         assert.equal(await actualBackend.innerText(), module.runtime?.error ? "Could not read mount status" : backend || "Unknown");
         if (module.runtime?.error) await page.getByText("Cannot read mountinfo", { exact: true }).waitFor();
         await back(page);
@@ -2769,6 +2771,37 @@ try {
       await page.waitForFunction(() => new URL(location.href).searchParams.get("id") === "sample_41");
     }, { query:"?tab=modules", fixture:{ modules:Array.from({length:160},(_,i)=>({
       id:"sample_"+i, name:"Module "+i, version:"1.0", mode:"auto", strategy:"overlay", rules:[],
+    })) } });
+
+    await runCase(project, "module-empty-label-follows-search", async page => {
+      const label = page.locator("#module-results .empty-state p");
+      const search = page.locator('[data-field="module-search"]');
+      await label.waitFor();
+      assert.equal(await label.innerText(), "No modules found");
+      await search.fill("absent");
+      await page.waitForFunction(() => document.querySelector("#module-results .empty-state p")?.textContent === "No matching results");
+      await search.fill("");
+      await page.waitForFunction(() => document.querySelector("#module-results .empty-state p")?.textContent === "No modules found");
+    }, { query: "?tab=modules", fixture: { empty: true } });
+
+    await runCase(project, "module-refresh-preserves-unchanged-content", async page => {
+      const list = page.locator('#module-results .row-list[aria-busy="false"]');
+      await list.waitFor();
+      await list.evaluate(el => {
+        window.originalCopies = [...el.querySelectorAll(".row-copy")];
+        const modules = window.__kagamiFixture.modules;
+        modules[42].version = "2.0";
+        modules[258].runtime = { state: "mounted", backend: "overlay", reason: null, error: null };
+      });
+      await page.locator(selector("refresh")).click();
+      await list.locator('[data-id="stable_42"] small').filter({ hasText: "2.0" }).waitFor();
+      await list.locator('[data-id="stable_258"] [data-runtime-state="mounted"]').waitFor({ state: "attached" });
+      const replaced = await list.evaluate(el => [...el.querySelectorAll(".row-copy")].flatMap((copy, i) =>
+        copy === window.originalCopies[i] ? [] : [i]));
+      assert.equal(await list.locator(".module-row").count(), 300);
+      assert.deepEqual(replaced.filter(i => i !== 42 && i !== 258), [], "unmodified rows keep their DOM");
+    }, { query: "?tab=modules", fixture: { modules: Array.from({ length: 300 }, (_, i) => ({
+      id: "stable_" + i, name: "Module " + i, version: "1.0", mode: "auto", strategy: "overlay", rules: [],
     })) } });
 
     await runCase(project, "module-card-cache-does-not-retain-large-snapshots", async page => {

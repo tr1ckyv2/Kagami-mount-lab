@@ -73,6 +73,17 @@ function createLightRow(doc, row) {
   fillLightRow(doc, button, row);
   return button;
 }
+
+// The bridge creates fresh objects on refresh. Compare the fields rendered by
+// rowCopy and fillLightRow, including localized labels and badge colors.
+function sameRow(a, b) {
+  if (a === b) return true;
+  if (!a || !b || a.id !== b.id || a.name !== b.name || a.version !== b.version) return false;
+  const x = a.badges, y = b.badges;
+  return x.pending === y.pending && x.framework === y.framework && x.frameworkTone === y.frameworkTone &&
+    x.state === y.state && x.label === y.label && x.tone === y.tone;
+}
+
 function cachedModuleRow(doc, cache, row) {
   let card = cache.get(row.id);
   if (!card) {
@@ -84,7 +95,7 @@ function cachedModuleRow(doc, cache, row) {
     button.dataset.key = row.id;
     card = { button, row: undefined };
   }
-  if (card.row !== row) {
+  if (!sameRow(card.row, row)) {
     card.button.dataset.rowRuntime = row.badges.state;
     // Render only the card content so the card element itself stays cached.
     render(html`${rowSymbol}${rowCopy(row)}${rowChevron}<md-ripple></md-ripple>`, card.button);
@@ -112,13 +123,13 @@ export function renderModuleList(element, view, { eager = false, onError } = {})
   let state = lists.get(element);
   if (!state) {
     state = { rows: [], visible: 0, next: undefined, heading: undefined, emptyLabel: undefined,
-      cache: new Map(), useCache: true, lightweight: false, mode: null, headingEl: null, listEl: null, emptyEl: null,
-      paintedRowsRef: null, paintedCount: 0 };
+      cache: new Map(), useCache: true, headingEl: null, listEl: null, emptyEl: null };
     lists.set(element, state);
   }
-  if (view.rows && (!eager || state.visible === view.rows.length) &&
+  const large = (view.totalRows ?? view.rows?.length ?? 0) > ROW_CACHE_LIMIT;
+  if (view.rows && !(large && state.useCache) && (!eager || state.visible === view.rows.length) &&
       state.heading === view.heading && state.emptyLabel === view.emptyLabel &&
-      view.rows.length === state.rows.length && view.rows.every((row, i) => row === state.rows[i])) return;
+      view.rows.length === state.rows.length && view.rows.every((row, i) => sameRow(row, state.rows[i]))) return;
   if (state.next !== undefined) cancelAnimationFrame(state.next);
   state.next = undefined;
   if (!view.rows) {
@@ -127,12 +138,9 @@ export function renderModuleList(element, view, { eager = false, onError } = {})
     state.emptyLabel = undefined;
     state.visible = 0;
     state.cache.clear();
-    state.mode = null;
     state.headingEl = null;
     state.listEl = null;
     state.emptyEl = null;
-    state.paintedRowsRef = null;
-    state.paintedCount = 0;
     // Only the existing app-generated, escaped notice reaches this branch.
     element.replaceChildren();
     const template = element.ownerDocument.createElement('template');
@@ -153,168 +161,85 @@ export function renderModuleList(element, view, { eager = false, onError } = {})
   state.heading = view.heading;
   state.emptyLabel = view.emptyLabel;
   state.visible = eager ? rows.length : Math.min(rows.length, Math.max(ROW_BATCH, prefix, focused + 1));
-  const unique = new Set(rows.map(row => row.id)).size === rows.length;
-  // Once a large or ambiguous snapshot appears, keep the row shape stable so
-  // filtering cannot discard focus by changing row owners.
-  state.lightweight ||= (view.totalRows ?? rows.length) > ROW_CACHE_LIMIT;
-  state.useCache &&= unique && !state.lightweight;
-  if (!state.useCache) state.cache.clear();
   const doc = element.ownerDocument;
+  // Once the list outgrows the cache or has ambiguous keys, stay lightweight.
+  // Do not allocate an ID set for a large snapshot on every keystroke.
+  if (state.useCache && (large || new Set(rows.map(row => row.id)).size !== rows.length)) {
+    state.useCache = false;
+    state.cache.clear();
+    state.listEl?.remove();
+    state.listEl = null;
+  }
 
-  function paintCached() {
-    if (state.mode !== 'cache') {
-      element.replaceChildren();
-      state.mode = 'cache';
-      state.headingEl = null;
-      state.listEl = null;
-      state.emptyEl = null;
+  // Both row types share the same heading and empty state. Update them once
+  // per view, including when a different query also produces zero matches.
+  if (state.headingEl?.parentNode !== element) {
+    const heading = doc.createElement('p');
+    heading.className = 'supporting';
+    heading.setAttribute('role', 'status');
+    element.replaceChildren(heading);
+    state.headingEl = heading;
+  }
+  if (state.headingEl.textContent !== String(view.heading ?? '')) state.headingEl.textContent = view.heading ?? '';
+  if (!rows.length) {
+    state.listEl?.remove();
+    state.listEl = null;
+    if (state.emptyEl?.parentNode !== element) {
+      const empty = doc.createElement('div');
+      empty.className = 'empty-state';
+      empty.append(iconNode(doc, 'boxes'), doc.createElement('p'));
+      element.append(empty);
+      state.emptyEl = empty;
     }
-    let heading = state.headingEl;
-    if (!heading || heading.parentNode !== element) {
-      heading = doc.createElement('p');
-      heading.className = 'supporting';
-      heading.setAttribute('role', 'status');
-      heading.textContent = view.heading ?? '';
-      element.replaceChildren(heading);
-      state.headingEl = heading;
-      state.listEl = null;
-      state.emptyEl = null;
-    } else if (heading.textContent !== String(view.heading ?? '')) {
-      heading.textContent = view.heading ?? '';
+    state.emptyEl.querySelector('p').textContent = view.emptyLabel ?? '';
+    return;
+  }
+  state.emptyEl?.remove();
+  state.emptyEl = null;
+  if (state.listEl?.parentNode !== element) {
+    state.listEl = doc.createElement('div');
+    state.listEl.className = 'row-list';
+    element.append(state.listEl);
+  }
+  const list = state.listEl;
+  function appendBatch(start) {
+    if (start >= state.visible) return;
+    const fragment = doc.createDocumentFragment();
+    for (let i = start; i < state.visible; i++) {
+      fragment.append(state.useCache ? cachedModuleRow(doc, state.cache, rows[i]) : createLightRow(doc, rows[i]));
     }
-    if (!rows.length) {
-      state.listEl?.remove();
-      state.listEl = null;
-      if (!state.emptyEl || state.emptyEl.parentNode !== element) {
-        const empty = doc.createElement('div');
-        empty.className = 'empty-state';
-        const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        svg.setAttribute('class', 'icon');
-        svg.setAttribute('viewBox', '0 0 24 24');
-        svg.setAttribute('aria-hidden', 'true');
-        const use = doc.createElementNS('http://www.w3.org/2000/svg', 'use');
-        use.setAttribute('href', './assets/icons.svg#boxes');
-        svg.append(use);
-        const label = doc.createElement('p');
-        label.textContent = view.emptyLabel ?? '';
-        empty.append(svg, label);
-        element.append(empty);
-        state.emptyEl = empty;
+    list.append(fragment);
+  }
+
+  // A new query or snapshot can change existing rows. Later frames only
+  // append the next batch, without copying or scanning the painted prefix.
+  function reconcile() {
+    if (!list.childElementCount) return appendBatch(0);
+    if (state.useCache) {
+      const desired = new Set();
+      for (let i = 0; i < state.visible; i++) desired.add(cachedModuleRow(doc, state.cache, rows[i]));
+      for (const child of Array.from(list.children)) {
+        if (!desired.has(child)) child.remove();
+      }
+      let index = 0;
+      for (const node of desired) {
+        if (list.children[index] !== node) list.insertBefore(node, list.children[index] || null);
+        index++;
       }
       return;
     }
-    state.emptyEl?.remove();
-    state.emptyEl = null;
-    let list = state.listEl;
-    if (!list || list.parentNode !== element) {
-      list = doc.createElement('div');
-      list.className = 'row-list';
-      element.append(list);
-      state.listEl = list;
+    let keep = 0;
+    while (keep < list.childElementCount && keep < state.visible) {
+      const node = list.children[keep];
+      const row = rows[keep];
+      if (node.dataset.id !== row.id) break;
+      if (!sameRow(renderedRows.get(node), row)) fillLightRow(doc, node, row);
+      keep++;
     }
-    const busy = String(state.visible < rows.length);
-    if (list.getAttribute('aria-busy') !== busy) list.setAttribute('aria-busy', busy);
-    const visibleRows = state.visible === rows.length ? rows : rows.slice(0, state.visible);
-    const desired = visibleRows.map(row => cachedModuleRow(doc, state.cache, row));
-    for (const child of Array.from(list.children)) {
-      if (!desired.includes(child)) child.remove();
-    }
-    for (let i = 0; i < desired.length; i++) {
-      const node = desired[i];
-      if (list.children[i] !== node) list.insertBefore(node, list.children[i] || null);
-    }
+    while (list.childElementCount > keep) list.lastElementChild.remove();
+    appendBatch(keep);
   }
 
-  function paintTree() {
-    if (state.mode !== 'tree') {
-      element.replaceChildren();
-      state.mode = 'tree';
-      state.headingEl = null;
-      state.listEl = null;
-      state.emptyEl = null;
-      state.paintedRowsRef = null;
-      state.paintedCount = 0;
-    }
-    let heading = state.headingEl;
-    if (!heading || heading.parentNode !== element) {
-      heading = doc.createElement('p');
-      heading.className = 'supporting';
-      heading.setAttribute('role', 'status');
-      element.append(heading);
-      state.headingEl = heading;
-    }
-    if (heading.textContent !== String(view.heading ?? '')) heading.textContent = view.heading ?? '';
-    if (!rows.length) {
-      state.listEl?.remove();
-      state.listEl = null;
-      state.paintedRowsRef = null;
-      state.paintedCount = 0;
-      if (!state.emptyEl || state.emptyEl.parentNode !== element) {
-        const empty = doc.createElement('div');
-        empty.className = 'empty-state';
-        empty.append(iconNode(doc, 'boxes'));
-        const label = doc.createElement('p');
-        label.textContent = view.emptyLabel ?? '';
-        empty.append(label);
-        element.append(empty);
-        state.emptyEl = empty;
-      } else {
-        const label = state.emptyEl.querySelector('p');
-        if (label) label.textContent = view.emptyLabel ?? '';
-      }
-      return;
-    }
-    state.emptyEl?.remove();
-    state.emptyEl = null;
-    let list = state.listEl;
-    if (!list || list.parentNode !== element) {
-      list = doc.createElement('div');
-      list.className = 'row-list';
-      element.append(list);
-      state.listEl = list;
-      state.paintedRowsRef = null;
-      state.paintedCount = 0;
-    }
-    const target = state.visible === rows.length ? rows : rows.slice(0, state.visible);
-    const busy = String(target.length < rows.length);
-    if (list.getAttribute('aria-busy') !== busy) list.setAttribute('aria-busy', busy);
-    const active = doc.activeElement;
-    const activeRow = active && active.matches?.('[data-action="module-detail"]') && element.contains(active) ? active : null;
-    if (state.paintedRowsRef === rows && state.paintedCount === list.children.length && state.paintedCount <= target.length) {
-      if (target.length > state.paintedCount) {
-        const fragment = doc.createDocumentFragment();
-        for (let index = state.paintedCount; index < target.length; index++) fragment.append(createLightRow(doc, target[index]));
-        list.append(fragment);
-      }
-    } else {
-      let keep = 0;
-      while (keep < list.children.length && keep < target.length) {
-        const node = list.children[keep];
-        const row = target[keep];
-        if (node.dataset.id !== row.id) break;
-        if (renderedRows.get(node) !== row) fillLightRow(doc, node, row);
-        keep++;
-      }
-      while (list.children.length > keep) list.lastElementChild.remove();
-      if (keep < target.length) {
-        const fragment = doc.createDocumentFragment();
-        for (let index = keep; index < target.length; index++) fragment.append(createLightRow(doc, target[index]));
-        list.append(fragment);
-      }
-    }
-    state.paintedRowsRef = rows;
-    state.paintedCount = target.length;
-    if (activeRow && !element.contains(activeRow)) {
-      for (const child of list.children) {
-        if (child.dataset.id === activeRow.dataset.id) { child.focus({ preventScroll: true }); break; }
-      }
-    }
-  }
-
-  function paint() {
-    if (state.useCache) paintCached();
-    else paintTree();
-  }
   function fill() {
     state.next = undefined;
     if (!element.isConnected) return;
@@ -324,17 +249,24 @@ export function renderModuleList(element, view, { eager = false, onError } = {})
       // broadened filter without enlarging the cold batch.
       let cachedEnd = state.visible;
       if (state.useCache) {
-        while (cachedEnd < end && state.cache.get(rows[cachedEnd].id)?.row === rows[cachedEnd]) cachedEnd++;
+        while (cachedEnd < end && sameRow(state.cache.get(rows[cachedEnd].id)?.row, rows[cachedEnd])) cachedEnd++;
       }
-      state.visible = Math.min(rows.length, Math.max(cachedEnd, state.visible + ROW_BATCH));
-      paint();
+      const start = state.visible;
+      state.visible = Math.min(rows.length, Math.max(cachedEnd, start + ROW_BATCH));
+      appendBatch(start);
       if (state.visible < rows.length) state.next = requestAnimationFrame(fill);
+      else list.setAttribute('aria-busy', 'false');
     } catch (error) {
       if (onError) onError(error);
       else throw error;
     }
   }
-  paint();
+  const busy = String(state.visible < rows.length);
+  if (list.getAttribute('aria-busy') !== busy) list.setAttribute('aria-busy', busy);
+  reconcile();
+  if (focused >= 0 && doc.activeElement !== list.children[focused]) {
+    list.children[focused]?.focus({ preventScroll: true });
+  }
   if (state.visible < rows.length) {
     state.next = requestAnimationFrame(() => {
       state.next = element.isConnected ? requestAnimationFrame(fill) : undefined;
