@@ -202,6 +202,7 @@ jobs:
           test -f "$ddk_root/kdir/$DDK_KMI/Makefile"
           test -f "$ddk_root/src/$DDK_KMI/Makefile"
           grep -Fq "include $ddk_root/src/$DDK_KMI/Makefile" "$ddk_root/kdir/$DDK_KMI/Makefile"
+          if grep -Fq "/opt/ddk/" "$ddk_root/kdir/$DDK_KMI/Makefile"; then exit 1; fi
           test -x "$ddk_root/clang/$DDK_CLANG/bin/clang"
           tools_path="$ddk_root/clang/$DDK_CLANG/bin"
           if [[ -n "${DDK_RUST:-}" ]]; then

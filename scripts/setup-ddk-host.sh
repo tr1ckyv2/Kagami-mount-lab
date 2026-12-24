@@ -108,6 +108,9 @@ already_installed() {
     [[ -f "$DDK_ROOT/kdir/$KMI/Makefile" ]] || return 1
     [[ -f "$DDK_ROOT/src/$KMI/Makefile" ]] || return 1
     grep -Fq "include $DDK_ROOT/src/$KMI/Makefile" "$DDK_ROOT/kdir/$KMI/Makefile" || return 1
+    if grep -Fq "/opt/ddk/" "$DDK_ROOT/kdir/$KMI/Makefile"; then
+        return 1
+    fi
     [[ -x "$DDK_ROOT/clang/$CLANG/bin/clang" ]] || return 1
     if [[ -n "$RUST" ]]; then
         [[ -x "$DDK_ROOT/rust/$RUST/bin/rustc" ]] || return 1

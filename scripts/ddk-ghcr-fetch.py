@@ -282,15 +282,16 @@ def ensure_kdir_source(root, kmi):
     stat = os.stat(makefile)
     with open(makefile, "r", encoding="utf-8") as handle:
         text = handle.read()
-    old = f"/opt/ddk/src/{kmi}"
-    if old in text:
-        text = text.replace(old, src)
+    old_root = "/opt/ddk/"
+    new_root = os.path.abspath(root).replace("\\", "/").rstrip("/") + "/"
+    if old_root in text:
+        text = text.replace(old_root, new_root)
         with open(makefile, "w", encoding="utf-8") as handle:
             handle.write(text)
         os.utime(makefile, ns=(stat.st_atime_ns, stat.st_mtime_ns))
-        print(f"Pointed kdir Makefile at {src}", flush=True)
-    if old in text:
-        raise RuntimeError(f"kdir Makefile still references {old}")
+        print(f"Pointed kdir Makefile at {os.path.abspath(root)}", flush=True)
+    if old_root in text:
+        raise RuntimeError(f"kdir Makefile still references {old_root}")
     source_link = os.path.join(kdir, "source")
     if os.path.islink(source_link):
         if os.readlink(source_link) != src:
@@ -318,9 +319,11 @@ def verify_kdir_include(root, kmi):
     makefile = os.path.join(root, "kdir", kmi, "Makefile")
     with open(makefile, "r", encoding="utf-8") as handle:
         text = handle.read()
-    expected = os.path.abspath(os.path.join(root, "src", kmi))
+    expected = os.path.abspath(os.path.join(root, "src", kmi)).replace("\\", "/")
     if expected not in text:
         raise RuntimeError(f"kdir Makefile does not include {expected}")
+    if "/opt/ddk/" in text:
+        raise RuntimeError(f"kdir Makefile still references /opt/ddk/")
 
 
 def main():
