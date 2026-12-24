@@ -7,7 +7,7 @@ export function mountPageShell(app) {
   render(html`<nav class="side-nav" id="side-nav" aria-label="Kagami Mount Lab"><div class="side-brand"><span
     class="brand-mark" aria-hidden="true"></span><span class="side-brand-name">Kagami Mount Lab</span></div><div
     id="side-links" class="side-links"></div><div id="side-actions" class="side-actions"></div></nav><div
-    class="menu-scrim" id="menu-scrim" data-action="close-menu" hidden></div><div class="workspace"><div
+    class="menu-scrim" id="menu-scrim" data-action="close-menu"></div><div class="workspace"><div
     class="page"></div></div>`, app);
 }
 

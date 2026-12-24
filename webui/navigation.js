@@ -105,52 +105,124 @@ export function createNavigation({ onRoute, onDialogBack }) {
   };
 }
 
-// Swipe in from the inline-start edge to open the side drawer on narrow screens.
-export function installMenuSwipe(scroller, open, blocked) {
-  // Cards and disclosure summaries are valid swipe surfaces. Leave real
-  // editors, switches, sliders and selectable terminal text to the browser.
+// Drag the side drawer with a horizontal finger gesture from anywhere.
+// The drawer follows the finger like a system shade, then settles open or
+// closed from the release position and speed.
+export function installMenuSwipe(app, { open, close, blocked }) {
+  // Cards and disclosure summaries are valid drag surfaces. Leave editors,
+  // switches, sliders and selectable terminal text to the browser.
   const reserved = 'input, textarea, select, pre, [contenteditable], [role="switch"], [role="slider"], md-switch';
-  const EDGE_ZONE = 48;
-  const MIN_DISTANCE = 56;
-  let gesture, swipeClickUntil = 0;
+  const AXIS_LOCK = 10;
+  const FLING = 0.35;
+  let gesture, dragging = false, swipeClickUntil = 0;
+  const clamp = value => Math.min(1, Math.max(0, value));
   const clear = () => { gesture = undefined; };
-  scroller.addEventListener('touchstart', event => {
+  function scrollsHorizontally(target) {
+    for (let node = target; node && node !== app; node = node.parentElement) {
+      if (node.scrollWidth <= node.clientWidth + 1) continue;
+      const overflow = getComputedStyle(node).overflowX;
+      if (overflow === 'auto' || overflow === 'scroll') return true;
+    }
+    return false;
+  }
+  function beginDrag() {
+    const doc = app.ownerDocument;
+    const nav = doc.getElementById('side-nav');
+    const scrim = doc.getElementById('menu-scrim');
+    const width = nav?.offsetWidth || 300;
+    gesture.nav = nav;
+    gesture.scrim = scrim;
+    gesture.width = width;
+    gesture.span = width * 1.08;
+    gesture.progress = gesture.wasOpen ? 1 : 0;
+    gesture.samples = [];
+    dragging = true;
+    app.classList.add('menu-dragging');
+  }
+  function paint(progress) {
+    const { nav, scrim, span, dir } = gesture;
+    if (nav) nav.style.transform = 'translateX(' + (dir * (progress - 1) * span) + 'px)';
+    if (scrim) scrim.style.opacity = String(progress);
+  }
+  function finish(openMenu) {
+    const current = gesture;
+    dragging = false;
+    gesture = undefined;
+    app.classList.remove('menu-dragging');
+    if (current?.nav) current.nav.style.transform = '';
+    if (current?.scrim) current.scrim.style.opacity = '';
+    swipeClickUntil = performance.now() + 450;
+    if (openMenu) open(); else close();
+  }
+  function releaseVelocity(start, endDx, endTime) {
+    let oldest;
+    for (const sample of start.samples || []) {
+      if (endTime - sample.time <= 100) { oldest = sample; break; }
+    }
+    if (!oldest) return 0;
+    const span = endTime - oldest.time;
+    if (span <= 0) return 0;
+    return (endDx - oldest.dx) / span;
+  }
+  app.addEventListener('touchstart', event => {
     clear();
     swipeClickUntil = 0;
     if (event.touches.length !== 1 || blocked() || event.target.closest(reserved)) return;
     const { identifier, clientX, clientY } = event.touches[0];
-    const doc = scroller.ownerDocument;
-    const width = doc.documentElement.clientWidth;
-    const rtl = doc.documentElement.dir === 'rtl';
-    const fromEdge = rtl ? width - clientX : clientX;
-    if (fromEdge < 0 || fromEdge > EDGE_ZONE) return;
-    gesture = { identifier, x: clientX, y: clientY, at: event.timeStamp,
-      rtl, scrollTop: scroller.scrollTop };
+    const dir = app.ownerDocument.documentElement.dir === 'rtl' ? -1 : 1;
+    gesture = { id: identifier, x: clientX, y: clientY, dir, time: event.timeStamp,
+      wasOpen: app.classList.contains('menu-open') };
   }, { passive: true });
-  scroller.addEventListener('touchmove', event => {
+  app.addEventListener('touchmove', event => {
     if (!gesture) return;
+    if (dragging) {
+      if (event.touches.length !== 1) return finish(gesture.wasOpen);
+      const touch = Array.from(event.touches).find(item => item.identifier === gesture.id);
+      if (!touch) return;
+      const dx = (touch.clientX - gesture.x) * gesture.dir;
+      if (event.cancelable) event.preventDefault();
+      const progress = clamp(gesture.progress + dx / gesture.width);
+      gesture.samples.push({ time: event.timeStamp, dx });
+      if (gesture.samples.length > 8) gesture.samples.shift();
+      paint(progress);
+      return;
+    }
     if (event.touches.length !== 1) return clear();
-    const { clientX, clientY } = event.touches[0];
-    const dx = Math.abs(clientX - gesture.x), dy = Math.abs(clientY - gesture.y);
-    if (dy > 12 && dy >= dx) clear();
-  }, { passive: true });
-  scroller.addEventListener('touchcancel', clear, { passive: true });
-  scroller.addEventListener('touchend', event => {
-    const start = gesture;
-    clear();
-    if (!start || event.touches.length || blocked() ||
-      Math.abs(start.scrollTop - scroller.scrollTop) > 4 || event.timeStamp - start.at > 800) return;
-    const touch = Array.from(event.changedTouches).find(touch => touch.identifier === start.identifier);
+    const touch = Array.from(event.touches).find(item => item.identifier === gesture.id);
     if (!touch) return;
-    const dx = touch.clientX - start.x, dy = touch.clientY - start.y;
-    const openDx = start.rtl ? -dx : dx;
-    if (openDx < MIN_DISTANCE || openDx < 1.6 * Math.abs(dy)) return;
-    // Only suppress a compatibility click from this gesture. The next
-    // touch is independent, and keyboard and mouse clicks still work.
-    swipeClickUntil = performance.now() + 450;
-    open();
+    const dx = (touch.clientX - gesture.x) * gesture.dir;
+    const dy = touch.clientY - gesture.y;
+    if (Math.abs(dx) < AXIS_LOCK && Math.abs(dy) < AXIS_LOCK) return;
+    // Vertical scroll wins. A closed drawer only opens and an open drawer
+    // only closes, so a sideways drag never fights the page direction.
+    if (Math.abs(dy) >= Math.abs(dx)) return clear();
+    if (gesture.wasOpen ? dx > 0 : dx < 0) return clear();
+    if (scrollsHorizontally(event.target)) return clear();
+    const start = gesture;
+    beginDrag();
+    if (event.cancelable) event.preventDefault();
+    const progress = clamp(start.progress + dx / start.width);
+    gesture.samples.push({ time: event.timeStamp, dx });
+    paint(progress);
+  }, { passive: false });
+  app.addEventListener('touchcancel', () => {
+    if (dragging) finish(gesture.wasOpen); else clear();
   }, { passive: true });
-  scroller.addEventListener('click', event => {
+  app.addEventListener('touchend', event => {
+    if (!gesture) return;
+    const start = gesture;
+    if (!dragging) return clear();
+    const touch = Array.from(event.changedTouches).find(item => item.identifier === start.id);
+    if (!touch) return finish(start.wasOpen);
+    const dx = (touch.clientX - start.x) * start.dir;
+    const progress = clamp(start.progress + dx / start.width);
+    const velocity = releaseVelocity(start, dx, event.timeStamp);
+    // Moving more than 40% toward the other side, or a quick flick, decides.
+    const threshold = start.wasOpen ? 0.6 : 0.4;
+    const openMenu = velocity > FLING ? true : velocity < -FLING ? false : progress > threshold;
+    finish(openMenu);
+  }, { passive: true });
+  app.addEventListener('click', event => {
     if (performance.now() >= swipeClickUntil || event.detail === 0 ||
       event.sourceCapabilities?.firesTouchEvents === false) return;
     event.preventDefault();

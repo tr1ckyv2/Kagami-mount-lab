@@ -523,7 +523,7 @@ try {
       assert.equal(await style(panel.locator("h2"), "backgroundColor"), "rgba(0, 0, 0, 0)");
     }, { touch: true });
 
-    await runCase(project, "left-edge-swipe-opens-the-side-menu-without-tab-swipes", async page => {
+    await runCase(project, "drag-from-anywhere-opens-and-dismisses-the-side-menu-without-tab-swipes", async page => {
       const cdp = await page.context().newCDPSession(page);
       const tab = () => page.evaluate(() => new URL(location.href).searchParams.get("tab"));
       const menuOpen = () => page.evaluate(() => document.getElementById("app").classList.contains("menu-open"));
@@ -537,12 +537,31 @@ try {
       }
       await page.locator('[data-key="overview"]').waitFor();
       await swipe(260, 250, -140, 2);
-      await swipe(126, 250, 140, 2);
+      await swipe(126, 250, 40, 2);
       assert.equal(await tab(), "status", "horizontal swipes must not change tabs");
-      assert.equal(await menuOpen(), false, "a swipe from the middle must not open the menu");
+      assert.equal(await menuOpen(), false, "a leftward drag and a short drag must not open the menu");
       await swipe(20, 254, -10, -110);
       await swipe(20, 250, 30, 0);
       assert.equal(await menuOpen(), false, "vertical and short edge gestures must not open the menu");
+
+      // The drawer must follow the finger before the release decides.
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: 150, y: 300 }] });
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: 240, y: 301 }] });
+      const tracking = await page.evaluate(() => {
+        const nav = document.getElementById("side-nav");
+        const scrim = document.getElementById("menu-scrim");
+        return { transform: nav.style.transform, opacity: Number(scrim.style.opacity),
+          open: document.getElementById("app").classList.contains("menu-open"),
+          dragging: document.getElementById("app").classList.contains("menu-dragging") };
+      });
+      assert.equal(tracking.dragging, true, "a horizontal drag must move the drawer");
+      assert.match(tracking.transform, /^translateX\(-\d/, "the drawer must follow the finger");
+      assert.ok(tracking.opacity > 0.1 && tracking.opacity < 0.6, "the scrim must fade with the drag: " + tracking.opacity);
+      assert.equal(tracking.open, false, "the drawer must not commit before release");
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await page.waitForFunction(() => !document.getElementById("app").classList.contains("menu-dragging"));
+      assert.equal(await menuOpen(), false, "a drag less than 40% must settle back closed");
+      assert.equal(await page.locator("#side-nav").evaluate(el => el.style.transform), "", "release must clear inline styles");
 
       await page.evaluate(() => {
         window.cardTaps = 0;
@@ -556,30 +575,40 @@ try {
       await card.scrollIntoViewIfNeeded();
       const box = await card.boundingBox();
       assert.ok(box);
-      await swipe(box.x + 4, box.y + box.height / 2, 140, 2);
+      await swipe(box.x + 4, box.y + box.height / 2, 180, 2);
       await page.locator("#side-nav").waitFor({ state: "visible" });
-      assert.equal(await menuOpen(), true, "left-edge swipe must open the side menu");
+      assert.equal(await menuOpen(), true, "a drag from the middle must open the side menu");
       assert.equal(await page.locator('#page-heading [data-action="menu"]').getAttribute("aria-expanded"), "true");
       assert.equal(await tab(), "status", "opening the menu must not change tabs");
-      assert.equal(await page.evaluate(() => window.cardTaps), 0, "the swipe must not activate an underlying card");
-      await page.locator("#menu-scrim").click({ position: { x: 370, y: 80 } });
+      assert.equal(await page.evaluate(() => window.cardTaps), 0, "the drag must not activate an underlying card");
+
+      await swipe(360, 250, -200, 2);
       await page.locator("#side-nav").waitFor({ state: "hidden" });
+      assert.equal(await menuOpen(), false, "a drag on the scrim must close the side menu");
+      assert.equal(await page.locator('#page-heading [data-action="menu"]').getAttribute("aria-expanded"), "false");
+
+      await swipe(160, 300, 180, 2);
+      await page.locator("#side-nav").waitFor({ state: "visible" });
+      await swipe(120, 300, -200, 2);
+      await page.locator("#side-nav").waitFor({ state: "hidden" });
+      assert.equal(await menuOpen(), false, "a drag on the drawer must close the side menu");
+      assert.equal(await tab(), "status", "closing the drawer with a drag must not activate a nav item");
 
       await navigate(page, "modules");
-      const input = page.locator('input[data-field="module-search"]');
+            const input = page.locator('input[data-field="module-search"]');
       await input.tap();
       await swipe(20, 250, 140, 0);
-      assert.equal(await menuOpen(), false, "a focused text field must block the menu swipe");
+      assert.equal(await menuOpen(), false, "a focused text field must block the menu drag");
       await navigate(page, "settings");
       await page.locator('[data-action="preference"][data-key="theme"]').tap();
       await page.locator("#editor").waitFor();
       await swipe(20, 240, 140, 0);
-      assert.equal(await menuOpen(), false, "an open dialog must block the menu swipe");
+      assert.equal(await menuOpen(), false, "an open dialog must block the menu drag");
       assert.equal(await page.locator("#editor").isVisible(), true);
       await page.locator(selector("close-dialog")).tap();
       await page.locator("#editor").waitFor({ state: "hidden" });
       await openView(page, "workspaces");
-      await swipe(20, 240, 140, 0);
+      await swipe(40, 240, 180, 0);
       await page.locator("#side-nav").waitFor({ state: "visible" });
       assert.match(page.url(), /view=workspaces/);
     }, { touch: true });

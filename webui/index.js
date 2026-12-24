@@ -232,8 +232,6 @@ function syncMenuState() {
     if (narrow && !open) nav.setAttribute('aria-hidden', 'true');
     else nav.removeAttribute('aria-hidden');
   }
-  const scrim = document.getElementById('menu-scrim');
-  if (scrim) scrim.hidden = !open;
   const workspace = document.querySelector('.workspace');
   if (workspace) workspace.toggleAttribute('inert', open);
 }
@@ -267,8 +265,12 @@ function mountApp() {
   document.querySelector('.workspace').addEventListener('scroll', () => noteInteraction('scroll'), { passive: true });
   const workspace = document.querySelector('.workspace');
   resetEdgeStretch = installEdgeStretch(workspace);
-  installMenuSwipe(workspace, () => setMenu(true), () => desktopNav.matches || menuOpen || dialog.open || document.hidden ||
-    document.activeElement?.matches('input:not([type=radio]):not([type=checkbox]), textarea, [contenteditable]'));
+  installMenuSwipe(app, {
+    open: () => setMenu(true),
+    close: () => setMenu(false),
+    blocked: () => desktopNav.matches || dialog.open || document.hidden ||
+      document.activeElement?.matches('input:not([type=radio]):not([type=checkbox]), textarea, [contenteditable]'),
+  });
   installDockTaps(document.getElementById('side-nav'));
   mounted = true;
   syncMenuState();

@@ -919,7 +919,7 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
   background: var(--glass);
   box-shadow: 0 10px 36px #0d24462e, var(--glass-rim);
   visibility: hidden; transform: translateX(-108%);
-  transition: transform 220ms cubic-bezier(.2,.75,.25,1), visibility 0s linear 220ms;
+  transition: transform 260ms cubic-bezier(.22,.9,.3,1), visibility 0s linear 260ms;
   overflow: hidden;
 }
 [dir=rtl] .side-nav {
@@ -929,8 +929,9 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 }
 #app.menu-open .side-nav {
   visibility: visible; transform: none;
-  transition: transform 220ms cubic-bezier(.2,.75,.25,1), visibility 0s;
+  transition: transform 260ms cubic-bezier(.22,.9,.3,1), visibility 0s;
 }
+#app.menu-dragging .side-nav { visibility: visible; transition: none; }
 .side-brand { display: flex; align-items: center; gap: 12px; padding: 4px 10px 10px; font-size: 20px; font-weight: 600; }
 .side-brand .brand-mark { width: 36px; height: 36px; }
 .side-links {
@@ -965,7 +966,16 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
   width: 48px; height: 48px; min-height: 48px; flex: 0 0 48px; padding: 0;
   border-radius: 50%; color: var(--md-sys-color-on-surface-variant); background: transparent;
 }
-.menu-scrim { position: fixed; inset: 0; z-index: 35; background: rgb(0 0 0 / .42); }
+.menu-scrim {
+  position: fixed; inset: 0; z-index: 35; background: rgb(0 0 0 / .42);
+  opacity: 0; visibility: hidden;
+  transition: opacity 260ms cubic-bezier(.22,.9,.3,1), visibility 0s linear 260ms;
+}
+#app.menu-open .menu-scrim {
+  opacity: 1; visibility: visible;
+  transition: opacity 260ms cubic-bezier(.22,.9,.3,1), visibility 0s;
+}
+#app.menu-dragging .menu-scrim { visibility: visible; transition: none; }
 .menu-button {
   display: inline-flex; align-items: center; justify-content: center;
   width: 48px; height: 48px; flex: 0 0 48px; border-radius: 50%;
