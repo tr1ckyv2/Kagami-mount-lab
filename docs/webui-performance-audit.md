@@ -30,7 +30,7 @@ still renders the SVG and CSS.
 npm --prefix tools/webui ci
 npm --prefix tools/webui run bundle
 npm --prefix tools/webui run test:api
-(cd tools/webui && npx --no-install playwright-core install chromium)
+npm --prefix tools/webui run ci:browser
 npm --prefix tools/webui run test:logo
 npm --prefix tools/webui run test:browser
 ```
@@ -463,15 +463,38 @@ filtering keeps focus on the search field, Tab reaches the filtered row, and
 clearing the search restores 300 rows with focus preserved. The test passed in
 both source and bundle projects with Brave 159.
 
+### Self-hosted browser checks
+
+Both workflows use the runner's local Playwright cache. `npm run ci:browser`
+ensures the pinned Chromium headless shell is present and opens a test page.
+Only missing shared libraries trigger `install-deps chromium`, which requires
+system package installation privileges. A failed launch after that step
+fails the job. Set `KAGAMI_BROWSER_EXECUTABLE_PATH` to use a local browser.
+
+The build runs up to four independent browser contexts at a time. Set the
+`KAGAMI_BROWSER_WORKERS` repository variable to an integer from 1 through 6
+to tune concurrency. The local default is one. The performance budget check
+runs separately after all contexts close so other browser tests cannot
+compete with the measurements.
+
+```sh
+KAGAMI_BROWSER_WORKERS=4 npm --prefix tools/webui run test:browser
+```
+
+The build summary reports elapsed time and child process CPU time for the
+browser suite, native fixtures and package step. Average cores used is CPU
+time divided by elapsed time. CPU affinity counts eligible logical CPUs.
+The visible cgroup v2 quota can limit the CPU time shared by those CPUs.
+Downloads and other setup steps have their own timings in Actions.
+
 ### Self-hosted CI calibration
 
 The standalone `WebUI performance` workflow ran three times on the self-hosted
 Linux runner on 2026-12-24 (workflow run IDs 51479902997, 51479915444 and
 51479927923; Chrome 153.0.8010.12 headless, Node v22.24.0, Linux
 6.8.0-155-generic x64). The initial run failed before the budget check because
-Chromium could not load `libatk-1.0.so.0`; both workflows now run
-`npx --no-install playwright-core install-deps chromium` before installing the
-browser, after which all three runs passed. The pre-calibration 32-check budget
+Chromium could not load `libatk-1.0.so.0`. Installing Playwright's system
+dependencies resolved that error. The pre-calibration 32-check budget
 passed in every run with these values:
 
 | Self-hosted CI, 3 runs (min / median / max) | Min | Median | Max |

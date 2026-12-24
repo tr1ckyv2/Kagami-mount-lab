@@ -1,0 +1,39 @@
+name: Prepare Android NDK r30
+description: Reuse the project's pinned NDK on persistent Linux runners.
+outputs:
+  ndk-path:
+    description: Android NDK directory
+    value: ${{ steps.local.outputs.path || steps.install.outputs.ndk-path }}
+runs:
+  using: composite
+  steps:
+    - name: Check local Android SDK and runner tool cache
+      id: local
+      shell: bash
+      run: |
+        set -euo pipefail
+        revision=30.0.16248370
+        candidates=()
+        if [[ -n "${ANDROID_NDK:-}" ]]; then candidates+=("$ANDROID_NDK"); fi
+        for sdk in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}"; do
+          if [[ -n "$sdk" ]]; then candidates+=("$sdk/ndk/$revision"); fi
+        done
+        if [[ -n "${RUNNER_TOOL_CACHE:-}" && -f "$RUNNER_TOOL_CACHE/ndk/r30/x64.complete" ]]; then
+          candidates+=("$RUNNER_TOOL_CACHE/ndk/r30/x64")
+        fi
+        for ndk in "${candidates[@]}"; do
+          [[ "$ndk" = /* && -f "$ndk/source.properties" && -s "$ndk/build/cmake/android.toolchain.cmake" ]] || continue
+          [[ -x "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++" ]] || continue
+          actual=$(awk -F= '/^Pkg\.Revision[[:space:]]*=/ {gsub(/[[:space:]]/, "", $2); print $2; exit}' "$ndk/source.properties")
+          [[ "$actual" = "$revision" ]] || continue
+          echo "Reusing Android NDK $actual"
+          echo "path=$ndk" >> "$GITHUB_OUTPUT"
+          echo "$ndk" >> "$GITHUB_PATH"
+          break
+        done
+    - name: Set up NDK on a cold runner
+      id: install
+      if: steps.local.outputs.path == ''
+      uses: nttld/setup-ndk@v1
+      with:
+        ndk-version: r30

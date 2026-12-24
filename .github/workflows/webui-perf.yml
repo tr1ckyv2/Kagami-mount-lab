@@ -25,19 +25,9 @@ jobs:
       - name: Install WebUI dependencies
         working-directory: tools/webui
         run: npm ci --include=dev --no-audit --no-fund
-      - name: Restore Playwright browser cache
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('tools/webui/package-lock.json') }}
-          restore-keys: |
-            playwright-${{ runner.os }}-
-      - name: Install test browser dependencies
+      - name: Prepare local headless Chromium
         working-directory: tools/webui
-        run: npx --no-install playwright-core install-deps chromium
-      - name: Install test browser
-        working-directory: tools/webui
-        run: npx --no-install playwright-core install chromium
+        run: npm run ci:browser
       - name: Check WebUI performance budgets
         working-directory: tools/webui
         run: |

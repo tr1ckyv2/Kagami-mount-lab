@@ -67,10 +67,8 @@ jobs:
           c++ -std=c++17 -Wall -Wextra -Werror -Iinclude -Isrc tests/native/evasion_profile_test.cpp src/mount/kasumi_evasion_profile.cpp src/core/json_value.cpp -o /tmp/kagami-evasion-profile-test
           /tmp/kagami-evasion-profile-test
       - name: Setup Android NDK
-        uses: nttld/setup-ndk@v1
+        uses: ./.github/actions/setup-android-ndk
         id: setup-ndk
-        with:
-          ndk-version: r30
       - name: Configure and build NDK fixtures
         env:
           ANDROID_NDK: ${{ steps.setup-ndk.outputs.ndk-path }}
@@ -79,7 +77,9 @@ jobs:
             -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK/build/cmake/android.toolchain.cmake" \
             -DANDROID_ABI=x86_64 -DANDROID_PLATFORM=android-26 -DCMAKE_BUILD_TYPE=Debug \
             -DKAGAMI_BUILD_NATIVE_TESTS=ON -DKAGAMI_ENABLE_CLANG_TIDY=OFF -DKAGAMI_PACKAGE_WEBUI=OFF
-          cmake --build build/android-tests --target module_runtime_test magic_runtime_test kasumi_rules_test kasumi_runtime_test config_read_test loop_image_test evasion_profile_test module_list_test -j6
+          python3 scripts/ci-time.py "NDK test compilation" cmake --build build/android-tests \
+            --parallel "$CMAKE_BUILD_PARALLEL_LEVEL" --target module_runtime_test magic_runtime_test \
+            kasumi_rules_test kasumi_runtime_test config_read_test loop_image_test evasion_profile_test module_list_test
 
   webui:
     name: WebUI source and bundle
@@ -99,24 +99,17 @@ jobs:
         run: |
           npm run bundle
           npm run test:api
-      - name: Restore Playwright browser cache
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('tools/webui/package-lock.json') }}
-          restore-keys: |
-            playwright-${{ runner.os }}-
-      - name: Install test browser dependencies
+      - name: Prepare local headless Chromium
         working-directory: tools/webui
-        run: npx --no-install playwright-core install-deps chromium
-      - name: Install test browser
+        run: npm run ci:browser
+      - name: Check WebUI logo and touch targets
         working-directory: tools/webui
-        run: npx --no-install playwright-core install chromium
+        run: npm run test:logo
       - name: Check source and bundled browser flows
         working-directory: tools/webui
-        run: |
-          npm run test:logo
-          npm run test:browser
+        env:
+          KAGAMI_BROWSER_WORKERS: ${{ vars.KAGAMI_BROWSER_WORKERS || '4' }}
+        run: python3 ../../scripts/ci-time.py "Browser tests" npm run test:browser
       - name: Check WebUI performance budgets
         working-directory: tools/webui
         run: npm run perf:check -- --trials 3
@@ -125,10 +118,18 @@ jobs:
     runs-on: self-hosted
     steps:
       - uses: actions/checkout@v5
+      - name: Check for the pinned formatter
+        id: format
+        run: |
+          if [[ "$(clang-format --version 2>/dev/null || true)" == 'clang-format version 22.1.8' ]]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-python@v6
+        if: steps.format.outputs.found != 'true'
         with:
           python-version: '3.x'
       - name: Install clang-format
+        if: steps.format.outputs.found != 'true'
         run: python -m pip install clang-format==22.1.8
       - name: Check native formatting
         run: bash scripts/check-format.sh
@@ -251,10 +252,8 @@ jobs:
           find module/kasumi -maxdepth 1 -type f -name '*_arm64_kasumi_next_lkm.ko' -print | sort
 
       - name: Setup Android NDK
-        uses: nttld/setup-ndk@v1
+        uses: ./.github/actions/setup-android-ndk
         id: setup-ndk
-        with:
-          ndk-version: r30
 
       - name: Setup Node.js for the offline WebUI bundle
         uses: actions/setup-node@v4
@@ -299,7 +298,7 @@ jobs:
           ANDROID_NDK: ${{ steps.setup-ndk.outputs.ndk-path }}
         run: |
           chmod +x build.sh scripts/*.sh
-          ./build.sh package
+          python3 scripts/ci-time.py "Module package" ./build.sh package
           MODULE_ZIP=$(find build/arm64-v8a/out -maxdepth 1 -type f -name '*.zip' -print -quit)
           test -n "$MODULE_ZIP"
           python3 scripts/check-package.py --release "$MODULE_ZIP"
