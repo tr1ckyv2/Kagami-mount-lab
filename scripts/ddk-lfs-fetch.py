@@ -2,6 +2,7 @@
 """Download selected Git LFS objects for a commit with the Python stdlib."""
 
 import argparse
+import concurrent.futures
 import hashlib
 import json
 import os
@@ -132,12 +133,18 @@ def main():
 
     base_url = lfs_url(args.git_dir, args.commit, args.remote_url)
     actions = batch_downloads(base_url, [(oid, size) for oid, size, _, _ in missing])
+    downloads = []
     for oid, size, path, target in missing:
         action = actions.get(oid)
         if action is None:
             raise RuntimeError(f"LFS batch response omitted {path} ({oid})")
-        print(f"Downloading {path} ({size} bytes)")
-        download_object(action, oid, size, target)
+        print(f"Downloading {path} ({size} bytes)", flush=True)
+        downloads.append((action, oid, size, target))
+    with concurrent.futures.ThreadPoolExecutor(max_workers=min(3, len(downloads))) as pool:
+        futures = [pool.submit(download_object, action, oid, size, target)
+                   for action, oid, size, target in downloads]
+        for future in concurrent.futures.as_completed(futures):
+            future.result()
     return 0
 
 

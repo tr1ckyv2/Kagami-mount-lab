@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Prepare host-mode DDK headers and toolchains for one KMI without Docker.
 # The pinned prebuilts commit matches the DDK release 20260828 used by
-# Kasumi Next. Archives are cached under $DDK_CACHE and extracted once into
-# $DDK_ROOT.
+# Kasumi Next. Only the minimal modules_prepare kdir, clang, and optional
+# rust archives are downloaded, cached under $DDK_CACHE, and extracted once
+# into $DDK_ROOT.
 set -euo pipefail
 
 DDK_ROOT="${DDK_ROOT:-${HOME}/.local/share/kagami-ddk}"
@@ -162,7 +163,7 @@ fi
 
 ensure_cache_repo
 
-archives=("kdir/kdir.${KMI}.tar.zst" "clang/${CLANG}.tar.zst")
+archives=("kdir-min/kdir.${KMI}.tar.zst" "clang/${CLANG}.tar.zst")
 if [[ -n "$RUST" ]]; then
     archives+=("rust/${RUST}.tar.zst")
 fi
@@ -174,7 +175,7 @@ python3 "$SCRIPT_DIR/ddk-lfs-fetch.py" \
     --cache "$DDK_CACHE" \
     "${archives[@]}"
 
-extract_archive "$(lfs_object_path "kdir/kdir.${KMI}.tar.zst")" kdir "$KMI"
+extract_archive "$(lfs_object_path "kdir-min/kdir.${KMI}.tar.zst")" kdir "$KMI"
 extract_archive "$(lfs_object_path "clang/${CLANG}.tar.zst")" clang "$CLANG"
 if [[ -n "$RUST" ]]; then
     extract_archive "$(lfs_object_path "rust/${RUST}.tar.zst")" rust "$RUST"
