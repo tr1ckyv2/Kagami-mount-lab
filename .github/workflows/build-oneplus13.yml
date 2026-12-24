@@ -1,0 +1,227 @@
+name: Build Kagami (OnePlus 13 6.18)
+
+# Builds one kernel-specific Kagami package for the OnePlus 13 (SM8750) kernel.
+# Only the selected KMI's Kasumi LKM is built and packaged, not the full KMI matrix.
+on:
+  workflow_dispatch:
+    inputs:
+      kmi:
+        description: Target kernel module interface
+        required: true
+        default: android17-6.18
+        type: choice
+        options:
+          - android12-5.10
+          - android13-5.10
+          - android13-5.15
+          - android14-5.15
+          - android14-6.1
+          - android15-6.6
+          - android16-6.12
+          - android17-6.18
+      kasumi_ref:
+        description: Kasumi Next source ref
+        required: true
+        default: main
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  CMAKE_BUILD_PARALLEL_LEVEL: '6'
+  KASUMI_JOBS: '6'
+
+concurrency:
+  group: kagami-oneplus13-${{ inputs.kmi }}-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  build-kasumi-lkm:
+    name: Kasumi API 20 (${{ inputs.kmi }})
+    runs-on: self-hosted
+    env:
+      KASUMI_REF: ${{ inputs.kasumi_ref }}
+      KMI: ${{ inputs.kmi }}
+    steps:
+      - name: Checkout Kagami
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+
+      - name: Checkout Kasumi API 20 source
+        uses: actions/checkout@v5
+        with:
+          repository: tr1ckyv2/kasumi-next
+          ref: ${{ env.KASUMI_REF }}
+          path: kasumi
+          fetch-depth: 1
+
+      - name: Select DDK toolchain for KMI
+        id: toolchain
+        run: |
+          set -euo pipefail
+          case "$KMI" in
+            android12-5.10) clang='clang-r416183b'; rust='' ;;
+            android13-5.10|android13-5.15) clang='clang-r450784e'; rust='' ;;
+            android14-5.15|android14-6.1) clang='clang-r487747c'; rust='' ;;
+            android15-6.6) clang='clang-r510928'; rust='' ;;
+            android16-6.12) clang='clang-r536225'; rust='rust-1.82.0' ;;
+            android17-6.18) clang='clang-r584948c'; rust='rust-1.91.1.p3' ;;
+            *) echo "Unsupported KMI: $KMI" >&2; exit 1 ;;
+          esac
+          echo "clang=$clang" >> "$GITHUB_OUTPUT"
+          echo "rust=$rust" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare host DDK workspace
+        env:
+          DDK_ROOT: ${{ vars.KAGAMI_DDK_ROOT }}
+          DDK_KMI: ${{ inputs.kmi }}
+          DDK_CLANG: ${{ steps.toolchain.outputs.clang }}
+          DDK_RUST: ${{ steps.toolchain.outputs.rust }}
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git config --global --add safe.directory "$GITHUB_WORKSPACE/kasumi"
+          chmod +x scripts/setup-ddk-host.sh scripts/build-kasumi-lkm.sh
+          args=(--kmi "$DDK_KMI" --clang "$DDK_CLANG")
+          if [[ -n "${DDK_RUST:-}" ]]; then args+=(--rust "$DDK_RUST"); fi
+          scripts/setup-ddk-host.sh "${args[@]}"
+          ddk_root="${DDK_ROOT:-$HOME/.local/share/kagami-ddk}"
+          ddk_root="${ddk_root%/}"
+          test -f "$ddk_root/kdir/$DDK_KMI/Makefile"
+          test -f "$ddk_root/src/$DDK_KMI/Makefile"
+          test -x "$ddk_root/clang/$DDK_CLANG/bin/clang"
+          tools_path="$ddk_root/clang/$DDK_CLANG/bin"
+          if [[ -n "${DDK_RUST:-}" ]]; then
+            tools_path="$tools_path:$ddk_root/rust/$DDK_RUST/bin"
+          fi
+          {
+            echo "KDIR=$ddk_root/kdir/$DDK_KMI"
+            echo "CLANG_PATH=$ddk_root/clang/$DDK_CLANG/bin"
+            echo "LIBCLANG_PATH=$ddk_root/clang/$DDK_CLANG/lib"
+            echo "CROSS_COMPILE=aarch64-linux-gnu-"
+            echo "ARCH=arm64"
+            echo "LLVM=1"
+            echo "LLVM_IAS=1"
+            echo "PATH=$tools_path:$PATH"
+          } >> "$GITHUB_ENV"
+
+      - name: Build Kasumi LKM
+        env:
+          KASUMI_DIR: ${{ github.workspace }}/kasumi
+        run: |
+          set -euo pipefail
+          chmod +x scripts/build-kasumi-lkm.sh
+          scripts/build-kasumi-lkm.sh \
+            --source "$KASUMI_DIR" \
+            --kmi "$KMI" \
+            --out "$GITHUB_WORKSPACE/lkm"
+
+      - name: Record Kasumi source revision
+        run: git -C kasumi rev-parse HEAD > "lkm/$KMI.revision"
+
+      - name: Upload Kasumi LKM
+        uses: actions/upload-artifact@v6
+        with:
+          name: kasumi-lkm-oneplus13
+          path: |
+            lkm/${{ inputs.kmi }}_arm64_kasumi_next_lkm.ko
+            lkm/${{ inputs.kmi }}.revision
+            lkm/KASUMI-NOTICE
+            lkm/KASUMI-LICENSE-GPL-2.0
+          if-no-files-found: error
+
+  package:
+    name: Package Kagami (${{ inputs.kmi }})
+    needs: build-kasumi-lkm
+    runs-on: self-hosted
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          submodules: recursive
+
+      - name: Download Kasumi LKM
+        uses: actions/download-artifact@v5
+        with:
+          name: kasumi-lkm-oneplus13
+          path: lkm
+
+      - name: Stage selected Kasumi LKM
+        env:
+          KMI: ${{ inputs.kmi }}
+        run: |
+          set -euo pipefail
+          mkdir -p module/kasumi
+          asset="lkm/${KMI}_arm64_kasumi_next_lkm.ko"
+          test -s "$asset"
+          cp "$asset" "lkm/${KMI}.revision" module/kasumi/
+          cp lkm/KASUMI-NOTICE lkm/KASUMI-LICENSE-GPL-2.0 module/kasumi/
+          find module/kasumi -maxdepth 1 -type f -name '*_arm64_kasumi_next_lkm.ko' -print | sort
+
+      - name: Setup Android NDK
+        uses: ./.github/actions/setup-android-ndk
+        id: setup-ndk
+
+      - name: Setup Node.js for the offline WebUI bundle
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: tools/webui/package-lock.json
+
+      - name: Enable ccache
+        run: |
+          if ! command -v ccache >/dev/null 2>&1; then
+            echo "ccache not available; continuing without it."
+          fi
+          if command -v ccache >/dev/null 2>&1; then
+            echo "CCACHE_DIR=$HOME/.cache/ccache" >> "$GITHUB_ENV"
+            echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+            echo "CCACHE_NOHASHDIR=true" >> "$GITHUB_ENV"
+            echo "CMAKE_C_COMPILER_LAUNCHER=ccache" >> "$GITHUB_ENV"
+            echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache" >> "$GITHUB_ENV"
+          fi
+
+      - name: Restore ccache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-${{ runner.os }}-package-${{ hashFiles('src/**', 'include/**', 'CMakeLists.txt', 'cmake/**', 'module/module.prop') }}
+          restore-keys: |
+            ccache-${{ runner.os }}-package-
+            ccache-${{ runner.os }}-
+
+      - name: Build module package
+        id: package
+        env:
+          ANDROID_NDK: ${{ steps.setup-ndk.outputs.ndk-path }}
+          KMI: ${{ inputs.kmi }}
+        run: |
+          set -euo pipefail
+          chmod +x build.sh scripts/*.sh
+          ./build.sh package
+          MODULE_ZIP=$(find build/arm64-v8a/out -maxdepth 1 -type f -name '*.zip' -print -quit)
+          test -n "$MODULE_ZIP"
+          python3 scripts/check-package.py "$MODULE_ZIP"
+          MODULE_ZIP_CONTENTS=$(cmake -E tar tf "$MODULE_ZIP")
+          grep -Fq "kasumi/${KMI}_arm64_kasumi_next_lkm.ko" <<< "$MODULE_ZIP_CONTENTS"
+          test "$(grep -Ec '\.ko$' <<< "$MODULE_ZIP_CONTENTS")" -eq 1
+          for asset in index.html config.json icon.svg; do
+            test -s "build/arm64-v8a/package/webroot/$asset"
+          done
+          test "$(find build/arm64-v8a/package/webroot -type f | wc -l)" -eq 3
+          if grep -Eqi '(^|/)[^/]+\.apk$' <<< "$MODULE_ZIP_CONTENTS"; then
+            echo "APK files must not be bundled in the module zip."
+            exit 1
+          fi
+          printf 'MODULE_ZIP=%s\n' "$MODULE_ZIP" >> "$GITHUB_OUTPUT"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: kagami-oneplus13-${{ inputs.kmi }}
+          path: ${{ steps.package.outputs.MODULE_ZIP }}
+          if-no-files-found: error
