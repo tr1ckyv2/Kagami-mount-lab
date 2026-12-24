@@ -23,6 +23,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import ci_timing  # noqa: E402
+
 CHUNK_SIZE = 16 * 1024 * 1024
 RANGE_WORKERS = 8
 MANIFEST_ACCEPT = ", ".join([
@@ -354,17 +357,31 @@ def main():
         required.append(("rust", args.rust))
 
     os.makedirs(args.root, exist_ok=True)
-    for group, name in required:
-        layer = layer_for(manifest, config, tag, group, args.kmi)
-        blob = download_blob(base, auth, layer, args.cache)
-        if group == "kdir":
-            extract_tree(blob, args.root, "kdir", args.kmi)
-            extract_tree(blob, args.root, "src", args.kmi)
-            ensure_kdir_source(args.root, args.kmi)
-        else:
-            extract_tree(blob, args.root, group, name)
-        verify_tree(args.root, group, name)
-    verify_kdir_include(args.root, args.kmi)
+    download_seconds = 0.0
+    extract_seconds = 0.0
+    try:
+        for group, name in required:
+            layer = layer_for(manifest, config, tag, group, args.kmi)
+            started = time.monotonic()
+            try:
+                blob = download_blob(base, auth, layer, args.cache)
+            finally:
+                download_seconds += time.monotonic() - started
+            started = time.monotonic()
+            try:
+                if group == "kdir":
+                    extract_tree(blob, args.root, "kdir", args.kmi)
+                    extract_tree(blob, args.root, "src", args.kmi)
+                    ensure_kdir_source(args.root, args.kmi)
+                else:
+                    extract_tree(blob, args.root, group, name)
+                verify_tree(args.root, group, name)
+            finally:
+                extract_seconds += time.monotonic() - started
+        verify_kdir_include(args.root, args.kmi)
+    finally:
+        ci_timing.record(args.kmi, "download", download_seconds)
+        ci_timing.record(args.kmi, "extract", extract_seconds)
     return 0
 
 

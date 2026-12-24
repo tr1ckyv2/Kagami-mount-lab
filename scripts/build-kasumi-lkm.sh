@@ -109,6 +109,19 @@ if git -C "$KASUMI_SOURCE" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     fi
 fi
 
+now_seconds() {
+    python3 -c 'import time; print(f"{time.monotonic():.3f}")' 2>/dev/null || date +%s
+}
+
+record_phase() {
+    local elapsed
+    elapsed="$(awk -v s="$2" -v e="$3" 'BEGIN { printf "%.3f", e - s }')"
+    echo "Phase $1: ${elapsed} s"
+    python3 "${PROJECT_ROOT}/scripts/ci_timing.py" record \
+        --kmi "$KMI" --phase "$1" --seconds "$elapsed" >/dev/null 2>&1 || true
+}
+
+build_start="$(now_seconds)"
 WORK_DIR="${BUILD_ROOT}/${KMI}-${ARCH}"
 rm -rf "$WORK_DIR"
 mkdir -p "$WORK_DIR" "$OUT_DIR"
@@ -133,6 +146,7 @@ if [[ "$USE_DDK" -eq 0 ]]; then
         btf_config=(CONFIG_DEBUG_INFO_BTF_MODULES=)
     fi
 fi
+build_status=0
 if [[ "$USE_DDK" -eq 1 ]]; then
     # ddk mounts the current directory as /build and exports KDIR there. The
     # copied Kasumi root already contains its DDK-aware Makefile.
@@ -141,13 +155,16 @@ if [[ "$USE_DDK" -eq 1 ]]; then
         MAKEFLAGS="-j${JOBS}" ddk build "$KMI" -- \
             "CC=${CC:-clang}" \
             "CFLAGS_MODULE=-DKASUMI_VERSION=\\\"${version}\\\""
-    )
+    ) || build_status=$?
 else
     make -C "$KDIR" -j"$JOBS" \
         ARCH="$ARCH" M="$WORK_DIR/src" CC="${CC:-clang}" \
         "CFLAGS_MODULE=-DKASUMI_VERSION=\\\"${version}\\\"" \
-        "${btf_config[@]}" modules
+        "${btf_config[@]}" modules || build_status=$?
 fi
+package_start="$(now_seconds)"
+record_phase build "$build_start" "$package_start"
+[[ "$build_status" -eq 0 ]] || exit "$build_status"
 
 KO_SOURCE="$WORK_DIR/src/kasumi_next_lkm.ko"
 [[ -s "$KO_SOURCE" ]] || die "Kasumi build completed without kasumi_next_lkm.ko"
@@ -163,4 +180,6 @@ fi
 cp "$KASUMI_SOURCE/NOTICE" "$OUT_DIR/KASUMI-NOTICE"
 cp "$KASUMI_SOURCE/LICENSE-GPL-2.0" "$OUT_DIR/KASUMI-LICENSE-GPL-2.0"
 
+package_end="$(now_seconds)"
+record_phase package "$package_start" "$package_end"
 echo "Built ${KO_DEST}"

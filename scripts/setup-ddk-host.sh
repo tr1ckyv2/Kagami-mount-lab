@@ -118,10 +118,19 @@ already_installed() {
     return 0
 }
 
+record_phases() {
+    local phase
+    for phase in download extract; do
+        python3 "$SCRIPT_DIR/ci_timing.py" record --kmi "$KMI" --phase "$phase" --seconds 0 || true
+    done
+}
+
 ensure_root
+rm -f "${KAGAMI_TIMING_FILE:-build/ci-timing.jsonl}"
 
 if already_installed; then
     echo "Host DDK already contains $KMI with $CLANG${RUST:+ and $RUST} in $DDK_ROOT"
+    record_phases
     exit 0
 fi
 
@@ -135,6 +144,7 @@ fi
 
 if already_installed; then
     echo "Host DDK already contains $KMI with $CLANG${RUST:+ and $RUST} in $DDK_ROOT"
+    record_phases
     exit 0
 fi
 

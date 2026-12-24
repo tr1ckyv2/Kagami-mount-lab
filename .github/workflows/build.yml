@@ -141,6 +141,8 @@ jobs:
     env:
       KASUMI_REF: ${{ github.ref == 'refs/heads/feat/rust-userspace-migration' && 'rust/offline-userspace' || 'main' }}
       KASUMI_JOBS: '6'
+      KAGAMI_TIMING_FILE: ${{ github.workspace }}/build/ci-timing-${{ matrix.kmi }}.jsonl
+      KAGAMI_TIMING_KMI: ${{ matrix.kmi }}
     strategy:
       fail-fast: false
       matrix:
@@ -256,6 +258,13 @@ jobs:
             lkm/KASUMI-NOTICE
             lkm/KASUMI-LICENSE-GPL-2.0
           if-no-files-found: error
+
+      - name: Report KMI phase timings
+        if: always()
+        run: |
+          if [ -f scripts/ci_timing.py ]; then
+            python3 scripts/ci_timing.py report --kmi "${{ matrix.kmi }}"
+          fi
 
   build:
     needs: [build-kasumi-lkm, webui, native-build]
