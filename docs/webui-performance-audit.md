@@ -509,15 +509,29 @@ narrow frame p95 30.3 ms).
 
 The real-device RSS/frame-jank comparison was attempted on 2026-12-24 but could
 not be run: `/c/platform-tools/adb.exe devices -l` and `adb mdns services`
-listed no device, Windows PnP showed no Android device, and no Android SDK,
-emulator or Windows Subsystem for Android was installed. This document
+listed no device and Windows PnP showed no Android device. This document
 contains no Android RSS, PSS, GPU or frame-jank numbers, and the headless
-figures above must not be treated as device results. A later run needs a
-connected device with the module and its WebView host installed; capture
-`adb shell dumpsys meminfo <package>` for RSS/PSS and
-`adb shell dumpsys gfxinfo <package> framestats` around the 600-module scroll,
-search and low-memory sequence, with the WebView version, refresh rate and
-power/thermal state recorded.
+figures above must not be treated as device results.
+
+The device/emulator setup and measurement harness are now prepared in
+[`android-webview-measurement.md`](android-webview-measurement.md) and
+`tools/webui/android/`: an offline WebView Activity with the 600-module
+fixture (`MainActivity.java`, `android-runner.mjs`), a no-Gradle APK builder,
+a headless sanity check for the harness page, and an adb driver
+(`measure-android.mjs`) that samples app plus WebView renderer RSS/PSS with
+`dumpsys meminfo`, reads WebView rAF/long-task results and saves gfxinfo,
+framestats and SurfaceFlinger latency. On this host the Android SDK,
+platform/build-tools and emulator 37.3.10.0 were installed under the ignored
+`build/android-sdk`; the debug harness APK built successfully (485 KiB,
+minSdk 26, targetSdk 35) and the harness page passed its headless Chromium
+sanity check. `emulator -accel-check` reported exit 6 (no Android Emulator
+hypervisor driver installed), and no device is online, so the measurement
+script still exits with code 2 and no Android results exist yet. A later run
+needs USB debugging on a physical device or an accelerated emulator, then
+`measure-android.mjs --trials 3 --modes normal,pressure --output
+docs/webui-android-results.json`; the procedure records WebView version,
+refresh rate, battery/thermal state and rejects incomplete or missing-row
+trials.
 
 Reproduce and overwrite the saved baseline from the repository root:
 

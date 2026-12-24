@@ -29,6 +29,7 @@ A KernelSU metamodule powered by **Kasumi Next’s kernel-level VFS engine** for
 - [Installation, Hosts and DNS, recovery, and source builds](./docs/usage-and-build.md)
 - [Kasumi Next compatibility](./module/kasumi/README.md) · [Mount diagnostics](./docs/mount-diagnostics.md) · [Android QA workspaces](./docs/android-qa-workspaces.md)
 - [WebUI kernel diagnostics and privacy](./docs/mount-diagnostics.md#kernel-compatibility-in-the-webui)
+- [Android WebView RSS and frame-jank measurement setup](./docs/android-webview-measurement.md)
 - [KernelSU update feed](./update.json)
 
 ## Credits

@@ -11,7 +11,10 @@
     "test:browser": "node tests/browser.mjs",
     "test:logo": "node --test tests/logo.test.mjs",
     "perf": "node perf.mjs",
-    "perf:check": "node perf.mjs --check"
+    "perf:check": "node perf.mjs --check",
+    "android:harness": "node android/build-harness.mjs",
+    "android:selftest": "node android/selftest.mjs",
+    "android:measure": "node android/measure-android.mjs"
   },
   "dependencies": {
     "htm": "3.1.1",
