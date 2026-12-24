@@ -106,6 +106,9 @@ jobs:
           key: playwright-${{ runner.os }}-${{ hashFiles('tools/webui/package-lock.json') }}
           restore-keys: |
             playwright-${{ runner.os }}-
+      - name: Install test browser dependencies
+        working-directory: tools/webui
+        run: npx --no-install playwright-core install-deps chromium
       - name: Install test browser
         working-directory: tools/webui
         run: npx --no-install playwright-core install chromium
