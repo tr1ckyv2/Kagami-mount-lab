@@ -124,6 +124,15 @@ else
 fi
 
 echo "Building Kasumi API ${EXPECTED_PROTOCOL} for ${KMI}/${ARCH} from ${KASUMI_SOURCE}"
+btf_config=()
+if [[ "$USE_DDK" -eq 0 ]]; then
+    pahole_help="$(pahole --help 2>&1 || true)"
+    if [[ "$pahole_help" != *--btf_features* ]]; then
+        # Host pahole is too old for the 6.12+ module BTF step. Module BTF is
+        # optional for loading, so skip it instead of failing the build.
+        btf_config=(CONFIG_DEBUG_INFO_BTF_MODULES=)
+    fi
+fi
 if [[ "$USE_DDK" -eq 1 ]]; then
     # ddk mounts the current directory as /build and exports KDIR there. The
     # copied Kasumi root already contains its DDK-aware Makefile.
@@ -136,7 +145,8 @@ if [[ "$USE_DDK" -eq 1 ]]; then
 else
     make -C "$KDIR" -j"$JOBS" \
         ARCH="$ARCH" M="$WORK_DIR/src" CC="${CC:-clang}" \
-        "CFLAGS_MODULE=-DKASUMI_VERSION=\\\"${version}\\\"" modules
+        "CFLAGS_MODULE=-DKASUMI_VERSION=\\\"${version}\\\"" \
+        "${btf_config[@]}" modules
 fi
 
 KO_SOURCE="$WORK_DIR/src/kasumi_next_lkm.ko"
