@@ -437,11 +437,14 @@ have `content-visibility: auto`, the skipped-row ratio must stay at least 0.8,
 the visible-row ratio at most 0.1, and search restore must return all 600 rows.
 Low-memory checks require both profiles to complete all three trials with 600
 rows restored, reported limits at most 168 MiB (standard) and 64 MiB (narrow)
-so a dropped flag fails, and highest peak ratios at most 0.75 and 0.9. Timing
-caps sit well above the saved medians (for example 1,500 ms for list ready
-versus 358.1 ms, 80 ms scroll p95 versus 23.6 ms, and 120 ms tab-switch p95
-versus 14.5 ms) to tolerate slower hosts while catching order-of-magnitude
-regressions; heap/DOM caps catch runaway growth. Failures print
+so a dropped flag fails, and peak ratios at most 0.25 and 0.4. Timing caps
+(for example 1,000 ms for list ready, 1,000 ms for search restore, 1,000 ms for
+the Modules return, 60 ms tab-switch p95, 120 ms tab-switch frame p95 and
+900 ms for low-memory search restore/return) keep about 1.8 times or more
+headroom over the slowest calibrated CI run while catching order-of-magnitude
+regressions. Heap caps are 8 MiB at top and 16 MiB after work, which still fail
+if the older Preact vnode path (about 14 MiB / 26 MiB) returns; DOM caps are
+40,000 and 120,000 nodes. There are 40 checks in total. Failures print
 `PERF BUDGET FAIL` lines to stderr and exit non-zero, while the JSON result
 still goes to stdout.
 
@@ -459,6 +462,43 @@ The browser suite also has
 filtering keeps focus on the search field, Tab reaches the filtered row, and
 clearing the search restores 300 rows with focus preserved. The test passed in
 both source and bundle projects with Brave 159.
+
+### Self-hosted CI calibration
+
+The standalone `WebUI performance` workflow ran three times on the self-hosted
+Linux runner on 2026-12-24 (workflow run IDs 51479902997, 51479915444 and
+51479927923; Chrome 153.0.8010.12 headless, Node v22.24.0, Linux
+6.8.0-155-generic x64). The initial run failed before the budget check because
+Chromium could not load `libatk-1.0.so.0`; both workflows now run
+`npx --no-install playwright-core install-deps chromium` before installing the
+browser, after which all three runs passed. The pre-calibration 32-check budget
+passed in every run with these values:
+
+| Self-hosted CI, 3 runs (min / median / max) | Min | Median | Max |
+| --- | ---: | ---: | ---: |
+| Module list ready | 485.9 ms | 490.1 ms | 494.8 ms |
+| Scroll frame median / p95 | 16.7 / 16.7 ms | 16.7 / 16.8 ms | 16.7 / 33.4 ms |
+| Module search, 16 inputs | 270.1 ms | 286.7 ms | 288.6 ms |
+| Restore 600 rows after search | 398.6 ms | 400.3 ms | 409.2 ms |
+| Tab switch median / p95 | 7.8 / 17.1 ms | 8.3 / 17.7 ms | 9.1 / 18.8 ms |
+| Tab frame median / p95 | 16.7 / 23.3 ms | 17.0 / 24.2 ms | 17.5 / 26.8 ms |
+| Return to Modules, all rows ready | 429.6 ms | 431.5 ms | 456.3 ms |
+| JS heap at top / after work | 3.15 / 4.50 MiB | 3.15 / 4.50 MiB | 3.15 / 4.51 MiB |
+| Low standard: list ready / return | 487.7 / 451.4 ms | 488.5 / 462.2 ms | 503.0 / 488.1 ms |
+| Low standard: peak heap / limit ratio | 7.88 MiB / 0.056 | 8.06 MiB / 0.060 | 8.10 MiB / 0.060 |
+| Low narrow: list ready / return | 484.7 / 461.9 ms | 488.3 / 462.8 ms | 492.9 / 480.3 ms |
+| Low narrow: peak heap / limit ratio | 7.74 MiB / 0.179 | 8.04 MiB / 0.183 | 8.12 MiB / 0.185 |
+| Low standard / narrow frame p95 | 31.3 / 20.3 ms | 25.6 / 21.6 ms | 31.3 / 23.1 ms |
+
+Based on this distribution the budgets were tightened: list ready 1,500 →
+1,000 ms, search 1,000 → 750 ms, search restore 1,500 → 1,000 ms, Modules
+return 1,200 → 1,000 ms, tab-switch p95 120 → 60 ms, tab frame p95 200 →
+120 ms, heap at top 64 → 8 MiB, heap after work 128 → 16 MiB, standard peak
+ratio 0.75 → 0.25 and narrow peak ratio 0.9 → 0.40. Eight low-memory timing
+checks (list ready, search restore, Modules return and tab frame p95 for both
+profiles) were added. The 40-check set passes all three saved CI results with
+at least 1.8 times headroom over the slowest observed timing (structural exact
+checks and the reported-limit check remain intentionally tight).
 
 ### On-device Android measurement status
 
