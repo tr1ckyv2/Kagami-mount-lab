@@ -41,16 +41,25 @@ stage_viewer_apk() {
     mv -f "$temp" "$PENDING_APK" 2>/dev/null || rm -f "$temp"
 }
 
-# Fallback for devices where no systemless APK mount is available.
+# Fallback for devices where no systemless APK mount is available. Update a
+# fallback-installed viewer when the module ships a newer APK; a systemlessly
+# mounted viewer is updated by the staged APK on the next boot instead.
 install_viewer_apk() {
     [ -f "$VIEWER_APK" ] || return 0
-    [ -z "$(viewer_uid_from_packages)" ] || return 0
     [ -x /system/bin/pm ] || return 0
+    installed=$(/system/bin/dumpsys package "$VIEWER_PACKAGE" 2>/dev/null \
+        | sed -n 's/^[[:space:]]*codePath=//p' | head -n 1)
+    case "$installed" in
+        /data/app/*)
+            [ -f "$installed" ] && cmp -s "$VIEWER_APK" "$installed" && return 0 ;;
+        '') ;;
+        *) return 0 ;;
+    esac
     staged="/data/local/tmp/kagami-webui-viewer.apk"
     cp "$VIEWER_APK" "$staged" 2>/dev/null || return 0
     chmod 0644 "$staged" 2>/dev/null
     chcon u:object_r:shell_data_file:s0 "$staged" 2>/dev/null
-    /system/bin/pm install -r -g --user 0 "$staged" >/dev/null 2>&1
+    /system/bin/pm install -r -g --user 0 "$staged" >/dev/null 2>&1 || true
     rm -f "$staged"
 }
 

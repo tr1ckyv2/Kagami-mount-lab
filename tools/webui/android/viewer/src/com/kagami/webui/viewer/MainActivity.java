@@ -107,7 +107,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         lockDisplayMode();
-        Log.i(TAG, "VIEWER version=4");
+        Log.i(TAG, "VIEWER version=5");
         webView = new WebView(this);
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);

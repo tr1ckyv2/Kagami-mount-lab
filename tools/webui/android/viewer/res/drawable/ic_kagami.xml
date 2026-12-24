@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.13"
+        android:scaleY="0.13"
+        android:translateX="28.6"
+        android:translateY="26.6">
+        <path
+            android:fillColor="@color/kagami_icon"
+            android:pathData="M48,14 H108 A28,28 0 0,1 136,42 V380 A28,28 0 0,1 108,408 H48 A28,28 0 0,1 20,380 V42 A28,28 0 0,1 48,14 Z" />
+        <path
+            android:fillColor="@color/kagami_icon"
+            android:pathData="M 20 302 C 46 250 106 184 168 114 C 192 86 220 52 240 30 C 248 21 257 14 270 14 L 342 14 C 358 14 371 24 370 41 C 369 58 356 76 340 92 C 292 138 228 170 170 199 C 112 228 62 261 22 298 Z" />
+        <path
+            android:fillColor="@color/kagami_icon"
+            android:pathData="M 70 190 L 185 198 L 340 348 C 358 363 368 374 368 386 C 368 398 356 408 342 408 L 268 408 C 250 408 236 400 226 388 L 80 228 Z" />
+    </group>
+</vector>

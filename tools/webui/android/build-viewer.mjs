@@ -124,11 +124,19 @@ async function buildApk() {
 
   const unsignedApk = path.join(viewerDir, "viewer-unsigned.apk");
   const alignedApk = path.join(viewerDir, "viewer-aligned.apk");
+  const compiledRes = path.join(viewerDir, "viewer-res.zip");
   const finalApk = path.join(buildDir, "kagami-webui-viewer.apk");
   const keystore = path.join(buildDir, "debug.keystore");
+  const resDir = path.join(sourceDir, "res");
   await rm(finalApk, { force: true });
   await rm(alignedApk, { force: true });
-  run(aapt2, ["link", "-o", unsignedApk, "-I", androidJar, "--manifest", path.join(sourceDir, "AndroidManifest.xml")]);
+  await rm(compiledRes, { force: true });
+  const linkArgs = ["link", "-o", unsignedApk, "-I", androidJar, "--manifest", path.join(sourceDir, "AndroidManifest.xml")];
+  if (existsSync(resDir)) {
+    run(aapt2, ["compile", "--dir", resDir, "-o", compiledRes]);
+    linkArgs.push(compiledRes);
+  }
+  run(aapt2, linkArgs);
   run(jar, ["uf", unsignedApk, "-C", dexDir, "classes.dex"]);
   run(zipalign, ["-f", "4", unsignedApk, alignedApk]);
   await rm(unsignedApk, { force: true });
