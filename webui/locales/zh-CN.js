@@ -61,6 +61,7 @@ export default () => ({
   "kernelDiag.protocol": "协议",
   "kernelDiag.compatible": "兼容",
   "kernelDiag.loadFailed": "加载失败",
+  "kernelDiag.protocolUnverified": "Kagami 无法验证内核模块协议。尚未确认版本不匹配。",
   "kernelDiag.checked": "上次检查",
   "kernelDiag.duration": "响应时间",
   "kernelDiag.device": "设备",

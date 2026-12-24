@@ -369,6 +369,10 @@ export function installHostFixture(options = {}) {
     if (verb === "lkm set-autoload") { fixture.lkm.autoload = args[2] === "on"; config.lkm_autoload = fixture.lkm.autoload; return ok(); }
     if (verb === "lkm set-kmi") { fixture.lkm.kmi_override = args[2]; return ok(); }
     if (verb === "lkm clear-kmi") { fixture.lkm.kmi_override = ""; return ok(); }
+    if (verb === "lkm load" && options.loadError) {
+      fixture.lkm.last_error = options.loadError;
+      return { errno: 1, stdout: "", stderr: "failed to load Kasumi Next LKM: " + options.loadError };
+    }
     if (verb === "lkm load") { fixture.lkm.loaded = true; return ok(); }
     if (verb === "lkm unload") { fixture.lkm.loaded = false; return ok(); }
     if (command.includes("dmesg")) return ok("[0.1] other kernel message\n[1.0] kasumi: fixture initialized\n");

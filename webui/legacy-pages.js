@@ -9,7 +9,7 @@ import { html, nothing } from './assets/preact.js';
 import { t, getLanguage, modeLabel } from './ui.js';
 import { moduleRole } from './module-views.js';
 import { POLICY_OWNER_LABELS } from './policy.js';
-import { FIELDS, VIEW_LABELS, configValue, configReady, isNativeModule, moduleBadgeView } from './pages.js';
+import { lkmErrorText, FIELDS, VIEW_LABELS, configValue, configReady, isNativeModule, moduleBadgeView } from './pages.js';
 
 const data = (s, name, fallback = {}) => s.resources[name].data ?? fallback;
 const glyph = (name, extra = '', slot = nothing) => html`<svg class=${'icon' + (extra ? ' ' + extra : '')} viewBox="0 0 24 24"
@@ -44,7 +44,7 @@ const mutation = (s, key) => {
   const failed = ['error', 'applyFailed', 'unconfirmed', 'unknown'].includes(record.phase);
   return html`<div class=${failed ? 'save-status error' : 'save-status'} data-key=${'save-' + key} role="status">${glyph(pending
     ? 'loader-circle' : failed ? 'circle-alert' : 'check', pending ? 'spinning' : '')}<span>${t(record.label)}
-    ${record.error ? html`<small>${record.error}</small>` : nothing}</span>${failed ? html`<md-text-button data-action="retry-mutation"
+    ${record.error ? html`<small>${key === 'lkm:load' ? lkmErrorText(s, record.error) : record.error}</small>` : nothing}</span>${failed ? html`<md-text-button data-action="retry-mutation"
       data-key=${key}>${t('ui.retry')}</md-text-button>` : nothing}</div>`;
 };
 const disclose = (title, key, body, symbol = 'sliders-horizontal') => html`<details class="section disclosure compact-details" data-key=${key}><summary>
@@ -294,7 +294,7 @@ export function lkmPage(s) {
     ${info([[t('ui.lkmManagement'), !ready ? t('ui.unknown') : lkm.builtin ? t('ui.builtin') : t(lkm.loaded ? 'kasumi.lkm.loaded' : 'kasumi.lkm.notLoaded')], [t('ui.detectedKmi'), lkm.detected_kmi || '—', true], [t('ui.asset'), lkm.asset || '—', true]])}
     ${controls ? html`<div class="actions" data-key="lkm-actions">${button(lkm.loaded ? 'lkm-unload' : 'lkm-load', t(lkm.loaded ? 'kasumi.lkm.unload' : 'kasumi.lkm.load'), { disabled: busy }, 'filled', 'power')}</div>${section('lkm-settings', t('ui.behavior'), html`<div class="setting-list"><label class="setting-row"><span class="row-symbol">${glyph('rotate-ccw')}</span><span class="row-copy"><strong id="label-autoload">${t('kasumi.lkm.autoload')}</strong><small>${t('ui.autoloadDesc')}</small></span><md-switch data-field="lkm_autoload" aria-labelledby="label-autoload" selected=${Boolean(lkm.autoload)} disabled=${Boolean(busy)}></md-switch></label>${actionRow('kmi-edit', t('kasumi.lkm.kmiOverride'), 'cpu', { subtitle: lkm.kmi_override || t('ui.default'), key: 'kmi-edit', disabled: busy })}</div>`)}` : nothing}
     ${['lkm:load', 'lkm:unload', 'lkm:autoload', 'lkm:kmi'].map(key => mutation(s, key))}
-    ${lkm.last_error ? notice(t('ui.lastError'), lkm.last_error, 'danger') : nothing}
+    ${ready && lkm.last_error ? notice(t('ui.lastError'), lkmErrorText(s, lkm.last_error), 'danger') : nothing}
     ${lkm.unload?.attempted ? section('unload-details', t('kasumi.lkm.unload'), info(Object.entries(lkm.unload).filter(([, value]) => typeof value !== 'object').map(([key, value]) => [key, String(value)]))) : nothing}`;
 }
 

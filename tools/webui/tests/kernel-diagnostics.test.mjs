@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createStore } from '../../../webui/state.js';
+import { lkmErrorText } from '../../../webui/pages.js';
+import { t } from '../../../webui/ui.js';
 import { kernelDiagnostics as diagnose, kernelDiagnosticSummary, kernelDiagnosticExport, observeKernelCheck, protocolVersion } from '../../../webui/kernel-diagnostics.js';
 
 const online = { kasumiAvailable: true, kasumiApiReachable: true, kasumiMismatch: false,
@@ -80,4 +82,45 @@ test('abandoned reads do not record success, error or publish stale data', async
   assert.equal(await promise, false);
   assert.equal(state.resources.system.ready, false);
   assert.deepEqual(state.kernelDiagnostics.history, []);
+});
+
+test('only the ambiguous protocol error uses current evidence to explain a load failure', () => {
+  const message = 'loaded Kasumi Next LKM protocol is unavailable or incompatible';
+  const resources = pair({ ...online, kasumiKernelApi: 18 });
+  assert.equal(lkmErrorText({ resources }, message), t('status.kasumiMismatch'));
+  resources.system.error = 'failed to refresh';
+  assert.equal(lkmErrorText({ resources }, 'failed to load Kasumi Next LKM: ' + message),
+    t('kernelDiag.protocolUnverified'));
+  for (const other of ['read failed', 'other protocol is unavailable or incompatible', 'extra detail: ' + message]) {
+    assert.equal(lkmErrorText({ resources }, other), other);
+  }
+});
+
+test('unreachable load failure counts checks, not load attempts or protocol mismatches', () => {
+  const missing = pair({ kasumiAvailable: false, kasumiApiReachable: false,
+    kasumiExpectedApi: 20, kasumiKernelApi: null, kasumiMismatch: false },
+  { loaded: false, builtin: false, autoload: true, nomount: 'n',
+    kmi_override: 'android17-6.18', last_error: 'loaded Kasumi Next LKM protocol is unavailable or incompatible' });
+  let counters = {};
+  for (let n = 0; n < 3; n++) counters = observeKernelCheck(counters, missing, ['system', 'lkm'], 30);
+  counters = observeKernelCheck(counters, missing, ['lkm'], 20);
+  const result = kernelDiagnosticSummary(missing, counters);
+  assert.equal(result.link, 'load-failed');
+  assert.equal(result.kmi, null, 'override cannot stand in for detected KMI');
+  assert.equal(result.protocol, 'unknown');
+  assert.equal(result.kernelApi, null);
+  assert.equal(result.connectionErrors, 3);
+  assert.equal(result.consecutiveFailures, 3);
+  assert.equal(result.protocolErrors, 0);
+  assert.equal(result.lastSuccessfulAt, null);
+  const snapshot = kernelDiagnosticExport(missing, counters).split('|');
+  assert.equal(snapshot.length, 21);
+  assert.deepEqual(snapshot.slice(-4), ['3', '3', '0', '0']);
+  const recovered = observeKernelCheck(counters, pair(), ['system', 'lkm'], 20);
+  assert.equal(recovered.connectionErrors, 3);
+  assert.equal(recovered.consecutiveFailures, 0);
+  for (const reachable of [undefined, true]) {
+    const uncertain = pair({ kasumiApiReachable: reachable }, missing.lkm.data);
+    assert.equal(observeKernelCheck({}, uncertain, ['system'], 30).connectionErrors, 0);
+  }
 });

@@ -61,6 +61,7 @@ export default () => ({
   "kernelDiag.protocol": "プロトコル",
   "kernelDiag.compatible": "互換性あり",
   "kernelDiag.loadFailed": "読み込み失敗",
+  "kernelDiag.protocolUnverified": "Kagami はカーネルモジュールのプロトコルを確認できませんでした。バージョンの不一致は未確認です。",
   "kernelDiag.checked": "前回の確認時刻",
   "kernelDiag.duration": "応答時間",
   "kernelDiag.device": "デバイス",

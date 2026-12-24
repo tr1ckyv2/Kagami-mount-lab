@@ -61,6 +61,7 @@ export default () => ({
   "kernelDiag.protocol": "Protocolo",
   "kernelDiag.compatible": "Compatible",
   "kernelDiag.loadFailed": "Error de carga",
+  "kernelDiag.protocolUnverified": "Kagami no pudo verificar el protocolo del módulo del kernel. No se ha confirmado una incompatibilidad de versiones.",
   "kernelDiag.checked": "Última comprobación",
   "kernelDiag.duration": "Tiempo de respuesta",
   "kernelDiag.device": "Dispositivo",

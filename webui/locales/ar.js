@@ -61,6 +61,7 @@ export default () => ({
   "kernelDiag.protocol": "البروتوكول",
   "kernelDiag.compatible": "متوافق",
   "kernelDiag.loadFailed": "فشل التحميل",
+  "kernelDiag.protocolUnverified": "تعذّر على Kagami التحقق من بروتوكول وحدة النواة. لم يتم تأكيد وجود تعارض بين الإصدارات.",
   "kernelDiag.checked": "آخر فحص",
   "kernelDiag.duration": "زمن الاستجابة",
   "kernelDiag.device": "الجهاز",

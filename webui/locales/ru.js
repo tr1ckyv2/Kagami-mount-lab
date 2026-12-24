@@ -61,6 +61,7 @@ export default () => ({
   "kernelDiag.protocol": "Протокол",
   "kernelDiag.compatible": "Совместим",
   "kernelDiag.loadFailed": "Ошибка загрузки",
+  "kernelDiag.protocolUnverified": "Kagami не удалось проверить протокол модуля ядра. Несовместимость версий не подтверждена.",
   "kernelDiag.checked": "Последняя проверка",
   "kernelDiag.duration": "Время отклика",
   "kernelDiag.device": "Устройство",

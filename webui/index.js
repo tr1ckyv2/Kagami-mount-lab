@@ -26,7 +26,7 @@ import { kernelDiagnosticSummary, kernelDiagnosticExport } from './kernel-diagno
 import { mountHealth } from './mount-health.js';
 import { backendPreviewModes, importedModuleResult, MAX_BOOT_REVIEW_BYTES, moduleConflictSummary, mountReviewEvidence, mountReviewLabel } from './mount-review.js';
 import { compareOfflineReports, MAX_REPORT_LENGTH, parseOfflineReport, redactOfflineComparison, redactOfflineReport } from './offline-report.js';
-import { TABS, FIELDS, configReady, configValue, hostsKasumiReady, hostsScheduleHours, pageTitle, pageResources, moduleResultView, clearLogSearchIndex } from './pages.js';
+import { lkmErrorText, TABS, FIELDS, configReady, configValue, hostsKasumiReady, hostsScheduleHours, pageTitle, pageResources, moduleResultView, clearLogSearchIndex } from './pages.js';
 import { defaultOriginalComm, normalizeRulePath, validateCamoRule, validatePropertyRule, validateWhiteoutPath } from './evasion.js';
 import { validatePolicyUid, updatePolicyUid, POLICY_OWNER_LABELS } from './policy.js';
 import { isDetectorPackage } from './presets.js';
@@ -1822,7 +1822,9 @@ document.getElementById('editor-form').addEventListener('submit', async event =>
     if (dialogModel !== model) return;
     if (activeMutation) { model.resume = state.mutations[activeMutation]?.retry; model.mutationKey = activeMutation; }
     const phase = state.mutations[model.mutationKey]?.label || (error.outcomeUnknown ? 'ui.outcomeUnknown' : 'ui.applyFailed');
-    dialogError(`${error.configPersisted || error.outcomeUnknown ? `${t(phase)}: ` : ''}${error.message || error}`);
+    const message = error.message || String(error);
+    if (phase === 'kernelDiag.loadFailed') dialogError(`${t(phase)}: ${lkmErrorText(state, message)}`);
+    else dialogError(`${error.configPersisted || error.outcomeUnknown ? `${t(phase)}: ` : ''}${message}`);
   } finally {
     if (dialogModel === model) setDialogBusy(false);
   }

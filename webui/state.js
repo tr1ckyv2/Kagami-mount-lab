@@ -155,6 +155,7 @@ export function createStore(api, notify = () => {}) {
       } catch (error) {
         record.phase = error.outcomeUnknown ? 'unknown' : error.configPersisted ? 'applyFailed' : 'error';
         record.label = error.outcomeUnknown ? error.configPersisted ? 'ui.applyUnknown' : 'ui.outcomeUnknown' : error.configPersisted ? 'ui.applyFailed' : 'ui.saveFailed';
+        if (key === 'lkm:load' && record.phase === 'error') record.label = 'kernelDiag.loadFailed';
         record.error = error.message || String(error);
         await read(reload);
         throw error;

@@ -61,6 +61,7 @@ export default () => ({
   "kernelDiag.protocol": "通訊協定",
   "kernelDiag.compatible": "相容",
   "kernelDiag.loadFailed": "載入失敗",
+  "kernelDiag.protocolUnverified": "Kagami 無法驗證核心模組通訊協定。尚未確認版本不符。",
   "kernelDiag.checked": "上次檢查",
   "kernelDiag.duration": "回應時間",
   "kernelDiag.device": "裝置",

@@ -66,11 +66,21 @@ const data = (s, name, fallback = {}) => s.resources[name].data ?? fallback;
 const error = (s, name) => resourceState(s.resources[name], name);
 export const configValue = (s, key) => s.pendingConfig[key] ?? data(s, 'config')[key];
 export const configReady = s => s.resources.config.ready && !s.resources.config.error;
+// This controller message covers both an absent response and a protocol mismatch.
+// A failed command alone cannot distinguish them. Preserve unrelated loader errors.
+const ambiguousProtocolError = /^(?:failed to load Kasumi Next LKM: )?loaded Kasumi Next LKM protocol is unavailable or incompatible[.]?$/i;
+export function lkmErrorText(s, message) {
+  if (typeof message !== 'string' || !ambiguousProtocolError.test(message.trim())) return message;
+  const { protocol } = kernelDiagnostics(s.resources);
+  if (protocol === 'mismatch') return t('status.kasumiMismatch');
+  return t('kernelDiag.protocolUnverified');
+}
+
 export function mutation(s, key) {
   const record = s.mutations[key];
   if (!record) return '';
   const failed = ['error', 'applyFailed', 'unconfirmed', 'unknown'].includes(record.phase);
-  return `<div class="save-status ${failed ? 'error' : ''}" data-key="save-${e(key)}" role="status">${icon(record.phase === 'saving' ? 'loader-circle' : failed ? 'circle-alert' : 'check', record.phase === 'saving' ? 'spinning' : '')}<span>${e(t(record.label))}${record.error ? `<small>${e(record.error)}</small>` : ''}</span>${failed ? button('retry-mutation', t('ui.retry'), { 'data-key': key }, 'text') : ''}</div>`;
+  return `<div class="save-status ${failed ? 'error' : ''}" data-key="save-${e(key)}" role="status">${icon(record.phase === 'saving' ? 'loader-circle' : failed ? 'circle-alert' : 'check', record.phase === 'saving' ? 'spinning' : '')}<span>${e(t(record.label))}${record.error ? `<small>${e(key === 'lkm:load' ? lkmErrorText(s, record.error) : record.error)}</small>` : ''}</span>${failed ? button('retry-mutation', t('ui.retry'), { 'data-key': key }, 'text') : ''}</div>`;
 }
 const featureAvailability = {
   enable_mount_hide: 'mount_hide', enable_maps_spoof: 'maps_spoof',
@@ -437,7 +447,7 @@ export function kernelDiagnosticView(s) {
         unavailable: 'engineLink.unreachable', unmeasured: 'offline.count.unmeasured' }[model.statusQuery])],
       [t('kernelDiag.success'), diagnosticTime(model.lastSuccessfulAt)], [t('kernelDiag.checked'), diagnosticTime(model.lastCheckedAt)],
       [t('kernelDiag.duration'), model.responseTimeMs == null ? null : model.responseTimeMs + ' ms']]],
-    ['kernel-diagnostic-actions', t('ui.diagnostics'), [[t('ui.lastError'), model.error === 'load' ? model.localLoadError : t(errorKey[model.error])],
+    ['kernel-diagnostic-actions', t('ui.diagnostics'), [[t('ui.lastError'), model.error === 'load' ? lkmErrorText(s, model.localLoadError) : t(errorKey[model.error])],
       [t('kernelDiag.freshness'), freshnessLabel(model.freshness)], [t('kernelDiag.failures'), model.consecutiveFailures]]],
   ];
   return { sections, history, loading, canExport };
@@ -658,7 +668,7 @@ function lkmPage(s) {
     ${info([[t('ui.lkmManagement'), !ready ? t('ui.unknown') : lkm.builtin ? t('ui.builtin') : t(lkm.loaded ? 'kasumi.lkm.loaded' : 'kasumi.lkm.notLoaded')], [t('ui.detectedKmi'), lkm.detected_kmi || '—', true], [t('ui.asset'), lkm.asset || '—', true]])}
     ${controls ? `<div class="actions" data-key="lkm-actions">${button(lkm.loaded ? 'lkm-unload' : 'lkm-load', t(lkm.loaded ? 'kasumi.lkm.unload' : 'kasumi.lkm.load'), { disabled: busy }, 'filled', 'power')}</div>${section(t('ui.behavior'), `<div class="setting-list"><label class="setting-row"><span class="row-symbol">${icon('rotate-ccw')}</span><span class="row-copy"><strong id="label-autoload">${e(t('kasumi.lkm.autoload'))}</strong><small>${e(t('ui.autoloadDesc'))}</small></span><md-switch data-field="lkm_autoload" aria-labelledby="label-autoload" ${lkm.autoload ? 'selected' : ''} ${busy ? 'disabled' : ''}></md-switch></label>${row({ title: t('kasumi.lkm.kmiOverride'), subtitle: lkm.kmi_override || t('ui.default'), symbol: 'cpu', action: 'kmi-edit', disabled: busy })}</div>`, { key: 'lkm-settings' })}` : ''}
     ${['lkm:load', 'lkm:unload', 'lkm:autoload', 'lkm:kmi'].map(key => mutation(s, key)).join('')}
-    ${lkm.last_error ? notice(t('ui.lastError'), lkm.last_error, 'danger') : ''}
+    ${ready && lkm.last_error ? notice(t('ui.lastError'), lkmErrorText(s, lkm.last_error), 'danger') : ''}
     ${lkm.unload?.attempted ? section(t('kasumi.lkm.unload'), info(Object.entries(lkm.unload).filter(([, value]) => typeof value !== 'object').map(([key, value]) => [key, String(value)])), { key: 'unload-details' }) : ''}`;
 }
 function hidePage(s) {

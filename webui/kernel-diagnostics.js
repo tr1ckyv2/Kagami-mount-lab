@@ -62,12 +62,16 @@ export function observeKernelCheck(previous, resources, accepted, duration, now 
   const model = kernelDiagnostics(resources);
   const checkedConnection = accepted.includes('system');
   const failed = checkedConnection && ['stale', 'unknown', 'unreachable', 'mismatch', 'load-failed'].includes(model.link);
+  // These count observations, not loader invocations. A failed load with
+  // no API response is a connection failure, not evidence of a version mismatch.
+  const connectionFailed = Boolean(resources.system?.error) || model.link === 'unreachable'
+    || (model.link === 'load-failed' && model.reachable === false);
   const next = {
     lastCheckedAt: now,
     lastSuccessfulAt: checkedConnection && model.link === 'connected' ? now : previous.lastSuccessfulAt ?? null,
     responseTimeMs: Math.max(0, Math.min(999999, Math.round(duration))),
     consecutiveFailures: checkedConnection ? (failed ? Math.min(9999, (previous.consecutiveFailures ?? 0) + 1) : 0) : previous.consecutiveFailures ?? 0,
-    connectionErrors: count(previous.connectionErrors, checkedConnection && (Boolean(resources.system?.error) || model.link === 'unreachable')),
+    connectionErrors: count(previous.connectionErrors, checkedConnection && connectionFailed),
     protocolErrors: count(previous.protocolErrors, checkedConnection && model.protocol === 'mismatch'),
     configReadErrors: count(previous.configReadErrors, configFailed),
     history: previous.history ?? [],

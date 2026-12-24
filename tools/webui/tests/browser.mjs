@@ -3681,6 +3681,23 @@ try {
       assert.equal(await page.locator('md-switch[data-field="lkm_autoload"]').count(), 0);
     }, { query: "?tab=kasumi", fixture: { builtin: true } });
 
+    await runCase(project, "lkm-unverified-protocol", async page => {
+      await page.setViewportSize({ width: 320, height: 740 });
+      await page.locator(selector("lkm-load")).click();
+      await page.locator(selector("dialog-save")).click();
+      const message = page.locator("#dialog-error");
+      await message.waitFor({ state: "visible" });
+      assert.match(await message.innerText(), /^Load failed: Kagami could not verify the kernel module protocol/);
+      await page.locator(selector("dialog-cancel")).click();
+      await page.locator("#editor").waitFor({ state: "hidden" });
+      const status = page.locator('[data-key="save-lkm:load"]');
+      assert.match(await status.innerText(), /Load failed/);
+      assert.doesNotMatch(await page.locator("#page-content").innerText(), /Could not save|unavailable or incompatible/);
+      await assertNoOverflow(page);
+    }, { query: "?tab=kasumi&view=lkm", fixture: {
+      noLkm: true, unavailable: true, loadError: "loaded Kasumi Next LKM protocol is unavailable or incompatible",
+    } });
+
     await runCase(project, "lkm-unload-failure", async (page) => {
       await page.locator(selector("lkm-unload")).click();
       await page.locator(selector("dialog-save")).click();
