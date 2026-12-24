@@ -812,11 +812,6 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
   backdrop-filter: none !important;
 }
 
-/* Cards accept horizontal swipes without giving up native scroll or zoom. */
-.workspace :is(.list-row, .setting-row, .disclosure > summary) {
-  touch-action: pan-y pinch-zoom;
-}
-
 /* Matte art provides character; the UI above it should stay calm. */
 :root[data-wallpaper-preset]:not([data-contrast=high]) {
   --shell-surface: color-mix(in srgb, var(--md-sys-color-surface-container) 83%, var(--matte-base));

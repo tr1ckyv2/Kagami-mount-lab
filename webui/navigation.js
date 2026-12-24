@@ -105,24 +105,27 @@ export function createNavigation({ onRoute, onDialogBack }) {
   };
 }
 
-// Touch navigation uses the same route and scroll restoration as the dock.
-export function installTabSwipe(scroller, navigation, blocked) {
+// Swipe in from the inline-start edge to open the side drawer on narrow screens.
+export function installMenuSwipe(scroller, open, blocked) {
   // Cards and disclosure summaries are valid swipe surfaces. Leave real
   // editors, switches, sliders and selectable terminal text to the browser.
   const reserved = 'input, textarea, select, pre, [contenteditable], [role="switch"], [role="slider"], md-switch';
-  let gesture, transition, swipeClickUntil = 0;
-  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const EDGE_ZONE = 48;
+  const MIN_DISTANCE = 56;
+  let gesture, swipeClickUntil = 0;
   const clear = () => { gesture = undefined; };
   scroller.addEventListener('touchstart', event => {
     clear();
     swipeClickUntil = 0;
-    if (event.touches.length !== 1 || navigation.route.view || blocked() || event.target.closest(reserved)) return;
+    if (event.touches.length !== 1 || blocked() || event.target.closest(reserved)) return;
     const { identifier, clientX, clientY } = event.touches[0];
-    // Leave the system Back gesture alone at either physical edge.
-    const width = scroller.ownerDocument.documentElement.clientWidth;
-    if (clientX < 24 || clientX > width - 24) return;
+    const doc = scroller.ownerDocument;
+    const width = doc.documentElement.clientWidth;
+    const rtl = doc.documentElement.dir === 'rtl';
+    const fromEdge = rtl ? width - clientX : clientX;
+    if (fromEdge < 0 || fromEdge > EDGE_ZONE) return;
     gesture = { identifier, x: clientX, y: clientY, at: event.timeStamp,
-      route: navigation.route, scrollTop: scroller.scrollTop };
+      rtl, scrollTop: scroller.scrollTop };
   }, { passive: true });
   scroller.addEventListener('touchmove', event => {
     if (!gesture) return;
@@ -135,29 +138,17 @@ export function installTabSwipe(scroller, navigation, blocked) {
   scroller.addEventListener('touchend', event => {
     const start = gesture;
     clear();
-    if (!start || event.touches.length || navigation.route !== start.route || blocked() ||
-      Math.abs(start.scrollTop - scroller.scrollTop) > 4 || event.timeStamp - start.at > 750) return;
+    if (!start || event.touches.length || blocked() ||
+      Math.abs(start.scrollTop - scroller.scrollTop) > 4 || event.timeStamp - start.at > 800) return;
     const touch = Array.from(event.changedTouches).find(touch => touch.identifier === start.identifier);
     if (!touch) return;
     const dx = touch.clientX - start.x, dy = touch.clientY - start.y;
-    if (Math.abs(dx) < 72 || Math.abs(dx) < 1.6 * Math.abs(dy)) return;
-    const direction = scroller.ownerDocument.documentElement.dir === 'rtl' ? -1 : 1;
-    const index = TABS.findIndex(tab => tab.id === start.route.tab);
-    const next = TABS[index + (dx < 0 ? direction : -direction)];
-    if (!next) return;
+    const openDx = start.rtl ? -dx : dx;
+    if (openDx < MIN_DISTANCE || openDx < 1.6 * Math.abs(dy)) return;
     // Only suppress a compatibility click from this gesture. The next
     // touch is independent, and keyboard and mouse clicks still work.
     swipeClickUntil = performance.now() + 450;
-    navigation.tab(next.id);
-    if (navigation.route.tab !== next.id) return;
-    transition?.cancel();
-    if (reducedMotion.matches || scroller.ownerDocument.documentElement.dataset.motion === 'reduced') return;
-    const content = scroller.querySelector('#page-content');
-    const offset = dx < 0 ? 28 : -28;
-    transition = content?.animate?.([
-      { transform: `translateX(${offset}px)`, opacity: .78 },
-      { transform: 'translateX(0)', opacity: 1 },
-    ], { duration: 180, easing: 'cubic-bezier(.2,.75,.25,1)' });
+    open();
   }, { passive: true });
   scroller.addEventListener('click', event => {
     if (performance.now() >= swipeClickUntil || event.detail === 0 ||

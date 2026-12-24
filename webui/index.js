@@ -19,7 +19,7 @@ import { mountPageShell, renderPageFrame } from './page-frame.js';
 import { hasNativeSubpage, renderNativeSubpage, renderNativeError, renderDialog, radioFields, textInput, renderModulesLayout, hasNativePrimary, renderNativePrimary } from './preact-surfaces.js';
 import { createFrameNotifier, createStore } from './state.js';
 import { DNS_PROFILES } from './dns.js';
-import { createNavigation, installEdgeStretch, installTabSwipe } from './navigation.js';
+import { createNavigation, installEdgeStretch, installMenuSwipe } from './navigation.js';
 import { supportReport } from './support-report.js';
 import { bootReport } from './boot-report.js';
 import { kernelDiagnosticSummary, kernelDiagnosticExport } from './kernel-diagnostics.js';
@@ -267,7 +267,7 @@ function mountApp() {
   document.querySelector('.workspace').addEventListener('scroll', () => noteInteraction('scroll'), { passive: true });
   const workspace = document.querySelector('.workspace');
   resetEdgeStretch = installEdgeStretch(workspace);
-  installTabSwipe(workspace, navigation, () => menuOpen || dialog.open || document.hidden ||
+  installMenuSwipe(workspace, () => setMenu(true), () => desktopNav.matches || menuOpen || dialog.open || document.hidden ||
     document.activeElement?.matches('input:not([type=radio]):not([type=checkbox]), textarea, [contenteditable]'));
   installDockTaps(document.getElementById('side-nav'));
   mounted = true;

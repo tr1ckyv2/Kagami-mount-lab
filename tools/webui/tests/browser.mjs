@@ -523,9 +523,10 @@ try {
       assert.equal(await style(panel.locator("h2"), "backgroundColor"), "rgba(0, 0, 0, 0)");
     }, { touch: true });
 
-    await runCase(project, "root-tabs-support-deliberate-horizontal-swipes", async page => {
+    await runCase(project, "left-edge-swipe-opens-the-side-menu-without-tab-swipes", async page => {
       const cdp = await page.context().newCDPSession(page);
       const tab = () => page.evaluate(() => new URL(location.href).searchParams.get("tab"));
+      const menuOpen = () => page.evaluate(() => document.getElementById("app").classList.contains("menu-open"));
       async function swipe(x, y, dx, dy) {
         await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
         for (let i = 1; i <= 5; i++) {
@@ -535,82 +536,52 @@ try {
         await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
       }
       await page.locator('[data-key="overview"]').waitFor();
-      await swipe(260, 46, -140, 2);
-      await page.waitForFunction(() => new URL(location.href).searchParams.get("tab") === "modules");
-      await swipe(126, 46, 140, 2);
-      await page.waitForFunction(() => new URL(location.href).searchParams.get("tab") === "status");
-      await swipe(260, 46, -40, 2);
-      await swipe(235, 254, -10, -110);
-      await swipe(374, 46, -140, 2);
-      assert.equal(await tab(), "status", "short, vertical and edge gestures should not navigate");
-      await navigate(page, "modules");
-      const input = page.locator('input[data-field="module-search"]');
-      await input.tap();
-      await swipe(260, 46, -140, 0);
-      assert.equal(await tab(), "modules", "focused text field must not lose its tab");
-      await navigate(page, "settings");
-      await page.locator('[data-action="preference"][data-key="theme"]').tap();
-      await page.locator("#editor").waitFor();
-      await swipe(260, 240, -140, 0);
-      assert.equal(await tab(), "settings");
-      assert.equal(await page.locator("#editor").isVisible(), true);
-      await page.locator(selector("close-dialog")).tap();
-      await page.locator("#editor").waitFor({ state: "hidden" });
-      await openView(page, "workspaces");
-      await swipe(126, 46, 140, 0);
-      assert.equal(await tab(), "settings");
-      assert.match(page.url(), /view=workspaces/);
-    }, { touch: true });
+      await swipe(260, 250, -140, 2);
+      await swipe(126, 250, 140, 2);
+      assert.equal(await tab(), "status", "horizontal swipes must not change tabs");
+      assert.equal(await menuOpen(), false, "a swipe from the middle must not open the menu");
+      await swipe(20, 254, -10, -110);
+      await swipe(20, 250, 30, 0);
+      assert.equal(await menuOpen(), false, "vertical and short edge gestures must not open the menu");
 
-    await runCase(project, "card-swipes-slide-between-tabs-without-activating-the-card", async page => {
-      await page.emulateMedia({ reducedMotion: "no-preference" });
       await page.evaluate(() => {
-        const workspace = document.querySelector(".workspace");
-        // Preact replaces the keyed viewport on a route change. Observe the destination
-        // element rather than attaching a spy to the outgoing viewport.
-        const original = Element.prototype.animate;
-        window.swipeAnimations = [];
-        Element.prototype.animate = function (frames, options) {
-          if (this.id === "page-content") {
-            window.swipeAnimations.push([this.dataset.pageTab, frames[0].transform, options.duration]);
-          }
-          return original.call(this, frames, options);
-        };
         window.cardTaps = 0;
-        workspace.addEventListener("click", event => {
+        document.querySelector(".workspace").addEventListener("click", event => {
           if (!event.target.closest('[data-action="boot-inventory"]')) return;
           window.cardTaps++;
-          // Check input dispatch without calling the boot-history backend.
           event.stopPropagation();
         });
       });
       const card = page.locator(selector("boot-inventory"));
-      const cdp = await page.context().newCDPSession(page);
-      async function swipeCard() {
-        await card.scrollIntoViewIfNeeded();
-        const box = await card.boundingBox();
-        assert.ok(box);
-        const x = box.x + box.width * .76, y = box.y + box.height / 2;
-        assert.ok(await card.evaluate((el, [x, y]) => el.contains(document.elementFromPoint(x, y)), [x, y]));
-        await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
-        for (let n = 1; n <= 6; n++) {
-          await cdp.send("Input.dispatchTouchEvent", { type: "touchMove",
-            touchPoints: [{ x: x - 20 * n, y }] });
-        }
-        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-        await page.waitForFunction(() => new URL(location.href).searchParams.get("tab") === "modules");
-        assert.equal(await page.evaluate(() => window.cardTaps), 0);
-      }
-      await swipeCard();
-      assert.deepEqual(await page.evaluate(() => window.swipeAnimations), [["modules", "translateX(28px)", 180]]);
-      await page.emulateMedia({ reducedMotion: "reduce" });
-      await navigate(page, "status");
-      await swipeCard();
-      assert.equal(await page.evaluate(() => window.swipeAnimations.length), 1);
-      await navigate(page, "status");
-      await card.press("Enter");
-      await page.waitForFunction(() => window.cardTaps === 1);
-      assert.equal(new URL(page.url()).searchParams.get("tab"), "status");
+      await card.scrollIntoViewIfNeeded();
+      const box = await card.boundingBox();
+      assert.ok(box);
+      await swipe(box.x + 4, box.y + box.height / 2, 140, 2);
+      await page.locator("#side-nav").waitFor({ state: "visible" });
+      assert.equal(await menuOpen(), true, "left-edge swipe must open the side menu");
+      assert.equal(await page.locator('#page-heading [data-action="menu"]').getAttribute("aria-expanded"), "true");
+      assert.equal(await tab(), "status", "opening the menu must not change tabs");
+      assert.equal(await page.evaluate(() => window.cardTaps), 0, "the swipe must not activate an underlying card");
+      await page.locator("#menu-scrim").click({ position: { x: 370, y: 80 } });
+      await page.locator("#side-nav").waitFor({ state: "hidden" });
+
+      await navigate(page, "modules");
+      const input = page.locator('input[data-field="module-search"]');
+      await input.tap();
+      await swipe(20, 250, 140, 0);
+      assert.equal(await menuOpen(), false, "a focused text field must block the menu swipe");
+      await navigate(page, "settings");
+      await page.locator('[data-action="preference"][data-key="theme"]').tap();
+      await page.locator("#editor").waitFor();
+      await swipe(20, 240, 140, 0);
+      assert.equal(await menuOpen(), false, "an open dialog must block the menu swipe");
+      assert.equal(await page.locator("#editor").isVisible(), true);
+      await page.locator(selector("close-dialog")).tap();
+      await page.locator("#editor").waitFor({ state: "hidden" });
+      await openView(page, "workspaces");
+      await swipe(20, 240, 140, 0);
+      await page.locator("#side-nav").waitFor({ state: "visible" });
+      assert.match(page.url(), /view=workspaces/);
     }, { touch: true });
 
     await runCase(project, "touch-taps-still-open-a-card-after-swipe-support", async page => {
