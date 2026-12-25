@@ -6,6 +6,7 @@ from pathlib import Path
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 
 
@@ -30,8 +31,19 @@ def check_hosts_normalization(source, root):
     toolbin = root / "bin"
     module.mkdir(parents=True)
     toolbin.mkdir()
+    # Git for Windows has no flock; the fixture runs refreshes one at a time.
+    if shutil.which("flock") is None:
+        flock = toolbin / "flock"
+        flock.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        flock.chmod(0o755)
     script = (source / "hosts-feeds.sh").read_text(encoding="utf-8")
-    script = script.replace("base=/data/adb/kagami_mount_lab", "base=" + shlex.quote(str(root / "state")))
+    script = script.replace("base=/data/adb/kagami_mount_lab",
+                            "base=" + shlex.quote((root / "state").as_posix()))
+    if os.name == "nt":
+        # The Windows shell rejects file-size limits.
+        script = script.replace("ulimit -f 16384 || exit 1", "true")
+        script = script.replace("ulimit -f 131072 && ", "")
+        script = script.replace("ulimit -f 65536; ", "")
     script_path = module / "hosts-feeds.sh"
     script_path.write_text(script, encoding="utf-8")
     (module / "hosts-sources.txt").write_text("https://fixture.example/list\n", encoding="utf-8")
@@ -43,9 +55,9 @@ def check_hosts_normalization(source, root):
         b"bad..example\nselector.example##banner\nnotrpz.example CNAME broken\n"
     )
     curl = toolbin / "curl"
-    curl.write_text(
-        """#!/usr/bin/env python3
-import os
+    curl_body = toolbin / "curl.py"
+    curl_body.write_text(
+        """import os
 from pathlib import Path
 import sys
 args = sys.argv[1:]
@@ -74,17 +86,22 @@ else:
 """,
         encoding="utf-8",
     )
+    curl.write_text(
+        "#!/bin/sh\nexec " + shlex.quote(Path(sys.executable).as_posix()) + " "
+        + shlex.quote(curl_body.as_posix()) + ' "$@"\n',
+        encoding="utf-8",
+    )
     curl.chmod(0o755)
     requests = root / "requests"
     env = dict(os.environ, PATH=str(toolbin) + os.pathsep + os.environ["PATH"],
                KAGAMI_TEST_FEED=str(data), KAGAMI_TEST_REQUESTS=str(requests))
 
     def refresh(scenario="initial", check=True):
-        return subprocess.run(["sh", script_path, "refresh"], env=dict(env, KAGAMI_TEST_HTTP=scenario),
-                              check=check, capture_output=True)
+        return subprocess.run(["sh", script_path.as_posix(), "refresh"],
+                              env=dict(env, KAGAMI_TEST_HTTP=scenario), check=check, capture_output=True)
 
     def append():
-        return subprocess.check_output(["sh", script_path, "append"], env=env, text=True)
+        return subprocess.check_output(["sh", script_path.as_posix(), "append"], env=env, text=True)
 
     refresh()
     expected = ["ads.example", "another.example", "ipv6.example", "plain.example", "rpz.example", "tracker.example"]
@@ -124,8 +141,8 @@ def check_diagnostic_opt_in(source, root):
     marker = state / "diagnostic-logging.enabled"
     script = (source / "diagnostics.sh").read_text(encoding="utf-8")
     script = script.replace('privacy_base=/data/adb/kagami_mount_lab',
-                            "privacy_base=" + shlex.quote(str(state)))
-    script = script.replace('dest=/sdcard/Download', "dest=" + shlex.quote(str(out)))
+                            "privacy_base=" + shlex.quote(state.as_posix()))
+    script = script.replace('dest=/sdcard/Download', "dest=" + shlex.quote(out.as_posix()))
     script = script.replace('export PATH=/system/bin:/system/xbin', '')
     script = script.replace('$(id -u)', '0')
     module = root / "module"
@@ -142,12 +159,23 @@ def check_diagnostic_opt_in(source, root):
     kasumi_revision = module / "kasumi" / "android16-6.12.revision"
     kasumi_revision.write_text("2" * 40 + "\n")
     controller.chmod(0o755)
-    script = script.replace("m=/data/adb/modules/kagami_mount_lab", "m=" + shlex.quote(str(module)))
+    script = script.replace("m=/data/adb/modules/kagami_mount_lab",
+                            "m=" + shlex.quote(module.as_posix()))
     fixture = root / "diagnostics.sh"
     fixture.write_text(script, encoding="utf-8")
 
     def run(*args):
-        return subprocess.run(["sh", str(fixture), *args], text=True, capture_output=True)
+        # Windows command lines truncate arguments at a newline; pass them in the
+        # environment and source the fixture inside the same shell instead.
+        if os.name == "nt" and any("\n" in arg for arg in args):
+            env = dict(os.environ)
+            for index, value in enumerate(args):
+                env[f"KAGAMI_TEST_ARG{index}"] = value
+            command = ('set -- "$KAGAMI_TEST_ARG0" "$KAGAMI_TEST_ARG1" '
+                       '"$KAGAMI_TEST_ARG2" "$KAGAMI_TEST_ARG3"; . "$0"')
+            return subprocess.run(["sh", "-c", command, fixture.as_posix()],
+                                  env=env, text=True, capture_output=True)
+        return subprocess.run(["sh", fixture.as_posix(), *args], text=True, capture_output=True)
 
     assert run("--logging-state").stdout.strip() == "disabled"
     assert not run().returncode == 0
@@ -258,26 +286,35 @@ def main():
         module = root / "module with spaces"
         state = root / "state"
         calls = root / "calls.jsonl"
+        boot_id_file = root / "boot_id"
+        boot_id = "kagami-test-boot"
+        boot_id_file.write_text(boot_id + "\n", encoding="utf-8")
         module.mkdir()
         for name in ("late-load.sh", "post-fs-data.sh", "metamount.sh"):
             script = (source / name).read_text(encoding="utf-8")
             script = script.replace('BASE_DIR="/data/adb/kagami_mount_lab"',
-                                    "BASE_DIR=" + shlex.quote(str(state)))
-            script = script.replace("/data/adb/ksud", str(root / "ksud"))
+                                    "BASE_DIR=" + shlex.quote(state.as_posix()))
+            script = script.replace("/data/adb/ksud", (root / "ksud").as_posix())
+            script = script.replace("/proc/sys/kernel/random/boot_id", boot_id_file.as_posix())
             (module / name).write_text(script, encoding="utf-8")
         controller = module / "kagamid"
-        controller.write_text(CONTROLLER, encoding="utf-8")
+        controller_text = CONTROLLER
+        if os.name == "nt":
+            # Git Bash finds the Microsoft Store python3 stub before Python.
+            controller_text = controller_text.replace(
+                "#!/usr/bin/env python3", "#!" + Path(sys.executable).as_posix(), 1)
+        controller.write_text(controller_text, encoding="utf-8")
         controller.chmod(0o755)
         shutil.copyfile(controller, root / "ksud")
         (root / "ksud").chmod(0o755)
-        env = dict(os.environ, KAGAMI_TEST_CALLS=str(calls))
+        env = dict(os.environ, KAGAMI_TEST_CALLS=calls.as_posix())
         env.pop("KAGAMI_ALLOW_DAEMON_START", None)
         env.pop("KAGAMI_TEST_PREPARE_EXIT", None)
         env.pop("KSU_LATE_LOAD", None)
 
         def run(name, **changes):
             calls.write_text("", encoding="utf-8")
-            result = subprocess.run(["sh", str(module / name)], env=env | changes,
+            result = subprocess.run(["sh", (module / name).as_posix()], env=env | changes,
                                     capture_output=True, text=True)
             recorded = [json.loads(line) for line in calls.read_text().splitlines()]
             return result.returncode, recorded
@@ -286,7 +323,7 @@ def main():
         installer = module / "installer.sh"
         installer.write_text('abort() { echo "$*"; exit 1; }\nui_print() { echo "$*"; }\n'
                              'getprop() { echo arm64-v8a; }\n' +
-                             (source / "customize.sh").read_text().replace("/data/adb", str(adb)))
+                             (source / "customize.sh").read_text().replace("/data/adb", adb.as_posix()))
         (module / "lkmloader").touch()
         legacy_data = adb / "kagami"
         legacy_data.mkdir(parents=True)
@@ -295,39 +332,39 @@ def main():
             legacy_module = adb / directory / "kagami"
             legacy_module.mkdir(parents=True)
             (legacy_module / "remove").touch()
-            status, recorded = run("installer.sh", MODPATH=str(module))
+            status, recorded = run("installer.sh", MODPATH=module.as_posix())
             assert status and not recorded and (legacy_data / "config.json").is_file()
             shutil.rmtree(legacy_module)
-        status, recorded = run("installer.sh", MODPATH=str(module))
+        status, recorded = run("installer.sh", MODPATH=module.as_posix())
         fresh_config = adb / "kagami_mount_lab" / "config.json"
         assert status == 0 and fresh_config.read_text() == "default config\n"
         assert not (legacy_data / "config.json").exists()
         fresh_config.write_text("my settings")
-        status, recorded = run("installer.sh", MODPATH=str(module))
+        status, recorded = run("installer.sh", MODPATH=module.as_posix())
         assert status == 0 and fresh_config.read_text() == "my settings"
 
         status, recorded = run("late-load.sh", KSU_LATE_LOAD="1")
         assert status == 0
         assert recorded == [
-            [["prepare", str(module)], None],
-            [["config", "gen", "-o", str(state / "config.json")], None],
+            [["prepare", module.as_posix()], None],
+            [["config", "gen", "-o", (state / "config.json").as_posix()], None],
         ]
 
         config = state / "config.json"
         config.write_text("saved config\n", encoding="utf-8")
         for name in ("post-fs-data.sh", "late-load.sh"):
             status, recorded = run(name)
-            assert status == 0 and recorded == [[["prepare", str(module)], None]]
+            assert status == 0 and recorded == [[["prepare", module.as_posix()], None]]
             assert config.read_text() == "saved config\n"
             status, recorded = run(name, KAGAMI_TEST_PREPARE_EXIT="1")
-            assert status == 1 and recorded == [[["prepare", str(module)], None]]
+            assert status == 1 and recorded == [[["prepare", module.as_posix()], None]]
 
         for value in (None, "0", "1", "true"):
             changes = {} if value is None else {"KSU_LATE_LOAD": value}
             status, recorded = run("metamount.sh", **changes)
             assert status == 0
             marker = (state / "run" / "mount-stage").read_text().split()
-            assert marker == [Path("/proc/sys/kernel/random/boot_id").read_text().strip(), "0"]
+            assert marker == [boot_id, "0"]
             arguments = ["module", "mount-all"]
             if value == "1":
                 arguments.append("--late-load")
@@ -341,7 +378,7 @@ def main():
         status, _ = run("metamount.sh")
         assert status == 0
         boot, *durations = times_file.read_text().split()
-        assert boot == Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+        assert boot == boot_id
         assert len(durations) == 3 and all(int(value) >= 0 for value in durations)
         (state / "diagnostic-logging.enabled").unlink()
         status, _ = run("metamount.sh")
