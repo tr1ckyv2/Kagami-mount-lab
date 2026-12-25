@@ -165,14 +165,14 @@ def check_diagnostic_opt_in(source, root):
     fixture.write_text(script, encoding="utf-8")
 
     def run(*args):
-        # Windows command lines truncate arguments at a newline; pass them in the
-        # environment and source the fixture inside the same shell instead.
+        # Windows command lines truncate an argument at a newline; pass it
+        # through the environment and let the same shell start the fixture.
         if os.name == "nt" and any("\n" in arg for arg in args):
             env = dict(os.environ)
             for index, value in enumerate(args):
                 env[f"KAGAMI_TEST_ARG{index}"] = value
-            command = ('set -- "$KAGAMI_TEST_ARG0" "$KAGAMI_TEST_ARG1" '
-                       '"$KAGAMI_TEST_ARG2" "$KAGAMI_TEST_ARG3"; . "$0"')
+            command = ('exec sh "$0" "$KAGAMI_TEST_ARG0" "$KAGAMI_TEST_ARG1" '
+                       '"$KAGAMI_TEST_ARG2" "$KAGAMI_TEST_ARG3"')
             return subprocess.run(["sh", "-c", command, fixture.as_posix()],
                                   env=env, text=True, capture_output=True)
         return subprocess.run(["sh", fixture.as_posix(), *args], text=True, capture_output=True)
