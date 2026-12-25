@@ -91,11 +91,11 @@ static_assert(offsetof(struct app_profile, rp_config) == 272, "rp_config offset 
 static_assert(offsetof(struct rp_config_profile, profile) == 264, "profile offset changed");
 static_assert(offsetof(struct root_profile, selinux_domain) == 168, "domain offset changed");
 
-int main(int argc, char **argv) {
+int main(int argc, char** argv) {
     if (argc != 3 && argc != 4) {
         return 2;
     }
-    char *end = nullptr;
+    char* end = nullptr;
     errno = 0;
     long uid_value = strtol(argv[1], &end, 10);
     if (errno != 0 || end == argv[1] || *end != '\0' || uid_value < 10000 || uid_value > 199999) {
@@ -110,7 +110,7 @@ int main(int argc, char **argv) {
             fallback_manager = -1;
         }
     }
-    const char *package = argv[2];
+    const char* package = argv[2];
     size_t package_len = strlen(package);
     if (package_len == 0 || package_len >= KSU_MAX_PACKAGE_NAME) {
         return 2;
@@ -118,8 +118,8 @@ int main(int argc, char **argv) {
 
     // The reboot kprobe installs the driver descriptor for the calling task.
     int driver_fd = -1;
-    syscall(SYS_reboot, static_cast<long>(KSU_INSTALL_MAGIC1), static_cast<long>(KSU_INSTALL_MAGIC2),
-            0L, &driver_fd);
+    syscall(SYS_reboot, static_cast<long>(KSU_INSTALL_MAGIC1),
+            static_cast<long>(KSU_INSTALL_MAGIC2), 0L, &driver_fd);
     if (driver_fd < 0) {
         fprintf(stderr, "ksu-grant: no driver fd\n");
         return 1;
@@ -161,8 +161,8 @@ int main(int argc, char **argv) {
     strcpy(profile.rp_config.profile.selinux_domain, "u:r:ksu:s0");
 
     if (ioctl(driver_fd, KSU_IOCTL_SET_APP_PROFILE, &profile) != 0) {
-        fprintf(stderr, "ksu-grant: set profile ioctl failed: %s (manager appid %u)\n", strerror(errno),
-                manager_appid);
+        fprintf(stderr, "ksu-grant: set profile ioctl failed: %s (manager appid %u)\n",
+                strerror(errno), manager_appid);
         return 1;
     }
     close(driver_fd);
