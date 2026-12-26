@@ -1,4 +1,4 @@
-name: Build Kagami for OnePlus 13 6.18.68
+name: Build Kagami for OnePlus 13 6.18
 
 on:
   workflow_dispatch:
@@ -9,7 +9,7 @@ on:
         default: kasumi-fix
         type: string
       kernel_root:
-        description: Prepared OnePlus 13 6.18.68 build tree on the self-hosted runner
+        description: Prepared OnePlus 13 6.18 build tree on the self-hosted runner (release 6.18.x-oneplus13-4k-aosp17, read from the tree)
         required: true
         default: /home/tr1ckyv2/actions-runnerkernel/_work/op13_kernel_6.18/op13_kernel_6.18
         type: string
@@ -19,7 +19,6 @@ permissions:
 
 env:
   CMAKE_BUILD_PARALLEL_LEVEL: '6'
-  OP13_KERNEL_RELEASE: 6.18.68-oneplus13-4k-aosp17
   OP13_KERNEL_REPO: https://github.com/tr1ckyv2/op13_kernel_6.18.git
 
 concurrency:
@@ -105,16 +104,19 @@ jobs:
           test -f "$kernel_root/out/gki/include/config/kernel.release"
           test -f "$kernel_root/src/common/Makefile"
           kernel_release="$(tr -d '\r\n' < "$kernel_root/out/gki/include/config/kernel.release")"
-          if [ "$kernel_release" != "$OP13_KERNEL_RELEASE" ]; then
-            echo "::error::Kernel release mismatch: got '$kernel_release', expected '$OP13_KERNEL_RELEASE'"
+          if ! printf '%s' "$kernel_release" | grep -qE '^6\.18\.[0-9]+-oneplus13-4k-aosp17$'; then
+            echo "::error::Kernel release mismatch: got '$kernel_release', expected 6.18.x-oneplus13-4k-aosp17"
             exit 1
           fi
+          kernel_kver="${kernel_release%%-*}"
           cache="$kernel_root/../k618-cache"
           {
             echo "K618_CACHE=$cache"
             echo "CCACHE_DIR=$cache/ccache"
             echo "KERNEL_RELEASE=$kernel_release"
+            echo "OP13_KVER=$kernel_kver"
           } >> "$GITHUB_ENV"
+          echo "Kernel release: $kernel_release (oneplus13 $kernel_kver)"
           K618_CACHE="$cache" CCACHE_DIR="$cache/ccache" bash "$kernel_root/opt/setup_runner.sh"
 
       - name: Build Kasumi Next LKM for OnePlus 13 kernel
@@ -212,13 +214,13 @@ jobs:
           test "$(find build/arm64-v8a/package/webroot -type f | wc -l)" -eq 3
 
           version="$(sed -n 's/^version=//p' module/module.prop)"
-          output="build/arm64-v8a/out/kagami_mount_lab-${version}-oneplus13-6.18.68.zip"
+          output="build/arm64-v8a/out/kagami_mount_lab-${version}-oneplus13-${OP13_KVER}.zip"
           mv "$zip_path" "$output"
           echo "Built $output"
 
       - name: Upload OnePlus 13 package
         uses: actions/upload-artifact@v6
         with:
-          name: kagami-oneplus13-6.18.68
-          path: build/arm64-v8a/out/kagami_mount_lab-*-oneplus13-6.18.68.zip
+          name: kagami-oneplus13-${OP13_KVER}
+          path: build/arm64-v8a/out/kagami_mount_lab-*-oneplus13-${OP13_KVER}.zip
           if-no-files-found: error
