@@ -65,7 +65,7 @@ async function prepareAssets() {
   await cp(path.join(here, "android-runner.mjs"), path.join(webuiAssets, "android-runner.mjs"));
   const indexFile = path.join(webuiAssets, "index.html");
   const original = await readFile(indexFile, "utf8");
-  const scriptTag = '<script type="module" src="./index.js"></script>';
+  const scriptTag = '<script type="module" src="./boot.js"></script>';
   const bootstrap = `<script type="module">
 import { installHostFixture } from "./tests/browser.fixture.mjs";
 const parameters = new URLSearchParams(location.search);

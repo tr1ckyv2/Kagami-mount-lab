@@ -1,6 +1,48 @@
 #!/system/bin/sh
 
 MODDIR="${0%/*}"
+LOCK="/data/adb/kagami_mount_lab/webui-action.lock"
+
+release_lock() {
+    rm -rf "$LOCK" 2>/dev/null || true
+}
+
+# Only one launch may run at a time. A second request (for example the module
+# action and the manager WebUI launcher pressed together) waits instead of
+# force-stopping the viewer that the first request just started.
+acquire_lock() {
+    mkdir -p "${LOCK%/*}" 2>/dev/null || true
+    waited=0
+    while ! mkdir "$LOCK" 2>/dev/null; do
+        # If the lock path cannot be created, continue without serializing.
+        [ -d "$LOCK" ] || break
+        owner="$(cat "$LOCK/pid" 2>/dev/null)"
+        case "$owner" in
+            ''|*[!0-9]*)
+                if [ "$waited" -ge 2 ]; then
+                    rm -rf "$LOCK" 2>/dev/null || true
+                    continue
+                fi ;;
+            *)
+                if ! kill -0 "$owner" 2>/dev/null; then
+                    rm -rf "$LOCK" 2>/dev/null || true
+                    continue
+                fi ;;
+        esac
+        if [ "$waited" -ge 45 ]; then
+            rm -rf "$LOCK" 2>/dev/null || true
+            break
+        fi
+        sleep 1
+        waited=$((waited + 1))
+    done
+    printf '%s\n' "$$" > "$LOCK/pid" 2>/dev/null || true
+    trap release_lock EXIT
+    trap 'release_lock; exit 1' HUP INT TERM
+}
+
+acquire_lock
+
 "$MODDIR/kagamid" daemon status 2>/dev/null || true
 "$MODDIR/kagamid" api system 2>/dev/null || true
 sh "$MODDIR/webui-viewer.sh" >/dev/null 2>&1 || true
@@ -25,8 +67,10 @@ if [ -x "$MODDIR/kagamid" ]; then
     esac
 fi
 
-/system/bin/pm unhide "$pkg" >/dev/null 2>&1 || true
+# Stop the old viewer before unhiding: its delayed hide call from onStop must
+# not run after this launch unhides the package.
 /system/bin/am force-stop "$pkg" >/dev/null 2>&1 || true
+/system/bin/pm unhide "$pkg" >/dev/null 2>&1 || true
 /system/bin/logcat -c 2>/dev/null || true
 start=$(/system/bin/am start -W --user 0 -n "$pkg/.MainActivity" 2>&1)
 echo "$start" | grep -q "Status: ok" || {
@@ -37,8 +81,9 @@ echo "$start" | grep -q "Status: ok" || {
 }
 
 attempt=0
-while [ "$attempt" -lt 20 ]; do
-    if /system/bin/logcat -d -s KAGAMI_WEBUI_VIEWER 2>/dev/null | grep -q "START http://127.0.0.1/index.html"; then
+while [ "$attempt" -lt 40 ]; do
+    if /system/bin/logcat -d -s KAGAMI_WEBUI_VIEWER 2>/dev/null | grep -q "START http://127.0.0.1/index.html" \
+        || /system/bin/dumpsys activity activities 2>/dev/null | grep -q "ResumedActivity.*com.kagami.webui.viewer/"; then
         echo "Kagami WebUI opened."
         exit 0
     fi

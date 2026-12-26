@@ -78,7 +78,7 @@ const licenseNotice = `<!-- Original licenses:\n${notices.join('\n\n').replaceAl
 let html = await readFile(path.join(source, 'index.html'), 'utf8');
 html = replaceRequired(html, './icon.svg', iconUrl);
 html = replaceRequired(html, '<link rel="stylesheet" href="./styles.css">', '<style>__KG_BUNDLED_CSS__</style>');
-html = replaceRequired(html, '<script type="module" src="./index.js"></script>', '<script type="module">__KG_BUNDLED_JS__</script>');
+html = replaceRequired(html, '<script type="module" src="./boot.js"></script>', '<script type="module">if (window.__kagamiNativeViewer === true) {__KG_BUNDLED_JS__}</script>');
 html = replaceRequired(html, '<body>', `<body>${licenseNotice}${sprite}`);
 html = await minify(html, {
   collapseWhitespace: true,

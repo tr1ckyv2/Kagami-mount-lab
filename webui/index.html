@@ -12,25 +12,44 @@
     <title>Kagami Mount Lab</title>
     <script>
       (function () {
-        var host = location.hostname;
-        if (!/^https?:$/.test(location.protocol) || host === '127.0.0.1' || host === 'localhost' || !window.ksu) return;
-        // Root manager WebUI launchers load webroot/index.html; open the native viewer instead.
+        // The native viewer injects window.kagamiStore. Any other page with a
+        // root manager bridge is the manager WebUI launcher: it only opens the
+        // native viewer and never runs the app beside it.
+        var viewer = typeof window.kagamiStore !== 'undefined' || !window.ksu;
+        window.__kagamiNativeViewer = viewer;
+        if (viewer) return;
         document.documentElement.style.visibility = 'hidden';
         var finished = false, output = '';
-        var timer = setTimeout(function () { finish(1, 'Kagami WebUI did not open in time.'); }, 30000);
+        var timer = setTimeout(function () { finish(1, 'Kagami WebUI did not open in time.'); }, 60000);
+        function showStatus(message) {
+          var text = String(message || '').trim() || 'Kagami WebUI could not open.';
+          var panel = document.getElementById('kagami-launcher');
+          if (!panel) {
+            panel = document.createElement('div');
+            panel.id = 'kagami-launcher';
+            panel.setAttribute('style', 'position:fixed;inset:0;z-index:9999;display:grid;place-items:center;padding:24px;background:Canvas;color:CanvasText;font:15px/1.5 system-ui,sans-serif;text-align:center;color-scheme:light dark');
+            (document.body || document.documentElement).appendChild(panel);
+          }
+          panel.textContent = text;
+          panel.hidden = false;
+          document.documentElement.style.visibility = '';
+        }
         function finish(code, message) {
           if (finished) return;
           finished = true;
           clearTimeout(timer);
           delete window.__kagamiLaunch;
           if (window.__kagamiLaunchCb) delete window.__kagamiLaunchCb;
-          if (code === 0 && typeof ksu.exit === 'function') {
-            try { ksu.exit(); return; } catch (error) {}
+          if (code === 0) {
+            if (typeof ksu.exit === 'function') {
+              try { ksu.exit(); return; } catch (error) {}
+            }
+            showStatus('Kagami WebUI is open in the viewer app.');
+            return;
           }
-          document.documentElement.style.visibility = '';
-          if (code !== 0) {
-            try { if (typeof ksu.toast === 'function') ksu.toast(String(message || '').trim() || 'Kagami WebUI could not open.'); } catch (error) {}
-          }
+          var text = String(message || '').trim() || 'Kagami WebUI could not open.';
+          try { if (typeof ksu.toast === 'function') ksu.toast(text); } catch (error) {}
+          showStatus(text);
         }
         var command = '/system/bin/sh /data/adb/modules/kagami_mount_lab/action.sh';
         if (typeof ksu.spawn === 'function') {
@@ -54,7 +73,7 @@
       })();
     </script>
     <link rel="stylesheet" href="./styles.css">
-    <script type="module" src="./index.js"></script>
+    <script type="module" src="./boot.js"></script>
   </head>
   <body>
     <div id="wallpaper" aria-hidden="true"></div>

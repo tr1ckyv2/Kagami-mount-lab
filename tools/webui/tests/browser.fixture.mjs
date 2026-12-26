@@ -381,6 +381,9 @@ export function installHostFixture(options = {}) {
     fixture.unhandled.push(command);
     return { errno: 127, stdout: "", stderr: `Unhandled fixture command: ${command}` };
   }
+  // The native viewer injects this bridge; index.html uses it to tell the
+  // viewer page apart from a root manager WebUI launcher page.
+  globalThis.kagamiStore ??= { collect() {}, takeMigration() { return "{}"; }, finished() {} };
   globalThis.ksu = {
     exec(command, _options, callbackName) {
       fixture.execCalls++;

@@ -107,7 +107,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         lockDisplayMode();
-        Log.i(TAG, "VIEWER version=5");
+        Log.i(TAG, "VIEWER version=6");
         webView = new WebView(this);
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -174,6 +174,19 @@ public class MainActivity extends Activity {
             }
         });
         beginLoad();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        // singleTask reuses a running viewer. Report the page again so the
+        // module action can confirm this open without restarting the app.
+        if (loaded) {
+            Log.i(TAG, "START " + INDEX_URL + " files=" + assets.size());
+        } else if (!loading) {
+            beginLoad();
+        }
     }
 
     @Override
