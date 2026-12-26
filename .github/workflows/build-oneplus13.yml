@@ -221,6 +221,6 @@ jobs:
       - name: Upload OnePlus 13 package
         uses: actions/upload-artifact@v6
         with:
-          name: kagami-oneplus13-${OP13_KVER}
-          path: build/arm64-v8a/out/kagami_mount_lab-*-oneplus13-${OP13_KVER}.zip
+          name: kagami-oneplus13-${{ env.OP13_KVER }}
+          path: build/arm64-v8a/out/kagami_mount_lab-*-oneplus13-${{ env.OP13_KVER }}.zip
           if-no-files-found: error
